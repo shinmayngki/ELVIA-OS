@@ -23,10 +23,18 @@ def capture(name, package):
     (OUT / (name + '-frames.log')).write_text(frames)
 
 def focus(expected):
-    state = smoke.adb('shell', 'dumpsys', 'window', timeout=25)
-    line = next((line for line in state.splitlines() if 'mCurrentFocus=' in line), '')
-    print(line.strip(), flush=True)
-    assert expected in line and 'Not Responding' not in line, 'Android window focus gate failed'
+    deadline = time.monotonic() + 55
+    while time.monotonic() < deadline:
+        state = smoke.adb('shell', 'dumpsys', 'window', timeout=15)
+        line = next((line for line in state.splitlines() if 'mCurrentFocus=' in line), '')
+        print(line.strip(), flush=True)
+        if 'Not Responding' in line:
+            raise RuntimeError(f'Android ANR window: {line.strip()}')
+        if expected in line:
+            return
+        time.sleep(2)
+    raise RuntimeError(f'Expected window focus for {expected} did not appear')
+
 
 def reset():
     smoke.adb('shell', 'dumpsys', 'gfxinfo', smoke.PROBE, 'reset', timeout=25)

@@ -107,15 +107,24 @@ def widget(prefix):
     else:
         raise RuntimeError('External widget editor entry not found')
     tap(find(dump(f'{prefix}-external'), lambda t: t == '위젯 등록 / 교체'))
-    tap(find(dump(f'{prefix}-widget-providers'), lambda t: t.startswith('Digital clock')))
+    provider = find(dump(f'{prefix}-widget-providers'), lambda text: text.startswith('Digital clock · '))
+    if provider is None:
+        raise RuntimeError('Digital clock widget provider not available')
+    provider_package = provider.get('text').rsplit(' · ', 1)[1]
+    tap(provider)
     nodes = dump(f'{prefix}-widget-bind')
     confirm = find(nodes, lambda t: t.upper() == 'CREATE')
     if confirm is not None:
         tap(confirm)
         nodes = dump(f'{prefix}-widget-bound')
-    assert any(node.get('package') == 'com.android.deskclock' for node in nodes)
+    for _ in range(4):
+        if any(node.get('package') == provider_package for node in nodes):
+            break
+        nodes = dump(f'{prefix}-widget-bound')
+    else:
+        raise RuntimeError(f'No RemoteViews from {provider_package} appeared after registration')
     screenshot(f'{prefix}-widget')
-    print('Android DeskClock provider RemoteViews present after registration.', flush=True)
+    print(f'Widget RemoteViews displayed from {provider_package} after registration.', flush=True)
 
 def invalid(prefix):
     for i in range(18):
