@@ -14,6 +14,7 @@ jobs:
         api: [30, 35]
     steps:
       - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
       - name: Prepare accelerated emulator
         working-directory: qa/android
         run: |
