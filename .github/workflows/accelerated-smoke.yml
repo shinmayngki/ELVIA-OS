@@ -7,11 +7,13 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
+    env:
+      ANDROID_AVD_HOME: ${{ runner.temp }}/elvia-avd
     strategy:
       fail-fast: false
       matrix:
-        api: [35]
+        api: [30, 35]
     steps:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
@@ -30,7 +32,10 @@ jobs:
           sudo usermod -aG kvm "$USER"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           timeout 240 sdkmanager "emulator" "platform-tools" "$image"
-          echo no | avdmanager create avd -n elvia -k "$image" --force
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n elvia -k "$image" --path "$ANDROID_AVD_HOME/elvia.avd" --force
+          test -f "$ANDROID_AVD_HOME/elvia.ini"
+          sg kvm -c "env ANDROID_AVD_HOME=$ANDROID_AVD_HOME $ANDROID_HOME/emulator/emulator -list-avds" | grep -x elvia
           sg kvm -c "$ANDROID_HOME/emulator/emulator -accel-check" | tee accel.log
       - name: Run same APK in accelerated emulator
         working-directory: qa/android
@@ -39,7 +44,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           export ELVIA_TEST_SERIAL=emulator-5554
           adb start-server
-          sg kvm -c "$ANDROID_HOME/emulator/emulator -avd elvia -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-boot-anim -no-snapshot -skin 1280x720" > emulator.log 2>&1 &
+          sg kvm -c "env ANDROID_AVD_HOME=$ANDROID_AVD_HOME $ANDROID_HOME/emulator/emulator -avd elvia -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-boot-anim -no-snapshot -skin 1280x720" > emulator.log 2>&1 &
           trap 'timeout 20 adb -s "$ELVIA_TEST_SERIAL" logcat -d > android.log || true; timeout 10 adb -s "$ELVIA_TEST_SERIAL" emu kill || true; tail -40 emulator.log' EXIT
           timeout 120 adb -s "$ELVIA_TEST_SERIAL" wait-for-device
           timeout 120 bash -c 'until [ "$(timeout 10 adb -s "$ELVIA_TEST_SERIAL" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
@@ -49,12 +54,14 @@ jobs:
           timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell input keyevent KEYCODE_WAKEUP
           timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell wm dismiss-keyguard || true
           /tmp/elvia-env/bin/python -u sequence.py ELVIA-OS-12.7-test.apk 2>&1 | tee sequence.log
-      - uses: actions/upload-artifact@v4
+      - name: Preserve evidence in private job log
         if: always()
-        with:
-          name: elvia-api-${{ matrix.api }}-evidence
-          path: |
-            qa/android/*.log
-            qa/android/*.png
-            qa/android/*.xml
-          retention-days: 3
+        working-directory: qa/android
+        run: |
+          shopt -s nullglob
+          files=(*.log *.png *.xml)
+          if (("${#files[@]}")); then
+            echo ELVIA_EVIDENCE_START
+            tar -czf - "${files[@]}" | base64 -w 1024
+            echo ELVIA_EVIDENCE_END
+          fi
