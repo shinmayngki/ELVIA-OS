@@ -1,0 +1,52 @@
+name: ELVIA accelerated Android smoke
+on:
+  push:
+    branches: [codex/elvia-accelerated-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare accelerated emulator
+        working-directory: qa/android
+        run: |
+          set -euxo pipefail
+          python3 -m venv /tmp/elvia-env
+          /tmp/elvia-env/bin/pip -q install Pillow
+          echo "ce717cab3a123dd20e11493da4de6db2fa8ae0fc831bbae333366999ec547279  ELVIA-OS-12.7-test.apk" | sha256sum -c
+          test -c /dev/kvm
+          sudo chgrp kvm /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sudo usermod -aG kvm "$USER"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          sdkmanager "emulator" "platform-tools" "$image"
+          echo no | avdmanager create avd -n elvia -k "$image" --force
+          sg kvm -c "$ANDROID_HOME/emulator/emulator -accel-check" | tee accel.log
+      - name: Run same APK in accelerated emulator
+        working-directory: qa/android
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ELVIA_TEST_SERIAL=emulator-5554
+          sg kvm -c "$ANDROID_HOME/emulator/emulator -avd elvia -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-boot-anim -no-snapshot -skin 1280x720" > emulator.log 2>&1 &
+          trap 'adb -s "$ELVIA_TEST_SERIAL" logcat -d > android.log || true; adb -s "$ELVIA_TEST_SERIAL" emu kill || true' EXIT
+          timeout 180 adb -s "$ELVIA_TEST_SERIAL" wait-for-device
+          adb -s "$ELVIA_TEST_SERIAL" shell input keyevent KEYCODE_WAKEUP
+          adb -s "$ELVIA_TEST_SERIAL" shell wm dismiss-keyguard || true
+          /tmp/elvia-env/bin/python -u sequence.py ELVIA-OS-12.7-test.apk 2>&1 | tee sequence.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elvia-api-${{ matrix.api }}-evidence
+          path: |
+            qa/android/*.log
+            qa/android/*.png
+            qa/android/*.xml
+          retention-days: 3
