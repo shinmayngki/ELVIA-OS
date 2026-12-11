@@ -1,0 +1,168 @@
+{
+  "name": "ELVIA OS Design 2 Stage56",
+  "created_date": "2026-12-11",
+  "archive": "ELVIA_OS_Design2_Stage56_integrated.zip",
+  "archive_size_bytes": 17743288,
+  "archive_sha256": "d5c5c143503785114a38890aec61e666ad01db949dcf8c6284ff15d479ef1858",
+  "archive_members": 4311,
+  "part_size_bytes": 720000,
+  "parts": [
+    {
+      "file": "part_000.bin",
+      "size_bytes": 720000,
+      "sha256": "1959470976693de87b9065d49d243e6eac7c7445039dfa1398fdc820a9340154",
+      "git_blob_sha": "3eed8dbdad27dcc54da7eceb3eaf7af6e02da868"
+    },
+    {
+      "file": "part_001.bin",
+      "size_bytes": 720000,
+      "sha256": "cb9740e45bbba3516001812d1860984b2a03be202b0a1b02ff066f0ef80fe895",
+      "git_blob_sha": "fb043bf2b74f739e1184a412d1945fba14005f0b"
+    },
+    {
+      "file": "part_002.bin",
+      "size_bytes": 720000,
+      "sha256": "2e9bc66c1fb0f6426c06b8d3a9c6f4e4d1d8e7cc222cb90465c9e9e372ac9eea",
+      "git_blob_sha": "1a76acb0c6d05f238d98d44434885b50d631e104"
+    },
+    {
+      "file": "part_003.bin",
+      "size_bytes": 720000,
+      "sha256": "1e5ee8834bbd46f98770e395d267101b250ecf1b1e6877088328fd1e5b5eb0f9",
+      "git_blob_sha": "f4c2d0701176d94fef412ce0741b637ff8d45b27"
+    },
+    {
+      "file": "part_004.bin",
+      "size_bytes": 720000,
+      "sha256": "91cc58ea2f31f6fb2275ca8f8c4b5841566cf3f1974732b75b1c739e25d5171d",
+      "git_blob_sha": "82bc2cc74edd301d554316599e3f11e7d75b1916"
+    },
+    {
+      "file": "part_005.bin",
+      "size_bytes": 720000,
+      "sha256": "d444577e5c7d1c4877c6d929fc50728d7465959c96e3d775a6cd6887e86a90fd",
+      "git_blob_sha": "37adc9affe87cef5ceaf3cdd3cb21a95e74867e9"
+    },
+    {
+      "file": "part_006.bin",
+      "size_bytes": 720000,
+      "sha256": "2c33357cdc3fcd369a06a5e96f3808f0b88cb456deef08fa1feab1ff513a5a69",
+      "git_blob_sha": "454b7454c54e0866a07714fde59631ddc63e3326"
+    },
+    {
+      "file": "part_007.bin",
+      "size_bytes": 720000,
+      "sha256": "28ded97c439bb5a0aee174b01d465982c21d10223242d9465e9664a9cac684a0",
+      "git_blob_sha": "42f64ae6ebb4ef14574740266981f8f099c00e24"
+    },
+    {
+      "file": "part_008.bin",
+      "size_bytes": 720000,
+      "sha256": "e8e1bc8524c7d981d4c0202be8e51e6ed731a1a7c4aeb047af7689caf85f26b9",
+      "git_blob_sha": "35b3709bcb3dcc4e4df8e76ac9e5c7d1e68ec7dc"
+    },
+    {
+      "file": "part_009.bin",
+      "size_bytes": 720000,
+      "sha256": "97c43176ea0d4b5b4445b918d18830e88a311e28f9251ccbbe4bfa144b0e0f6d",
+      "git_blob_sha": "3c5bcd5cde7fe941a03456f4a202ba8f53c35587"
+    },
+    {
+      "file": "part_010.bin",
+      "size_bytes": 720000,
+      "sha256": "ab33845e2be169538d221059750706926a30596eac1bbfebd59230f1db3147f4",
+      "git_blob_sha": "737545e8268271f67514d77a347717fe292716ed"
+    },
+    {
+      "file": "part_011.bin",
+      "size_bytes": 720000,
+      "sha256": "0a99453472b66f1af5009079dc52a586f180b7f931c8fe98128fb275821c3dd2",
+      "git_blob_sha": "923bb6b8076467792eac8d83e3d8ba2ec84c651b"
+    },
+    {
+      "file": "part_012.bin",
+      "size_bytes": 720000,
+      "sha256": "fcae5ddf09496dd22926a84489a9a0378fa51ab1308fa968a6e12b38bc347070",
+      "git_blob_sha": "a096e4e6914ed464ea7bcf0d632f4ddd3cd1087e"
+    },
+    {
+      "file": "part_013.bin",
+      "size_bytes": 720000,
+      "sha256": "79c89b9ea1ba63c65f642bb6d9bd98e621375b20b7188afb3c080b97faf5727b",
+      "git_blob_sha": "86367b7ef291abb013bdb5ef3aa58ceba0f4f600"
+    },
+    {
+      "file": "part_014.bin",
+      "size_bytes": 720000,
+      "sha256": "95dc5d2e507accf78a72ab9656c0079d28ddfa3c15f6807b1c3a623285cede04",
+      "git_blob_sha": "a1a9172ebf8edaa8d7056356953947c4e1f8272f"
+    },
+    {
+      "file": "part_015.bin",
+      "size_bytes": 720000,
+      "sha256": "fe33265be860630c215ffae20108ab2b7b81c8c8635a6d260ea92b61dec1ad0f",
+      "git_blob_sha": "12cdc4a0f6b7beadf18a644cbd1fdf1a5611e197"
+    },
+    {
+      "file": "part_016.bin",
+      "size_bytes": 720000,
+      "sha256": "473a385b0cb325751e5377545c2c1202a941ee3b63b7af0678f8eae1ef52e3b6",
+      "git_blob_sha": "60adc9c3e94d10817bccfa95305f7c4379200bf1"
+    },
+    {
+      "file": "part_017.bin",
+      "size_bytes": 720000,
+      "sha256": "02d05891051ace6d92491fb174fd91025ae434c03253720f54b704cbd1755e83",
+      "git_blob_sha": "83d94e41bb6096127fa2d7f4880270cad926300f"
+    },
+    {
+      "file": "part_018.bin",
+      "size_bytes": 720000,
+      "sha256": "b150c7a35c403217e5d505388617bcca65dc4a0da85b7f63ed877f13a9441031",
+      "git_blob_sha": "ed30c806979c809b0823772314c8ef5c61eaba0a"
+    },
+    {
+      "file": "part_019.bin",
+      "size_bytes": 720000,
+      "sha256": "2128e8371976c31a8298eb2eff2c6fc043457a40fe0d9ccfe81db3ca3aa9f9b5",
+      "git_blob_sha": "0c74663f05e60ad5a619fbd744a5d93d5c2fc271"
+    },
+    {
+      "file": "part_020.bin",
+      "size_bytes": 720000,
+      "sha256": "4c7d564ce601ab6c0a7665df701193ef2cf082902fc99b4f7d8eed34434991c6",
+      "git_blob_sha": "99155bdc36848edefdddd6a721783f996e4f199b"
+    },
+    {
+      "file": "part_021.bin",
+      "size_bytes": 720000,
+      "sha256": "3bbfe697ff693d27c330ad72dfbff0157f73e4b4608b1969e02a841ab2cd90a8",
+      "git_blob_sha": "fed752da0813b15a2e59fb375d2b5df69fb1fe68"
+    },
+    {
+      "file": "part_022.bin",
+      "size_bytes": 720000,
+      "sha256": "6a094b7d8f222c8d338b363b810442c68ed09284b9ad5366e4746eef15e28ce3",
+      "git_blob_sha": "0245811e4bcb9e130ec736248895a220d4fbd78c"
+    },
+    {
+      "file": "part_023.bin",
+      "size_bytes": 720000,
+      "sha256": "132e0e71194f4f6e71fa3c32b6265c940c5e7b6e60b28fc6a68a9b8fb27c9704",
+      "git_blob_sha": "58bca11fb69e385cf18595bc062d159c8e66f2e4"
+    },
+    {
+      "file": "part_024.bin",
+      "size_bytes": 463288,
+      "sha256": "73586a8d8e6835a5da66750f8b517b4722acffa2b3e77d395f68216759c065a1",
+      "git_blob_sha": "ab9b1c3dd5e1164045c3c37bb8ddeff68591c659"
+    }
+  ],
+  "verification": {
+    "host_regression": "42/42 PASS",
+    "core_host": "637/637 PASS",
+    "apk_build": "NOT RUN",
+    "device": "NOT TESTED",
+    "visual_approved_comparison": "0/282 verified"
+  }
+}

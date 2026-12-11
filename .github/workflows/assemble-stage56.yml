@@ -1,0 +1,23 @@
+name: Assemble Stage56 source
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'releases/stage56/**'
+      - 'tools/restore_stage56.py'
+      - '.github/workflows/assemble-stage56.yml'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reconstruct and validate Stage56 source ZIP
+        run: python3 tools/restore_stage56.py
+      - name: Archive verified source
+        uses: actions/upload-artifact@v4
+        with:
+          name: ELVIA_OS_Design2_Stage56_integrated
+          path: releases/stage56/ELVIA_OS_Design2_Stage56_integrated.zip

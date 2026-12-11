@@ -1,0 +1,63 @@
+ELVIA OS 디자인 2 Stage56 검증 기록 / 2026-12-11 KST
+BASE: ELVIA_OS_Design2_Stage55_integrated.zip
+BASE_SHA256: 9ea49bf1f438357bf2a7dc92983279fe2305eb10d45d687c7d4d5ac2fcd8d789
+
+REAL_FUNCTIONAL_SCREEN_CHANGES:
+- SettingsBrowser: preserve position on non-navigation redraw, reset on actual page/search change.
+- OsdThemeCenter: improve day/night theme previews under split/large-font, live palette updates, content description; full OS theme store not claimed.
+- ExternalWidgetActivity: preserve the actual provider view on repeated resume/render; re-arm resize listener safely after lifecycle pause.
+- Android GitHub Actions: added Stage56 host checks before debug APK build, not run here.
+
+HOST_REGRESSION: PASS 42/42 (Stage55 baseline 39 + 3 additional)
+STAGE56_NEW_POLICY: PASS 5,287 cases
+ADAPTIVE_GEOMETRY: PASS 9,184 window cases; built-in palette 576 combinations
+DEFAULT_CORE_JAVA_HOST: PASS 637/637
+PACKAGED_CORE_ANDROID_HOST_STUB: PASS 4/4 through 3 dedicated test runners
+APP_CORE_MIRROR: PASS 485 matches
+ANDROID_STATIC_PREFLIGHT: PASS
+ANDROID_SDK_35_GRADLE_8_9: NOT INSTALLED, OFFICIAL DOWNLOAD DNS FAILED
+ANDROID_APK_ASSEMBLEDEBUG: NOT RUN; APK NOT GENERATED
+ANDROID_LINTDEBUG: NOT RUN
+DEVICE_SCREENSHOT_APPROVED_MATCH: 0/282 verified; no reference-capture pair
+FYT_UIS7870: NOT TESTED; TALKBACK: NOT TESTED; FPS_MEMORY_THERMAL: NOT MEASURED
+P3_AUDIT_JPG: 53 images docs-only; not approved originals, not Android assets
+APPROVED_EMBLEM: original byte content unchanged
+
+Detailed host results: docs/design2_stage56_verification/host_regression_42.json
+Full core evidence: docs/design2_stage56_verification/core_host_summary.json
+SDK/Gradle evidence: docs/design2_stage56_verification/android_build_environment.txt
+Stage56 UI audit: DESIGN2_STAGE56_VISUAL_STATUS.json
+
+
+SOURCE_FILES: 4299
+MODIFIED: 5
+ADDED: 12
+REMOVED: 0
+INTEGRATED: 4311
+ORIGINAL_STAGE55_GRAPHICS: SHA-256 byte-identical
+STAGE52_AUDIT_JPG: 53/53 byte-identical and docs-only
+DELTA_REAPPLY: PASS member-by-member SHA-256 identical
+ZIP_TEST: PASS full and delta
+FULL_SHA256: d5c5c143503785114a38890aec61e666ad01db949dcf8c6284ff15d479ef1858
+DELTA_SHA256: 79025978d3a5ddd13f47d09f3f9f53b767b3f5edbd0b3da9f7a889b1c005f80b
+
+MODIFIED_FILES:
+.github/workflows/android-debug.yml
+app/src/main/java/org/elvia/probe/ExternalWidgetActivity.java
+app/src/main/java/org/elvia/probe/OsdThemeCenter.java
+app/src/main/java/org/elvia/probe/SettingsBrowser.java
+tools/test_adaptive_merge.py
+
+ADDED_FILES:
+DESIGN2_STAGE56_CHANGES.json
+DESIGN2_STAGE56_HANDOFF_KO.md
+DESIGN2_STAGE56_VISUAL_STATUS.json
+app/src/main/java/org/elvia/probe/Design2Stage56Policy.java
+core/Design2Stage56Policy.java
+core/Design2Stage56PolicyTest.java
+docs/design2_stage56_verification/android_build_environment.txt
+docs/design2_stage56_verification/core_host_summary.json
+docs/design2_stage56_verification/host_regression_42.json
+tools/test_design2_stage56.py
+tools/verify_design2_stage56.py
+verification-Stage56-design2.txt
