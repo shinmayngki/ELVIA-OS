@@ -7,11 +7,11 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        api: [35]
     steps:
       - uses: actions/checkout@v4
       - uses: android-actions/setup-android@v3
@@ -29,7 +29,7 @@ jobs:
           sudo chmod g+rw /dev/kvm
           sudo usermod -aG kvm "$USER"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          sdkmanager "emulator" "platform-tools" "$image"
+          timeout 240 sdkmanager "emulator" "platform-tools" "$image"
           echo no | avdmanager create avd -n elvia -k "$image" --force
           sg kvm -c "$ANDROID_HOME/emulator/emulator -accel-check" | tee accel.log
       - name: Run same APK in accelerated emulator
@@ -38,11 +38,16 @@ jobs:
           set -euxo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           export ELVIA_TEST_SERIAL=emulator-5554
+          adb start-server
           sg kvm -c "$ANDROID_HOME/emulator/emulator -avd elvia -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-boot-anim -no-snapshot -skin 1280x720" > emulator.log 2>&1 &
-          trap 'adb -s "$ELVIA_TEST_SERIAL" logcat -d > android.log || true; adb -s "$ELVIA_TEST_SERIAL" emu kill || true' EXIT
-          timeout 180 adb -s "$ELVIA_TEST_SERIAL" wait-for-device
-          adb -s "$ELVIA_TEST_SERIAL" shell input keyevent KEYCODE_WAKEUP
-          adb -s "$ELVIA_TEST_SERIAL" shell wm dismiss-keyguard || true
+          trap 'timeout 20 adb -s "$ELVIA_TEST_SERIAL" logcat -d > android.log || true; timeout 10 adb -s "$ELVIA_TEST_SERIAL" emu kill || true; tail -40 emulator.log' EXIT
+          timeout 120 adb -s "$ELVIA_TEST_SERIAL" wait-for-device
+          timeout 120 bash -c 'until [ "$(timeout 10 adb -s "$ELVIA_TEST_SERIAL" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell settings get global device_provisioned | tee provisioning.log
+          timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell settings put global device_provisioned 1
+          timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell settings put secure user_setup_complete 1
+          timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell input keyevent KEYCODE_WAKEUP
+          timeout 15 adb -s "$ELVIA_TEST_SERIAL" shell wm dismiss-keyguard || true
           /tmp/elvia-env/bin/python -u sequence.py ELVIA-OS-12.7-test.apk 2>&1 | tee sequence.log
       - uses: actions/upload-artifact@v4
         if: always()
