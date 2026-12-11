@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      ANDROID_AVD_HOME: ${{ runner.temp }}/elvia-avd
+      ANDROID_AVD_HOME: /tmp/elvia-avd
     strategy:
       fail-fast: false
       matrix:
