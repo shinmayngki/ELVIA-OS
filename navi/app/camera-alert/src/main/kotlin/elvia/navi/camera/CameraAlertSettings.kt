@@ -25,6 +25,8 @@ data class CameraAlertSettings(
     val announceSpeed: Boolean = true,
     val announceSignal: Boolean = true,
     val announceSchoolZone: Boolean = true,
+    /** GPS 간격·음성 출력 시간을 감안해 이만큼(초) 앞당겨 안내. 100km/h면 약 33m 일찍 */
+    val leadSeconds: Double = 1.2,
     /** 다른 내비 앱이 길안내 중이면 ELVIA 카메라 안내를 끈다 (중복 방지) */
     val muteWhileExternalNaviGuiding: Boolean = true,
 ) {

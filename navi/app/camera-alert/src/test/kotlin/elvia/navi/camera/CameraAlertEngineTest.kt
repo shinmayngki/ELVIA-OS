@@ -81,8 +81,8 @@ class CameraAlertEngineTest {
         assertEquals(listOf(500, 300, 100), a.map { it.stageMeters })
         assertTrue(a.all { it.speeding })
         assertTrue("속도를 줄이세요" in a.first().speech)
-        // 각 안내는 해당 거리 직전(1초 이동거리 이내)에 나와야 함
-        a.forEach { assertTrue(it.actualMeters in (it.stageMeters - 30)..it.stageMeters, "${it.stageMeters} vs ${it.actualMeters}") }
+        // 각 안내는 해당 거리에 늦지 않게(지나치지 않고), 너무 이르지도 않게(+70m 이내) 나와야 함
+        a.forEach { assertTrue(it.actualMeters in it.stageMeters..(it.stageMeters + 70), "${it.stageMeters} vs ${it.actualMeters}") }
     }
 
     @Test fun `사용자 설정 - 저속 200m 보통 400m 고속 700m`() {
@@ -90,7 +90,9 @@ class CameraAlertEngineTest {
             SpeedBand("저속", 50.0, 200), SpeedBand("보통", 90.0, 400), SpeedBand("고속", Double.POSITIVE_INFINITY, 700)))
         assertEquals(listOf(200, 100), drive("설정 변경: 저속 45km/h", listOf(cam50), { 45.0 }, s).map { it.stageMeters })
         assertEquals(listOf(400, 300, 100), drive("설정 변경: 보통 70km/h", listOf(cam50), { 70.0 }, s).map { it.stageMeters })
-        assertEquals(listOf(700, 500, 300, 100), drive("설정 변경: 고속 110km/h", listOf(cam50), { 110.0 }, s).map { it.stageMeters })
+        val fast = drive("설정 변경: 고속 110km/h", listOf(cam50), { 110.0 }, s)
+        assertEquals(listOf(700, 500, 300, 100), fast.map { it.stageMeters })
+        assertTrue(fast.all { it.actualMeters >= it.stageMeters }, "고속에서도 안내가 늦으면 안 됨")
     }
 
     @Test fun `단계 안내 끄면 처음 한 번만`() {

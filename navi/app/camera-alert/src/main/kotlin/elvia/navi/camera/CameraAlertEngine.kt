@@ -87,7 +87,7 @@ class CameraAlertEngine(
             if (st == null) {
                 if (!ahead || fix.speedKmh < 3.0) continue  // 정차 중엔 새로 시작하지 않음
                 val band = settings.bandFor(avgSpeed)
-                if (dist > band.firstAlertMeters) continue
+                if (dist - lead(fix) > band.firstAlertMeters) continue
                 // 처음 안내 거리 안으로 들어온 순간: 이미 지난 단계는 건너뛴다
                 val stages = settings.stagesFrom(band.firstAlertMeters)
                 val s = ActiveCamera(stages, band.name)   // announceDue가 지금 거리에 맞는 단계부터 고른다
@@ -106,8 +106,9 @@ class CameraAlertEngine(
     private fun announceDue(cam: Camera, s: ActiveCamera, dist: Double, fix: Fix, out: MutableList<CameraAlert>) {
         s.lastDist = minOf(s.lastDist, dist)
         // 지금 거리에서 말해야 하는 가장 가까운 단계 하나만 (여러 단계를 한꺼번에 말하지 않게)
+        val eff = dist - lead(fix)   // 다음 GPS가 오기 전에 지나칠 거리만큼 미리
         var due = -1
-        while (s.nextStage < s.stages.size && dist <= s.stages[s.nextStage]) { due = s.nextStage; s.nextStage++ }
+        while (s.nextStage < s.stages.size && eff <= s.stages[s.nextStage]) { due = s.nextStage; s.nextStage++ }
         if (due == -1) return
         val speeding = cam.limitKmh > 0 && fix.speedKmh > cam.limitKmh + settings.speedingToleranceKmh
         out += CameraAlert(
@@ -115,6 +116,8 @@ class CameraAlertEngine(
             playSound = !settings.soundOnlyWhenSpeeding || speeding, bandName = s.band,
         )
     }
+
+    private fun lead(fix: Fix) = fix.speedKmh / 3.6 * settings.leadSeconds
 
     private fun wanted(c: Camera): Boolean = when {
         c.schoolZone && !settings.announceSchoolZone -> false
