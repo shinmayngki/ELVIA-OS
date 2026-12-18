@@ -43,7 +43,8 @@ jobs:
             --osm-path=kr.osm.pbf --download \
             --languages=ko,en \
             --maxzoom=14 \
-            --output=korea.pmtiles --force 2>&1 | tail -30
+            --output=korea.pmtiles --force > planetiler.log 2>&1 || { tail -80 planetiler.log; exit 1; }
+          tail -30 planetiler.log
       - name: Verify tiles
         run: python3 navi/tiles/verify_pmtiles.py work/korea.pmtiles work/tiles_check.txt
       - name: Publish release
@@ -59,3 +60,13 @@ jobs:
             --title "ELVIA 내비 지도 타일 $(date -u +%Y-%m-%d)" \
             --notes "Planetiler OpenMapTiles 규격 벡터 타일, z0-14, name:ko 포함, 원본 $OSM. 지도 화면에 '© OpenStreetMap contributors' 표기 필수. 검증 결과는 tiles_check.txt" \
             korea.pmtiles tiles_check.txt SHA256SUMS.txt
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navi-ci-logs -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-ci-logs -R "$GITHUB_REPOSITORY" --prerelease --title "CI 로그 (디버그용)" --notes "실패한 내비 작업의 로그"
+          cd work
+          for f in *.log *.txt; do [ -f "$f" ] && cp "$f" "${GITHUB_WORKFLOW// /_}__$f"; done
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber ${GITHUB_WORKFLOW// /_}__* || true

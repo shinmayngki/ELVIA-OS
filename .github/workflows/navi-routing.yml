@@ -42,7 +42,8 @@ jobs:
       - name: Import graph
         run: |
           cd navi/routing
-          java -Xmx12g -jar graphhopper-web.jar import config.yml 2>&1 | tail -40
+          java -Xmx12g -jar graphhopper-web.jar import config.yml > import.log 2>&1 || { tail -80 import.log; exit 1; }
+          tail -20 import.log
           du -sh graph-cache
       - name: Route smoke test
         run: |
@@ -65,3 +66,13 @@ jobs:
             --title "ELVIA 내비 경로 그래프 $(date -u +%Y-%m-%d)" \
             --notes "$(cat gh_version.txt), 원본 $OSM, 자동차(회전 제한·유턴 비용 반영, CH 사전계산). 데이터 © OpenStreetMap contributors (ODbL). 시험 결과는 routing_test.txt" \
             kr-graph-car.tar.zst config.yml routing_test.txt gh_version.txt SHA256SUMS.txt
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navi-ci-logs -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-ci-logs -R "$GITHUB_REPOSITORY" --prerelease --title "CI 로그 (디버그용)" --notes "실패한 내비 작업의 로그"
+          cd navi/routing
+          for f in *.log *.txt; do [ -f "$f" ] && cp "$f" "${GITHUB_WORKFLOW// /_}__$f"; done
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber ${GITHUB_WORKFLOW// /_}__* || true
