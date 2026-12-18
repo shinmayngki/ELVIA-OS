@@ -11,8 +11,9 @@ PKG=kr.elvia.navi
 adb shell am start -W -n $PKG/.MainActivity; sleep 4; adb shell am force-stop $PKG   # 앱 폴더 만들기
 # 지도 데이터 → 앱 내부 폴더 (/data/local/tmp 거쳐 run-as 로 복사)
 for f in data/*; do adb push "$f" /data/local/tmp/ >/dev/null; done
-adb shell chmod 644 /data/local/tmp/*.pmtiles /data/local/tmp/*.geojson /data/local/tmp/*.elvg
-adb shell run-as $PKG sh -c "'mkdir -p files && cp /data/local/tmp/*.pmtiles /data/local/tmp/*.geojson /data/local/tmp/*.elvg files/ && ls -la files'"
+adb shell run-as $PKG mkdir -p files
+for f in data/*; do n=$(basename "$f"); adb shell chmod 644 /data/local/tmp/$n; adb shell run-as $PKG cp /data/local/tmp/$n files/$n; done
+adb shell run-as $PKG ls -la files
 run() {
   name=$1; shots=$2; gap=$3; shift 3
   adb logcat -c
