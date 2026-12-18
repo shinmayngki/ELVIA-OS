@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- ELVIA 내비 · 주행 중 단속카메라 안내 시안 (지도 렌더 이미지 위에 UI를 얹음)
+     ?bg=지도.png&theme=day|night&dist=300&limit=50&speed=62&kind=과속|어린이보호구역&stage=1..3 -->
+<style>
+:root{--chip:#EEF2F8;--card:rgba(255,255,255,.9);--text:#1F2A3B;--sub:#5A6880;--line:rgba(60,80,110,.14);--bar:#E3E8F0;--accent:#2F64C4;--shadow:0 10px 30px rgba(30,45,75,.22)}
+body.night{--chip:#1E2842;--card:rgba(20,28,48,.88);--text:#E8EEF8;--sub:#9AA8C3;--line:rgba(170,190,230,.14);--bar:#2A3554;--accent:#5C8FE6;--shadow:0 10px 30px rgba(0,0,0,.5)}
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;overflow:hidden;font-family:'Noto Sans CJK KR','Noto Sans KR',sans-serif;position:relative;color:var(--text)}
+#map{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.alert{position:absolute;left:24px;top:24px;width:340px;background:var(--card);border-radius:24px;box-shadow:var(--shadow);
+  backdrop-filter:blur(14px);padding:18px 20px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:center;border:1px solid var(--line)}
+.alert.speeding{border:2px solid #D7434C;box-shadow:0 0 0 6px rgba(215,67,76,.18),var(--shadow)}
+.sign{grid-row:span 2;width:92px;height:92px;border-radius:50%;background:#fff;border:11px solid #D7434C;display:grid;place-items:center;
+  font:800 34px 'Noto Sans CJK KR',sans-serif;color:#141B2A;box-shadow:0 3px 10px rgba(0,0,0,.18)}
+.dist{font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1}
+.dist small{font-size:22px;font-weight:700;margin-left:2px}
+.kind{font-size:16px;color:var(--sub);font-weight:500;margin-top:4px}
+.kind .zone{display:inline-block;background:#F2C230;color:#3A2E06;border-radius:6px;padding:1px 7px;font-size:13px;font-weight:700;margin-right:6px}
+.steps{grid-column:span 2;display:flex;gap:6px;margin-top:12px}
+.steps i{flex:1;height:7px;border-radius:4px;background:var(--bar)}
+.steps i.done{background:var(--accent)}
+.steps.speeding i.done{background:#D7434C}
+.msg{grid-column:span 2;margin-top:10px;font-size:15px;font-weight:700;color:#D7434C;display:flex;align-items:center;gap:6px}
+.speed{position:absolute;left:24px;bottom:100px;width:120px;height:120px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--line)}
+.speed b{font-size:46px;font-weight:800;line-height:1}.speed span{font-size:14px;color:var(--sub);margin-top:2px}
+.speed.over{border-color:#D7434C;box-shadow:0 0 0 8px rgba(215,67,76,.20),var(--shadow)}.speed.over b{color:#D7434C}
+.limit{position:absolute;left:118px;bottom:184px;width:50px;height:50px;border-radius:50%;background:#fff;border:6px solid #D7434C;
+  display:grid;place-items:center;font:800 17px sans-serif;color:#141B2A;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+.voice{position:absolute;left:382px;top:24px;background:var(--card);border-radius:18px;padding:12px 16px;box-shadow:var(--shadow);
+  display:flex;align-items:center;gap:10px;font-size:15px;max-width:440px;border:1px solid var(--line)}
+.wave{display:flex;gap:3px;align-items:center}.wave i{width:4px;border-radius:2px;background:var(--accent)}
+.tag{position:absolute;right:24px;bottom:94px;font-size:13px;color:var(--sub);background:var(--card);padding:6px 12px;border-radius:10px}
+
+/* 하단바 */
+.bar{position:absolute;left:16px;right:16px;bottom:14px;height:66px;background:var(--card);border-radius:20px;box-shadow:var(--shadow);
+  display:flex;align-items:center;padding:0 10px;border:1px solid var(--line);backdrop-filter:blur(14px)}
+.end{background:var(--accent);color:#fff;font-weight:700;font-size:17px;padding:12px 22px;border-radius:14px}
+.addr{flex:1;text-align:center;font-size:18px;font-weight:500;color:var(--text);display:flex;align-items:center;justify-content:center;gap:8px}
+.addr svg{width:18px;height:18px}
+.burger{width:50px;height:50px;border-radius:14px;display:grid;place-items:center}
+.burger i{display:block;width:24px;height:3px;border-radius:2px;background:var(--text);margin:3px 0}
+.burger.open{background:var(--chip)}
+/* 오른쪽 버튼 */
+.side{position:absolute;right:20px;top:92px;display:flex;flex-direction:column;gap:12px}
+.side div{width:58px;height:58px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;border:1px solid var(--line)}
+.side svg{width:26px;height:26px}
+.side .mic{background:linear-gradient(145deg,#5C8FE6,#2F64C4);border:0;box-shadow:0 0 0 5px rgba(92,143,230,.25),var(--shadow)}
+/* 메뉴 시트 */
+.dim{position:absolute;inset:0;background:rgba(10,15,28,.28)}
+.sheet{position:absolute;left:50%;transform:translateX(-50%);bottom:94px;width:720px;background:var(--card);border-radius:26px;
+  box-shadow:var(--shadow);padding:22px 28px 22px;border:1px solid var(--line);backdrop-filter:blur(18px)}
+.vol{display:grid;grid-template-columns:120px 28px 1fr 28px;align-items:center;gap:12px;padding:10px 0}
+.vol .t{font-size:16px;font-weight:700}
+.vol svg{width:24px;height:24px}
+.sl{position:relative;height:8px;border-radius:4px;background:var(--bar)}
+.sl b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--accent)}
+.sl i{position:absolute;top:50%;width:26px;height:26px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+.grid4 div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;border-radius:16px;font-size:15px;font-weight:500;background:var(--chip)}
+.grid4 div.hl{outline:2px solid var(--accent)}
+.grid4 svg{width:28px;height:28px}
+.stop{margin-top:14px;background:var(--accent);color:#fff;text-align:center;font-weight:700;font-size:18px;padding:14px 0;border-radius:16px}
+</style></head><body>
+<img id="map">
+<div class="alert" id="alert">
+  <div class="sign" id="sign">50</div>
+  <div class="dist" id="dist">300<small>m</small></div>
+  <div class="kind" id="kind">과속 단속 카메라</div>
+  <div class="steps" id="steps"></div>
+  <div class="msg" id="msg">⚠ 속도를 줄이세요</div>
+</div>
+<div class="speed" id="speed"><b id="sp">62</b><span>km/h</span></div>
+<div class="limit" id="lim">50</div>
+<div class="voice"><div class="wave"><i style="height:10px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:12px"></i></div>
+  <div id="say"></div></div>
+<div class="tag" id="tag"></div>
+<div class="side">
+  <div class="mic"><svg viewBox="0 0 24 24" stroke="#fff" fill="none" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></div>
+  <div style="color:var(--text)"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg></div>
+  <div style="color:var(--text)"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3.5 20h12M7 8h5M14 9h2a1.6 1.6 0 0 1 1.6 1.6V16a1.2 1.2 0 0 0 2.4 0V8l-2.5-2.5"/></svg></div>
+  <div style="color:var(--text)"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M10 16.5V8h3a2.5 2.5 0 0 1 0 5h-3"/></svg></div>
+</div>
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet">
+  <div class="vol"><span class="t">안내음성 크기</span><svg viewBox="0 0 24 24" fill="var(--sub)"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg>
+    <div class="sl"><b style="width:78%"></b><i style="left:78%"></i></div><svg viewBox="0 0 24 24" fill="var(--sub)"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="var(--sub)" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div>
+  <div class="vol"><span class="t">경고음 크기</span><svg viewBox="0 0 24 24" fill="var(--sub)"><path d="M4 9h4l5-4v14l-5-4H4z"/></svg>
+    <div class="sl"><b style="width:92%"></b><i style="left:92%"></i></div><svg viewBox="0 0 24 24" fill="var(--sub)"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="var(--sub)" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div>
+  <div class="grid4" style="color:var(--text)">
+    <div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-7l-5-5M7 4v5h5M12 14l5-5M17 4v5h-5"/></svg>다른 경로</div>
+    <div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>지도 설정</div>
+    <div class="hl"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 3 10.5l7.5 3L14 21z"/></svg>주행 설정</div>
+    <div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>상세 설정</div>
+  </div>
+  <div class="stop">안내 종료</div>
+</div>
+<div class="bar">
+  <div class="end">안내 종료</div>
+  <div class="addr"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L14 21z" fill="var(--accent)"/></svg><span id="addr"></span></div>
+  <div class="burger" id="burger"><div><i></i><i></i><i></i></div></div>
+</div>
+<script>
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+if(q.get('theme')==='night')document.body.classList.add('night');
+$('map').src=q.get('bg');
+const dist=+q.get('dist'), limit=+q.get('limit'), speed=+q.get('speed'), kind=q.get('kind')||'과속', stage=+(q.get('stage')||1), stages=+(q.get('stages')||3);
+const over=speed>limit+3;
+$('sign').textContent=limit; $('lim').textContent=limit; $('sp').textContent=speed;
+$('dist').innerHTML=dist+'<small>m</small>';
+$('kind').innerHTML=kind==='어린이보호구역'?'<span class="zone">어린이보호구역</span>과속 단속':'과속 단속 카메라';
+$('steps').innerHTML=Array.from({length:stages},(_,i)=>`<i class="${i<stage?'done':''}"></i>`).join('');
+if(over){$('alert').classList.add('speeding');$('steps').classList.add('speeding');$('speed').classList.add('over')}else $('msg').style.display='none';
+$('say').textContent=`"${dist}미터 앞 ${kind==='어린이보호구역'?'어린이보호구역 ':''}과속 단속 카메라입니다. 제한속도 ${limit}킬로미터${over?'. 속도를 줄이세요':''}"`;
+$('tag').textContent=q.get('tag')||'';
+$('addr').textContent=q.get('addr')||'';
+const menu=q.get('menu')==='1';
+$('dim').style.display=$('sheet').style.display=menu?'':'none';
+if(menu)$('burger').classList.add('open');
+</script></body></html>
