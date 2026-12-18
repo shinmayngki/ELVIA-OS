@@ -11,7 +11,7 @@ import kotlin.math.max
  * 가상 주행: 실제 경로를 따라 차를 움직인다 (가상 기기 테스트용).
  * 제한속도의 90~95%로 달리고, 회전 앞에서는 속도를 줄인다.
  */
-class Simulator(private val route: Route, private val speedup: Double = 4.0) {
+class Simulator(private val route: Route, private val speedup: Double = 4.0, private val over: Double = 0.93) {
     var s = 0.0; private set                 // 경로를 따라 온 거리 (m)
     var v = 0.0; private set                 // m/s
     var simMs = 0L; private set
@@ -25,7 +25,7 @@ class Simulator(private val route: Route, private val speedup: Double = 4.0) {
         val idx = indexAt(s)
         val limit = (route.speedLimitAt(idx) ?: 50).toDouble()
         val dTurn = turns.firstOrNull { it > s + 1 }?.minus(s) ?: (route.length - s)
-        val target = min(limit * 0.93, 18.0 + dTurn * 0.35) / 3.6          // km/h → m/s
+        val target = min(limit * over, 18.0 + dTurn * 0.35) / 3.6          // km/h → m/s
         v = if (v < target) min(target, v + 2.2 * dt) else max(target, v - 3.0 * dt)
         s = min(route.length, s + v * dt)
         simMs += (dt * 1000).toLong()

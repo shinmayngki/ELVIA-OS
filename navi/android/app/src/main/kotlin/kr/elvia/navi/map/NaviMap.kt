@@ -56,7 +56,11 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 add(LineLayer("route-line", "route").withProperties(lineColor(col("line", "#19D195")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 s.addLayer(SymbolLayer("car", "car").withProperties(iconImage("car-arrow-glow"), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
-                Log.i("ELVIA", "style ready: $themeKey")
+                Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
+                view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (테스트 로그)
+                    val n = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())).size
+                    Log.i("ELVIA", "MAPCHECK rendered features=$n zoom=${m.cameraPosition.zoom}")
+                }, 9000)
                 onReady()
             }
         }

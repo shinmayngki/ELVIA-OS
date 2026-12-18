@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var mapView: MapView
     private lateinit var navi: NaviMap
     private var tts: TextToSpeech? = null
+    private lateinit var fx: SoundFx
+    private var lastSpeedWarn = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
     private var guidance: GuidanceEngine? = null
@@ -66,7 +68,12 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this); mapView.onCreate(b)
         navi = NaviMap(this, mapView, dataDir)
         setContent { NaviScreen(st, mapView, this) }
-        tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) tts?.language = Locale.KOREAN }
+        fx = SoundFx(this)
+        tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) {
+            tts?.language = Locale.KOREAN
+            tts?.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        } }
 
         Thread {
             val cams = Cameras.load(java.io.File(dataDir, "kr-cameras.geojson"))
@@ -86,7 +93,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.zoom = if (st.mode3d) 16.8 else 16.4 }
 
     private fun startGuidance(r: Route, speedup: Double) {
-        route = r; guidance = GuidanceEngine(r); sim = Simulator(r, speedup); st.guiding = true
+        route = r; guidance = GuidanceEngine(r); sim = Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()); st.guiding = true
         Log.i("ELVIA", "guidance start: ${r.length.roundToInt()} m, ${r.instructions.size} instructions")
         navi.setRoute(emptyList(), r.coords)
         ui.post(object : Runnable {
@@ -103,9 +110,14 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun tick(f: Simulator.SimFix) {
         val r = route ?: return; val g = guidance ?: return
         val (gs, anns) = g.update(f.pos, f.speedKmh)
-        anns.forEach { speak(it.text) }
+        anns.forEach { a ->
+            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(a.text) }, 450) } else speak(a.text)
+        }
         camEngine?.onFix(Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs))?.forEach { a ->
-            speak(a.speech); activeCam = a.camera; activeCamDist = a.actualMeters.toDouble()
+            val first = activeCam?.id != a.camera.id
+            fx.play(if (first && a.camera.schoolZone) "school_zone" else "cam_approach")      // 띵동 → 음성
+            ui.postDelayed({ speak(a.speech) }, if (first && a.camera.schoolZone) 1000 else 700)
+            activeCam = a.camera; activeCamDist = a.actualMeters.toDouble()
         }
         activeCam?.let { c ->
             val d = Route.dist(f.pos, LatLon(c.lat, c.lon))
@@ -134,7 +146,16 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         st.cameraChip = activeCam?.let { "${if (it.limitKmh > 0) "단속" else "신호"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
         st.cameraAlert = activeCam != null
+        if (gs.arrived && !st.arrived) fx.play("arrive")
         st.arrived = gs.arrived
+        // 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게
+        val lim = activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit
+        if (lim != null && f.speedKmh > lim + 1) {
+            val over = (f.speedKmh - lim) / lim
+            val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
+        }
         navi.follow(gs.snapped, f.headingDeg)
         val t = System.currentTimeMillis()
         if (t - lastRouteDraw > 400) {
@@ -160,13 +181,13 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun north() {}
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
     override fun endGuidance() { st.guiding = false; sim = null; tts?.stop() }
-    override fun mic() { speak("말씀하세요") }
+    override fun mic() { fx.play("mic_open") }
 
     override fun onStart() { super.onStart(); mapView.onStart() }
     override fun onResume() { super.onResume(); mapView.onResume() }
     override fun onPause() { mapView.onPause(); super.onPause() }
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
-    override fun onDestroy() { tts?.shutdown(); mapView.onDestroy(); super.onDestroy() }
+    override fun onDestroy() { tts?.shutdown(); fx.release(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }
