@@ -24,6 +24,8 @@ RASTER = {  # 이름: (표시 라벨, 1x 크기px) — 원본은 icons/raster/*.
     "car-sports": ("내 차: 스포츠카", 72), "car-arrow-glow": ("화살표: 원형 글로우", 64),
     "car-arrow-beam": ("화살표: 방향 표시", 64), "car-arrow-ring": ("화살표: 원형 링", 60)}
 LABEL.update({k: v[0] for k, v in RASTER.items()})
+from brands import BRANDS  # noqa: E402
+LABEL.update({bid: (label or terms[0]) for bid, label, _, _, terms, _ in BRANDS})
 RDIR = Path(__file__).parent / "raster"
 
 

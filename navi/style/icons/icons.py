@@ -59,6 +59,9 @@ POI = {  # v2: 선명하지만 형광은 아닌 요즘 앱 톤 (살구·민트 �
 }
 
 
+from brands import BRANDS, is_light  # noqa: E402
+
+
 def _shade(hexc, f):
     """f>0 밝게, f<0 어둡게"""
     r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
@@ -67,10 +70,11 @@ def _shade(hexc, f):
     return "#%02X%02X%02X" % tuple(round(c + (t - c) * f) for c in (r, g, b))
 
 
-def poi_svg(name, theme, size=30):
+def poi_svg(name, theme, size=30, spec=None):
     """v2: 둥근 사각(스퀘어클) + 위아래 그라데이션 + 윗면 광택 + 바닥 그림자 + 흰 테두리"""
-    glyph, day, night = POI[name]
+    glyph, day, night = spec or POI[name]
     base = day if theme == "day" else night
+    ink = "#3A2C00" if is_light(base) else "#fff"      # 노란 바탕(이마트24 등)은 글리프를 진하게
     top, bot = _shade(base, .16), _shade(base, -.10)
     rim = "#FFFFFF" if theme == "day" else "#E3EAF5"
     uid = f"{name}-{theme}"
@@ -81,7 +85,7 @@ def poi_svg(name, theme, size=30):
             f'<filter id="s{uid}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter></defs>'
             f'<path d="{sq}" fill="#0A1428" opacity="{.22 if theme == "day" else .55}" filter="url(#s{uid})" transform="translate(0 1.2)"/>'
             f'<path d="{sq}" fill="url(#g{uid})" stroke="{rim}" stroke-width="1.4"/>'
-            f'<g transform="translate(6.6 6.6) scale(.7)" fill="#fff" style="filter:drop-shadow(0 .6px .4px rgba(0,0,0,.35))">{G[glyph]}</g></svg>')
+            f'<g transform="translate(6.6 6.6) scale(.7)" fill="{ink}" style="filter:drop-shadow(0 .6px .4px rgba(0,0,0,{.35 if ink == "#fff" else .1}))">{G[glyph].replace('"#fff"', f'"{ink}"')}</g></svg>')
 
 
 def speed_ring_svg(theme, size=30):
@@ -161,6 +165,8 @@ def car_svg(kind, size=96):
 def all_icons(theme):
     """스프라이트에 들어갈 (이름, svg) 목록"""
     out = [(f"poi-{n}", poi_svg(n, theme)) for n in POI]
+    # 프랜차이즈: 같은 업종 아이콘에 브랜드 색 바탕 (로고 아님)
+    out += [(bid, poi_svg(bid, theme, spec=(glyph, color, _shade(color, -.08)))) for bid, _, glyph, color, _, _ in BRANDS]
     out += [("cam-speed", speed_ring_svg(theme)),
             ("cam-signal", cam_badge_svg("signal", theme)),
             ("cam-other", cam_badge_svg("camera", theme))]

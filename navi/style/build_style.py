@@ -68,6 +68,23 @@ POI_ICON = ["case",
              "police", "poi-police", "toilets", "poi-toilet", "attraction", "poi-attraction", ""]]
 
 
+sys.path.insert(0, str(Path(__file__).parent / "icons"))
+from brands import BRANDS  # noqa: E402
+
+
+def _brand_hit(name_expr, terms, cat, cat_expr):
+    return ["all", ["==", cat_expr, cat], ["any", *[["in", t, name_expr] for t in terms]]]
+
+
+# 상가정보 가게: 프랜차이즈면 브랜드 색 아이콘 + 지점명 뺀 브랜드 이름, 아니면 업종 아이콘 + 상호명
+STORE_ICON = ["case", *[x for bid, _, _, _, terms, cat in BRANDS if cat != "poi-fuel"
+                        for x in (_brand_hit(["get", "name"], terms, cat, ["get", "icon"]), bid)], ["get", "icon"]]
+STORE_NAME = ["case", *[x for _, label, _, _, terms, cat in BRANDS if cat != "poi-fuel"
+                        for x in (_brand_hit(["get", "name"], terms, cat, ["get", "icon"]), label)], ["get", "name"]]
+# OSM 주유소: 정유사 색 아이콘 (이름은 그대로)
+POI_ICON_B = ["case", *[x for bid, _, _, _, terms, cat in BRANDS if cat == "poi-fuel"
+                        for x in (_brand_hit(NAME, terms, cat, POI_ICON), bid)], POI_ICON]
+
 STORE_ICONS = ["poi-cafe", "poi-food", "poi-shop", "poi-hospital", "poi-lodging"]   # 상가정보가 담당
 
 
@@ -233,8 +250,8 @@ def style(theme, mode="3d"):
         # 상가정보 가게 (카페·음식점·편의점·병원·약국·숙박): 프랜차이즈(rank 낮음) 먼저
         {"id": "store-poi", "type": "symbol", "source": "stores", "source-layer": "stores", "minzoom": 16.3,
          "filter": ["all", ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]], ["<=", ["get", "rank"], 4]],
-         "layout": {"icon-image": ["get", "icon"], "icon-size": z(16, 0.8, 18, 1.0),
-                    "text-field": ["get", "name"], "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
+         "layout": {"icon-image": STORE_ICON, "icon-size": z(16, 0.8, 18, 1.0),
+                    "text-field": STORE_NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
                     "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
                     "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
          "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
@@ -245,7 +262,7 @@ def style(theme, mode="3d"):
                      ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 8],
                       ["any", ["!", ["in", POI_ICON, ["literal", ["poi-parking", "poi-bus", "poi-train"]]]],
                        [">=", ["zoom"], 17.5]]]]],
-         "layout": {"icon-image": POI_ICON, "icon-size": z(15, 0.8, 18, 1.0),
+         "layout": {"icon-image": POI_ICON_B, "icon-size": z(15, 0.8, 18, 1.0),
                     "text-field": NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
                     "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
                     "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
