@@ -4,7 +4,9 @@ package elvia.navi.ai
 sealed class NaviEvent {
     abstract val timeMs: Long
     data class Tick(override val timeMs: Long, val speedKmh: Double, val offRouteMeters: Double, val guiding: Boolean,
-                    val fuelPercent: Int? = null, val evBatteryPercent: Int? = null, val inTunnel: Boolean = false) : NaviEvent()
+                    val fuelPercent: Int? = null, val evBatteryPercent: Int? = null, val inTunnel: Boolean = false,
+                    /** 도로망 맵매칭 결과: 경로에 없는 다른 도로에 올라탐 (갈림길에서 잘못 들어섬) */
+                    val onOtherRoad: Boolean = false) : NaviEvent()
     data class SpeechRequest(override val timeMs: Long, val speech: Speech) : NaviEvent()
     data class AssistantListening(override val timeMs: Long, val listening: Boolean) : NaviEvent()
     data class ExternalNaviGuiding(override val timeMs: Long, val guiding: Boolean) : NaviEvent()
@@ -20,7 +22,7 @@ sealed class Decision {
 
 /**
  * Supervisor AI: 주행 상황을 지켜보며 판단한다. (실행은 Executor 몫)
- *  - 경로 이탈이 5초 이상 이어지면 재탐색 (터널·GPS 튐은 기다림)
+ *  - 경로 이탈: 다른 도로에 올라타면 1초 안, 그 밖엔 25m 넘게 2초 이어지면 재탐색 (터널·GPS 튐은 기다림)
  *  - 2시간 연속 주행 → 휴게소 제안, 연료·배터리 15% 이하 → 주유소·충전소 제안 (같은 제안은 쿨다운 동안 한 번만)
  *  - 안내 음성 중재: 우선순위 높은 것 먼저, 같은 안내 반복 방지, 비서가 듣는 중이면 잠시 보류
  *  - 시동 시 습관 기반 목적지 제안
@@ -54,11 +56,13 @@ class Supervisor(private val habits: HabitModel? = null) {
 
     private fun tick(t: NaviEvent.Tick, out: MutableList<Decision>) {
         // 경로 이탈
-        if (t.guiding && !t.inTunnel && t.offRouteMeters > 40 && t.speedKmh > 5) {
+        val off = t.onOtherRoad || t.offRouteMeters > 25
+        if (t.guiding && !t.inTunnel && off && t.speedKmh > 3) {
             if (offRouteSince == null) offRouteSince = t.timeMs
-            if (t.timeMs - offRouteSince!! >= 5000 && t.timeMs - lastReroute > 20_000) {
+            val need = if (t.onOtherRoad) 1000 else 2000
+            if (t.timeMs - offRouteSince!! >= need && t.timeMs - lastReroute > 8_000) {
                 out += Decision.DoReroute; lastReroute = t.timeMs; offRouteSince = null
-                queue += Speech("경로를 벗어나 새 경로로 안내할게요.", SpeechPriority.TURN, "reroute")
+                queue += Speech("경로를 다시 찾았습니다.", SpeechPriority.TURN, "reroute")
             }
         } else offRouteSince = null
 

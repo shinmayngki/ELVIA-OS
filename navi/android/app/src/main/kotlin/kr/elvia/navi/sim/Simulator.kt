@@ -11,12 +11,19 @@ import kotlin.math.max
  * 가상 주행: 실제 경로를 따라 차를 움직인다 (가상 기기 테스트용).
  * 제한속도의 90~95%로 달리고, 회전 앞에서는 속도를 줄인다.
  */
-class Simulator(private val route: Route, private val speedup: Double = 4.0, private val over: Double = 0.93) {
+class Simulator(private var route: Route, private val speedup: Double = 4.0, private val over: Double = 0.93) {
     var s = 0.0; private set                 // 경로를 따라 온 거리 (m)
     var v = 0.0; private set                 // m/s
     var simMs = 0L; private set
-    private val turns = route.instructions.drop(1).filter { it.sign != 0 }.map { route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
+    private var turns = route.instructions.drop(1).filter { it.sign != 0 }.map { route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
     val done get() = s >= route.length - 1
+
+    /** 다른 경로(우회로·재탐색 경로)로 갈아타기: 그 경로의 처음부터 이어 달림 */
+    fun follow(r: Route) {
+        route = r; s = 0.0
+        turns = r.instructions.drop(1).filter { it.sign != 0 }.map { r.cum[it.fromIdx.coerceIn(0, r.coords.size - 1)] }
+    }
+    val current get() = route
 
     data class SimFix(val pos: LatLon, val speedKmh: Double, val headingDeg: Double, val timeMs: Long, val idx: Int)
 

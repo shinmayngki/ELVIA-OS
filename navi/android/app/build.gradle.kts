@@ -23,6 +23,7 @@ android {
         "../../app/guidance/src/main/kotlin",
         "../../app/camera-alert/src/main/kotlin",
         "../../app/navi-ai/src/main/kotlin",
+        "../../app/routing/src/main/kotlin",
     )
     androidResources { noCompress += listOf("pmtiles", "geojson") }
 }

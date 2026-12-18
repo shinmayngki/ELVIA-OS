@@ -40,6 +40,13 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var tts: TextToSpeech? = null
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
+    private var rerouter: Rerouter? = null
+    private val supervisor = elvia.navi.ai.Supervisor()
+    private var dest: LatLon? = null
+    private var detourAt = 0.0
+    private var detourDone = false
+    private var lastOtherCheck = 0L
+    private var lastOther = false
     private var lastSpeedWarn = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
@@ -80,6 +87,11 @@ class MainActivity : ComponentActivity(), NaviActions {
 
         Thread {
             val cams = Cameras.load(java.io.File(dataDir, "kr-cameras.geojson"))
+            // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
+            listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
+                runCatching { val t = System.currentTimeMillis(); rerouter = Rerouter(elvia.navi.routing.Router(elvia.navi.routing.RoadGraph(gf)))
+                    Log.i("ELVIA", "road graph ${gf.name} loaded in ${System.currentTimeMillis() - t} ms") }.onFailure { Log.e("ELVIA", "graph load failed: $it") }
+            } ?: Log.w("ELVIA", "no road graph — reroute disabled")
             val simName = intent.getStringExtra("sim")
             val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
             ui.post {
@@ -96,6 +108,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.zoom = if (st.mode3d) 16.8 else 16.4 }
 
     private fun startGuidance(r: Route, speedup: Double) {
+        dest = r.coords.last(); detourAt = intent.getFloatExtra("detour", 0f).toDouble()
         route = r; guidance = GuidanceEngine(r); sim = Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()); st.guiding = true
         Log.i("ELVIA", "guidance start: ${r.length.roundToInt()} m, ${r.instructions.size} instructions")
         navi.setRoute(emptyList(), r.coords)
@@ -159,15 +172,54 @@ class MainActivity : ComponentActivity(), NaviActions {
             val nowMs = System.currentTimeMillis()
             if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
         }
-        navi.follow(gs.snapped, f.headingDeg)
+        checkOffRoute(f, gs)
+        navi.follow(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)
         val t = System.currentTimeMillis()
         if (t - lastRouteDraw > 400) {
             lastRouteDraw = t
-            val i = (sim?.indexAt(gs.progressM) ?: 0)
+            val i = idxOf(r, gs.progressM)
             navi.setRoute(r.coords.subList(0, i + 1) + gs.snapped, listOf(gs.snapped) + r.coords.subList(i + 1, r.coords.size))
         }
         if (t - lastLog > 2000) { lastLog = t
             Log.i("ELVIA", "STATE s=${gs.progressM.roundToInt()} v=${st.speed} next=${st.sign}/${st.distText}${st.distUnit} ${st.street} cam=${st.cameraChip} eta=${st.eta} ${st.remain}") }
+    }
+
+    private fun idxOf(r: Route, d: Double): Int {
+        var lo = 0; var hi = r.cum.size - 1
+        while (lo < hi) { val m = (lo + hi + 1) / 2; if (r.cum[m] <= d) lo = m else hi = m - 1 }
+        return lo.coerceIn(0, r.coords.size - 2)
+    }
+
+    /** 경로 이탈 판단 → 재탐색 (Supervisor 규칙: 다른 도로 1초, 25m 2초, 터널 대기) */
+    private fun checkOffRoute(f: Simulator.SimFix, gs: elvia.navi.guidance.GuidanceState) {
+        val r = route ?: return; val rr = rerouter ?: return
+        // 가상 주행 테스트: 정해진 지점에서 일부러 다른 길로 빠짐
+        if (detourAt > 0 && !detourDone && gs.progressM >= detourAt) {
+            detourDone = true
+            rr.detour(f.pos, f.headingDeg, r, idxOf(r, gs.progressM))?.let { d -> sim?.follow(d); Log.i("ELVIA", "DETOUR start at ${gs.progressM.roundToInt()} m, ${d.length.roundToInt()} m off-route path") }
+                ?: Log.w("ELVIA", "DETOUR not possible here")
+        }
+        val now = System.currentTimeMillis()
+        if (gs.offRouteM > 8 && now - lastOtherCheck > 250) { lastOtherCheck = now; lastOther = rr.onOtherRoad(f.pos, f.headingDeg, r, idxOf(r, gs.progressM)) }
+        else if (gs.offRouteM <= 8) lastOther = false
+        val ds = supervisor.on(elvia.navi.ai.NaviEvent.Tick(now, f.speedKmh, gs.offRouteM, st.guiding, onOtherRoad = lastOther))
+        if (ds.any { it is elvia.navi.ai.Decision.DoReroute } && !st.rerouting) {
+            st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return
+            Log.i("ELVIA", "REROUTE trigger off=${gs.offRouteM.roundToInt()} m otherRoad=$lastOther")
+            fx.play("reroute")
+            Thread {
+                val t = System.currentTimeMillis(); val nr = runCatching { rr.reroute(pos, hd, d) }.getOrNull()
+                val ms = System.currentTimeMillis() - t
+                ui.post {
+                    st.rerouting = false
+                    if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
+                    Log.i("ELVIA", "REROUTE done in $ms ms: ${nr.length.roundToInt()} m, ${nr.instructions.size} instructions")
+                    route = nr; guidance = GuidanceEngine(nr); sim?.follow(nr)
+                    navi.setRoute(emptyList(), nr.coords)
+                    speak("경로를 다시 찾았습니다.")
+                }
+            }.start()
+        }
     }
 
     private fun fmt(d: Double): Pair<String, String> =

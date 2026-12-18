@@ -25,4 +25,5 @@ class NaviState {
     var night by mutableStateOf(false)
     var mode3d by mutableStateOf(false)
     var lastSpeech by mutableStateOf("")
+    var rerouting by mutableStateOf(false)
 }

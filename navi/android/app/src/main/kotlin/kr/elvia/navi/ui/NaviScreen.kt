@@ -48,6 +48,10 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
             EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 76.dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-100).dp))   // 사용자 요청: 왼쪽 끝 (확정 디자인은 가운데 left 470)
         }
+        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 76.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 196.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-100).dp))
         Dock(t, Modifier.align(Alignment.BottomStart))

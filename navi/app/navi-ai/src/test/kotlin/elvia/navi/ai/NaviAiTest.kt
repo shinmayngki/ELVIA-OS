@@ -109,16 +109,25 @@ class NaviAiTest {
     }
 
     // ---------------- 3. Supervisor 판단 ----------------
-    @Test fun `경로 이탈은 5초 지속돼야 재탐색, 터널은 기다림`() {
-        val sv = Supervisor(); var reroutes = 0
-        for (s in 0..3) reroutes += sv.on(NaviEvent.Tick(s * 1000L, 50.0, 80.0, true)).count { it is Decision.DoReroute }
-        assertEquals(0, reroutes, "3초 이탈은 GPS 튐일 수 있어 기다림")
-        for (s in 4..12) reroutes += sv.on(NaviEvent.Tick(s * 1000L, 50.0, 80.0, true)).count { it is Decision.DoReroute }
-        assertEquals(1, reroutes, "5초 이상이면 한 번만 재탐색")
+    @Test fun `경로 이탈 - 다른 도로면 1초, 그 밖엔 25m 2초, 터널은 기다림`() {
+        // GPS 튐: 30m 벗어남 1번(0.5초) → 재탐색 안 함
+        val sv = Supervisor(); var n = 0
+        n += sv.on(NaviEvent.Tick(0, 50.0, 30.0, true)).count { it is Decision.DoReroute }
+        n += sv.on(NaviEvent.Tick(500, 50.0, 3.0, true)).count { it is Decision.DoReroute }
+        assertEquals(0, n, "한 번 튄 GPS는 무시")
+        // 25m 넘게 계속 벗어남: 2초에 한 번
+        val b = Supervisor(); var nb = 0; var at = -1L
+        for (k in 0..20) { val t = k * 250L; val c = b.on(NaviEvent.Tick(t, 50.0, 30.0, true)).count { it is Decision.DoReroute }; if (c > 0 && at < 0) at = t; nb += c }
+        assertEquals(1, nb); assertEquals(2000L, at, "2초 뒤 재탐색")
+        // 갈림길에서 다른 도로로 들어섬: 1초
+        val c = Supervisor(); var atc = -1L
+        for (k in 0..8) { val t = k * 250L; if (c.on(NaviEvent.Tick(t, 40.0, 12.0, true, onOtherRoad = true)).any { it is Decision.DoReroute } && atc < 0) atc = t }
+        assertEquals(1000L, atc, "다른 도로면 1초 뒤 재탐색")
+        // 터널 안은 기다림
         val tunnel = Supervisor(); var tr = 0
         for (s in 0..30) tr += tunnel.on(NaviEvent.Tick(s * 1000L, 70.0, 120.0, true, inTunnel = true)).count { it is Decision.DoReroute }
         assertEquals(0, tr)
-        log("■ Supervisor: 경로 이탈 3초 → 대기, 5초 → 재탐색 1회, 터널 안 → 재탐색 안 함 (OK)")
+        log("■ Supervisor: GPS 튐 무시, 25m×2초 → 재탐색, 다른 도로 1초 → 재탐색, 터널 → 대기 (OK)")
     }
 
     @Test fun `2시간 주행 휴식 제안과 연료 제안은 반복하지 않는다`() {

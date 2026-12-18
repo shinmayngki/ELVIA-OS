@@ -11,8 +11,8 @@ PKG=kr.elvia.navi
 adb shell am start -W -n $PKG/.MainActivity; sleep 4; adb shell am force-stop $PKG   # 앱 폴더 만들기
 # 지도 데이터 → 앱 내부 폴더 (/data/local/tmp 거쳐 run-as 로 복사)
 for f in data/*; do adb push "$f" /data/local/tmp/ >/dev/null; done
-adb shell chmod 644 /data/local/tmp/korea.pmtiles /data/local/tmp/kr-stores.pmtiles /data/local/tmp/kr-cameras.geojson
-adb shell run-as $PKG sh -c "'mkdir -p files && cp /data/local/tmp/korea.pmtiles /data/local/tmp/kr-stores.pmtiles /data/local/tmp/kr-cameras.geojson files/ && ls -la files'"
+adb shell chmod 644 /data/local/tmp/*.pmtiles /data/local/tmp/*.geojson /data/local/tmp/*.elvg
+adb shell run-as $PKG sh -c "'mkdir -p files && cp /data/local/tmp/*.pmtiles /data/local/tmp/*.geojson /data/local/tmp/*.elvg files/ && ls -la files'"
 run() {
   name=$1; shots=$2; gap=$3; shift 3
   adb logcat -c
@@ -27,6 +27,7 @@ run() {
 }
 run static_day      2 8 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 0
 run city_realtime   6 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
+run detour_city     8 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 2 --ef detour 600
 run city_day        6 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 5 --ez verbose true
 run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --ez night true  --ef speedup 5
 run residential_day 5 5 --es sim residential_suwon_school_to_station --es theme default --ez night false --ef speedup 5
