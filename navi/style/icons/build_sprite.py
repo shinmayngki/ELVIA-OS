@@ -73,7 +73,7 @@ with sync_playwright() as p:
         # 카탈로그: 3배 크기로 이름과 함께 보여 주기
         bg, fg = ("#E9EDF2", "#334055") if theme == "day" else ("#0E1424", "#C3D0E6")
         cells = "".join(
-            f'<div class="c"><div class="i" style="zoom:{2 if n.startswith("car") else 3}">'
+            f'<div class="c"><div class="i" style="zoom:{1.15 if n.startswith("car") else 3}">'
             f'<div style="position:relative;display:inline-block">{s}{sample(n)}</div></div><div class="t">{LABEL[n]}</div></div>'
             for n, s in icons)
         html = (f'<html><body style="margin:0;background:{bg};font-family:\'Noto Sans CJK KR\',sans-serif">'
