@@ -17,8 +17,9 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
     pitch: +q.get('p'), bearing: +q.get('b'), maxPitch: 70,
     localIdeographFontFamily: "'Noto Sans CJK KR', 'Noto Sans KR', sans-serif",
     attributionControl: { compact: false },
-    padding: q.get('pad') ? { top: 330, bottom: 0, left: 0, right: 0 } : undefined, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
+    fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
   });
+  if (q.get('pad')) map.setPadding({ top: 340, bottom: 0, left: 0, right: 0 });  // 내 차를 화면 아래쪽에
   map.on('load', () => {
     const car = q.get('car');
     if (car) {  // 주행 시점: 화면 중앙에 내 차 아이콘 (지면에 눕혀 진행 방향으로 회전)

@@ -22,7 +22,7 @@ const VIEWS = [
   ['12_sejong_daero_cameras', 126.9768, 37.5660, 15.2, 0, 0],
   // 실제 주행 화면 거리감: 내 차를 화면 아래쪽에 두고 앞쪽을 넓게 (padding)
   ['13_drive_close_city', 126.97585, 37.56165, 17.4, 62, 8, 'chevron', 1],
-  ['14_drive_close_highway', 127.1063, 37.4005, 16.7, 62, 202, 'sedan', 1],
+  ['14_drive_close_highway', 127.1035, 37.3960, 16.6, 62, 200, 'sedan', 1],
 ];
 
 const browser = await chromium.launch({
