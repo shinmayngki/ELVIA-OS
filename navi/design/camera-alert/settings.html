@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- ELVIA 내비 · 단속카메라 안내 설정 화면 시안 (1280x720 차량용 가로 화면). ?theme=day|night -->
+<style>
+:root{
+  --bg1:#E8EDF4; --bg2:#D9E2EE; --panel:rgba(255,255,255,.78); --line:rgba(60,80,110,.12);
+  --text:#1F2A3B; --sub:#5A6880; --accent:#2F64C4; --accent2:#5C8FE6; --chip:#EEF2F8; --chipText:#3A4A63;
+  --on:#2F64C4; --off:#C5CEDB; --knob:#fff; --red:#D7434C; --glow:rgba(92,143,230,.18);
+}
+body.night{
+  --bg1:#0E1424; --bg2:#141C33; --panel:rgba(26,35,58,.82); --line:rgba(170,190,230,.10);
+  --text:#E2E9F5; --sub:#93A2BF; --accent:#5C8FE6; --accent2:#7FA8F0; --chip:#1E2842; --chipText:#B7C4DC;
+  --on:#4D7FD8; --off:#323D5A; --knob:#E8EDF7; --glow:rgba(92,143,230,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;height:720px;overflow:hidden;font-family:'Noto Sans CJK KR','Noto Sans KR',sans-serif;color:var(--text);
+  background:radial-gradient(1200px 500px at 85% 115%,var(--glow),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2))}
+.top{height:76px;display:flex;align-items:center;padding:0 36px;gap:16px}
+.back{width:44px;height:44px;border-radius:14px;background:var(--panel);display:grid;place-items:center;border:1px solid var(--line)}
+.back svg{width:22px;height:22px;stroke:var(--text)}
+h1{font-size:26px;font-weight:700;letter-spacing:-.3px}
+.crumb{color:var(--sub);font-size:15px;margin-left:4px}
+.wrap{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;padding:4px 36px 28px;height:644px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px 24px;backdrop-filter:blur(12px)}
+.card h2{font-size:18px;font-weight:700;margin-bottom:4px}
+.card p.d{font-size:13.5px;color:var(--sub);margin-bottom:14px}
+.band{display:grid;grid-template-columns:150px 1fr;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.band:first-of-type{border-top:0}
+.bn{font-size:17px;font-weight:700}.bs{font-size:13px;color:var(--sub);margin-top:2px}
+.seg{display:flex;background:var(--chip);border-radius:14px;padding:4px;gap:4px}
+.seg span{flex:1;text-align:center;font-size:15px;padding:9px 0;border-radius:10px;color:var(--chipText);font-weight:500}
+.seg span.sel{background:var(--accent);color:#fff;font-weight:700;box-shadow:0 4px 12px rgba(47,100,196,.35)}
+.thr{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.thr .lab{display:flex;justify-content:space-between;font-size:14px;color:var(--sub);margin-bottom:10px}
+.track{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#8FB3EC 0 30%,var(--accent2) 30% 62%,var(--accent) 62%);margin:18px 8px 8px}
+.knob{position:absolute;top:50%;width:26px;height:26px;border-radius:50%;background:var(--knob);transform:translate(-50%,-50%);
+  box-shadow:0 2px 8px rgba(0,0,0,.25);border:3px solid var(--accent)}
+.knob b{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--text);white-space:nowrap}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin:4px 8px 0}
+.prev{margin-top:16px;display:flex;gap:10px;align-items:center;font-size:14px;color:var(--sub)}
+.pill{display:flex;align-items:center;gap:6px;background:var(--chip);border-radius:12px;padding:7px 12px;color:var(--chipText);font-weight:500}
+.ring{width:22px;height:22px;border-radius:50%;border:3.5px solid var(--red);background:#fff;display:grid;place-items:center;font:700 9px sans-serif;color:#1A2233}
+.row{display:flex;align-items:center;justify-content:space-between;padding:12.5px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.rt{font-size:16px;font-weight:500}.rs{font-size:12.5px;color:var(--sub);margin-top:2px}
+.tg{width:52px;height:30px;border-radius:15px;background:var(--off);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--knob);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.tg.on{background:var(--on)}.tg.on::after{left:25px}
+.types{display:flex;gap:8px;margin:2px 0 4px}
+.type{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0;border-radius:14px;background:var(--chip);font-size:13.5px;color:var(--chipText);border:2px solid transparent}
+.type.on{border-color:var(--accent);color:var(--text);font-weight:700}
+.voice{margin-top:18px;padding:16px 18px;border-radius:16px;background:var(--chip);display:flex;align-items:center;gap:14px}
+.play{width:46px;height:46px;border-radius:50%;background:var(--accent);display:grid;place-items:center;flex:none;box-shadow:0 4px 12px rgba(47,100,196,.35)}
+.vt{font-size:13px;color:var(--sub)}.vq{font-size:15.5px;margin-top:3px;font-weight:500}
+.reset{margin-top:16px;width:100%;padding:13px 0;border-radius:14px;border:1px solid var(--line);background:transparent;color:var(--sub);font:500 15px 'Noto Sans CJK KR',sans-serif;text-align:center}
+.ico{width:30px;height:30px;display:grid;place-items:center}
+</style></head>
+<body>
+<div class="top">
+  <div class="back"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+  <h1>단속카메라 안내</h1><span class="crumb">설정 › 길안내</span>
+</div>
+<div class="wrap">
+  <div class="card">
+    <h2>속도별 첫 안내 거리</h2>
+    <p class="d">달리는 속도에 따라 카메라를 처음 알려 주는 거리를 정해요. 빠를수록 일찍 알려 줘요.</p>
+    <div class="band"><div><div class="bn">저속</div><div class="bs">시속 40km 미만</div></div>
+      <div class="seg"><span class="sel">100m</span><span>200m</span><span>300m</span><span>500m</span></div></div>
+    <div class="band"><div><div class="bn">보통</div><div class="bs">시속 40~80km</div></div>
+      <div class="seg"><span>200m</span><span class="sel">300m</span><span>500m</span><span>700m</span></div></div>
+    <div class="band"><div><div class="bn">고속</div><div class="bs">시속 80km 이상</div></div>
+      <div class="seg"><span>300m</span><span class="sel">500m</span><span>700m</span><span>1km</span></div></div>
+    <div class="thr">
+      <div class="lab"><span>구간 기준 속도</span><span>드래그해서 조절</span></div>
+      <div class="track"><div class="knob" style="left:30%"><b>40km</b></div><div class="knob" style="left:62%"><b>80km</b></div></div>
+      <div class="scale"><span>0</span><span>30</span><span>60</span><span>90</span><span>120km/h</span></div>
+    </div>
+    <div class="prev">지금 설정이면 시속 100km에서
+      <span class="pill"><span class="ring">50</span>500m</span>›<span class="pill">300m</span>›<span class="pill">100m</span></div>
+    <div class="voice"><div class="play"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="#fff"/></svg></div>
+      <div><div class="vt">안내 음성 미리 듣기 · AI 비서 목소리</div>
+      <div class="vq">"300미터 앞 과속 단속 카메라입니다. 제한속도 50킬로미터"</div></div></div>
+  </div>
+  <div class="card">
+    <h2>안내 방식</h2>
+    <p class="d">음성과 화면 안내를 어떻게 할지 골라요.</p>
+    <div class="row"><div><div class="rt">단계 안내</div><div class="rs">처음 안내 뒤 300m · 100m에서 한 번 더</div></div><div class="tg on"></div></div>
+    <div class="row"><div><div class="rt">속도 맞춰 미리 안내</div><div class="rs">빠를수록 조금 일찍 말해서 늦지 않게</div></div><div class="tg on"></div></div>
+    <div class="row"><div><div class="rt">제한속도 넘을 때만 소리</div><div class="rs">규정 속도면 화면에만 표시</div></div><div class="tg"></div></div>
+    <div class="row"><div><div class="rt">다른 내비 길안내 중엔 끄기</div><div class="rs">티맵·네이버지도·카카오내비와 겹치지 않게</div></div><div class="tg on"></div></div>
+    <div class="row" style="display:block"><div class="rt" style="margin-bottom:10px">안내할 카메라</div>
+      <div class="types">
+        <div class="type on"><div class="ico"><span class="ring" style="width:28px;height:28px;font-size:11px">50</span></div>과속</div>
+        <div class="type on"><div class="ico"><svg width="26" height="26" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="#2C3A55"/><rect x="9" y="5" width="6" height="14" rx="2.5" fill="#fff"/><circle cx="12" cy="8.3" r="1.4" fill="#2C3A55"/><circle cx="12" cy="12" r="1.4" fill="#2C3A55"/><circle cx="12" cy="15.7" r="1.4" fill="#2C3A55"/></svg></div>신호</div>
+        <div class="type on"><div class="ico"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 2 22 20H2z" fill="#F2C230" stroke="#B88A10" stroke-width="1"/><circle cx="12" cy="10" r="1.8" fill="#1F2A3B"/><path d="M12 12.5v4M10 14l2-1.5 2 1.5M10.5 19l1.5-2.5 1.5 2.5" stroke="#1F2A3B" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></div>어린이보호구역</div>
+      </div></div>
+    <div class="reset">기본값으로 되돌리기 (100m · 300m · 500m)</div>
+  </div>
+</div>
+<script>if(new URLSearchParams(location.search).get('theme')==='night')document.body.classList.add('night')</script>
+</body></html>
