@@ -1,0 +1,89 @@
+package kr.elvia.navi.map
+
+import android.content.Context
+import android.util.Log
+import elvia.navi.guidance.LatLon
+import org.json.JSONObject
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.layers.Layer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.*
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+import java.io.File
+
+/** ELVIA 지도: 오프라인 타일 + 테마 스타일 + 경로선 + 내 차 */
+class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: File) {
+    var map: MapLibreMap? = null; private set
+    private var style: Style? = null
+    var zoom = 16.6
+    var tilt = 0.0
+    private var lastBearing = 0.0
+    private var lastTarget: LatLng? = null
+
+    fun load(themeKey: String, onReady: () -> Unit) {
+        view.getMapAsync { m ->
+            map = m
+            m.uiSettings.isAttributionEnabled = false; m.uiSettings.isLogoEnabled = false; m.uiSettings.isCompassEnabled = false
+            var json = ctx.assets.open("styles/elvia-$themeKey.json").bufferedReader().readText()
+            val route = JSONObject(json).optJSONObject("metadata")?.optJSONObject("elvia:route")
+            json = json.replace("pmtiles://korea.pmtiles", "pmtiles://file://${File(dataDir, "korea.pmtiles").absolutePath}")
+                .replace("pmtiles://kr-stores.pmtiles", "pmtiles://file://${File(dataDir, "kr-stores.pmtiles").absolutePath}")
+                .replace("asset://kr-cameras.geojson", "file://${File(dataDir, "kr-cameras.geojson").absolutePath}")
+            m.setStyle(Style.Builder().fromJson(json)) { s ->
+                style = s
+                fun col(k: String, d: String) = route?.optString(k, d) ?: d
+                s.addSource(GeoJsonSource("route-done")); s.addSource(GeoJsonSource("route")); s.addSource(GeoJsonSource("car"))
+                val w = org.maplibre.android.style.expressions.Expression.interpolate(
+                    org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
+                    org.maplibre.android.style.expressions.Expression.stop(12, 5f), org.maplibre.android.style.expressions.Expression.stop(18, 18f))
+                val wc = org.maplibre.android.style.expressions.Expression.interpolate(
+                    org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
+                    org.maplibre.android.style.expressions.Expression.stop(12, 8f), org.maplibre.android.style.expressions.Expression.stop(18, 26f))
+                fun add(l: Layer) { if (s.getLayer("road-name") != null) s.addLayerBelow(l, "road-name") else s.addLayer(l) }
+                add(LineLayer("route-done", "route-done").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                add(LineLayer("route-case", "route").withProperties(lineColor(col("case", "#109468")), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                add(LineLayer("route-line", "route").withProperties(lineColor(col("line", "#19D195")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                s.addLayer(SymbolLayer("car", "car").withProperties(iconImage("car-arrow-glow"), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
+                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
+                Log.i("ELVIA", "style ready: $themeKey")
+                onReady()
+            }
+        }
+    }
+
+    fun setRoute(done: List<LatLon>, todo: List<LatLon>) {
+        val s = style ?: return
+        fun ls(p: List<LatLon>) = Feature.fromGeometry(LineString.fromLngLats(p.map { Point.fromLngLat(it.lon, it.lat) }))
+        if (done.size >= 2) s.getSourceAs<GeoJsonSource>("route-done")?.setGeoJson(ls(done))
+        if (todo.size >= 2) s.getSourceAs<GeoJsonSource>("route")?.setGeoJson(ls(todo))
+    }
+
+    /** 내 차 위치·방향으로 지도를 따라가게 (디자인처럼 차는 화면 아래쪽 약간 오른쪽) */
+    fun follow(pos: LatLon, bearing: Double) {
+        val m = map ?: return; val s = style ?: return
+        val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
+        s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f)
+        // 방향은 부드럽게 (급회전 때 화면이 휙 돌지 않게)
+        var d = ((bearing - lastBearing + 540) % 360) - 180
+        lastBearing = (lastBearing + d * 0.35 + 360) % 360
+        val dens = ctx.resources.displayMetrics.density
+        val h = view.height.toDouble(); val w = view.width.toDouble()
+        // 지도 영역 안에서 차 위치: 가로 720/1280, 세로 505/664 (확정 디자인 Map 기준)
+        val left = (2 * 0.5625 * w - w).coerceAtLeast(0.0); val top = (2 * 0.76 * h - h).coerceAtLeast(0.0)
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
+            .zoom(zoom).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build()))
+        lastTarget = LatLng(pos.lat, pos.lon)
+        if (dens <= 0) Log.w("ELVIA", "density?")
+    }
+}

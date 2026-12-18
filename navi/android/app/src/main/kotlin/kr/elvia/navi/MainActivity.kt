@@ -1,0 +1,171 @@
+package kr.elvia.navi
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import elvia.navi.camera.Camera
+import elvia.navi.camera.CameraAlertEngine
+import elvia.navi.camera.Fix
+import elvia.navi.guidance.GuidanceEngine
+import elvia.navi.guidance.LatLon
+import elvia.navi.guidance.Route
+import elvia.navi.guidance.RouteJson
+import kr.elvia.navi.data.Cameras
+import kr.elvia.navi.map.NaviMap
+import kr.elvia.navi.sim.Simulator
+import kr.elvia.navi.ui.NaviActions
+import kr.elvia.navi.ui.NaviScreen
+import kr.elvia.navi.ui.NaviState
+import org.maplibre.android.MapLibre
+import org.maplibre.android.maps.MapView
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * ELVIA 내비게이션.
+ * 가상 주행 테스트: adb shell am start -n kr.elvia.navi/.MainActivity --es sim city_cityhall_to_gangnam --es theme default --ez night false
+ */
+class MainActivity : ComponentActivity(), NaviActions {
+    private val st = NaviState()
+    private lateinit var mapView: MapView
+    private lateinit var navi: NaviMap
+    private var tts: TextToSpeech? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private var route: Route? = null
+    private var guidance: GuidanceEngine? = null
+    private var camEngine: CameraAlertEngine? = null
+    private var sim: Simulator? = null
+    private var activeCam: Camera? = null
+    private var activeCamDist = Double.MAX_VALUE
+    private var themeName = "default"
+    private var lastRouteDraw = 0L
+    private var lastLog = 0L
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        MapLibre.getInstance(this)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        themeName = intent.getStringExtra("theme") ?: "default"
+        st.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 19 }
+        st.mode3d = intent.getStringExtra("mode") == "3d"
+        val dataDir = getExternalFilesDir(null)!!
+        Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
+
+        mapView = MapView(this); mapView.onCreate(b)
+        navi = NaviMap(this, mapView, dataDir)
+        setContent { NaviScreen(st, mapView, this) }
+        tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) tts?.language = Locale.KOREAN }
+
+        Thread {
+            val cams = Cameras.load(java.io.File(dataDir, "kr-cameras.geojson"))
+            val simName = intent.getStringExtra("sim")
+            val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
+            ui.post {
+                camEngine = CameraAlertEngine(cams)
+                applyMode()
+                navi.load(styleKey()) {
+                    if (r != null) startGuidance(r, intent.getFloatExtra("speedup", 4f).toDouble())
+                }
+            }
+        }.start()
+    }
+
+    private fun styleKey() = "$themeName-${if (st.night) "night" else "day"}${if (st.mode3d) "" else "-2d"}"
+    private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.zoom = if (st.mode3d) 16.8 else 16.4 }
+
+    private fun startGuidance(r: Route, speedup: Double) {
+        route = r; guidance = GuidanceEngine(r); sim = Simulator(r, speedup); st.guiding = true
+        Log.i("ELVIA", "guidance start: ${r.length.roundToInt()} m, ${r.instructions.size} instructions")
+        navi.setRoute(emptyList(), r.coords)
+        ui.post(object : Runnable {
+            var last = System.nanoTime()
+            override fun run() {
+                val now = System.nanoTime(); val dt = (now - last) / 1e9; last = now
+                val s = sim ?: return
+                tick(s.step(dt.coerceAtMost(0.25)))
+                if (!st.arrived) ui.postDelayed(this, 66) else Log.i("ELVIA", "ARRIVED")
+            }
+        })
+    }
+
+    private fun tick(f: Simulator.SimFix) {
+        val r = route ?: return; val g = guidance ?: return
+        val (gs, anns) = g.update(f.pos, f.speedKmh)
+        anns.forEach { speak(it.text) }
+        camEngine?.onFix(Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs))?.forEach { a ->
+            speak(a.speech); activeCam = a.camera; activeCamDist = a.actualMeters.toDouble()
+        }
+        activeCam?.let { c ->
+            val d = Route.dist(f.pos, LatLon(c.lat, c.lon))
+            if (d > activeCamDist + 20 || d < 8) { activeCam = null; activeCamDist = Double.MAX_VALUE } else activeCamDist = minOf(activeCamDist, d)
+        }
+        // 화면 값
+        st.speed = f.speedKmh.roundToInt(); st.limit = gs.speedLimit
+        gs.next?.let { n ->
+            st.sign = n.sign
+            val (dt, du) = fmt(gs.distanceToNextM.toDouble()); st.distText = dt; st.distUnit = du
+            st.street = n.street.ifBlank { n.action }
+            val prevStart = r.instructions.lastOrNull { it.fromIdx < n.fromIdx && it.sign != 0 }?.let { r.cum[it.fromIdx] } ?: 0.0
+            val seg = (r.cum[n.fromIdx.coerceIn(0, r.coords.size - 1)] - prevStart).coerceAtLeast(1.0)
+            st.progress = (1 - gs.distanceToNextM / seg).toFloat()
+            val nextAfter = r.instructions.firstOrNull { it.fromIdx > n.fromIdx && it.sign != 0 }
+            if (nextAfter != null && nextAfter.sign != 4) {
+                st.thenSign = nextAfter.sign
+                st.thenDist = fmt(r.cum[nextAfter.fromIdx.coerceIn(0, r.coords.size - 1)] - r.cum[n.fromIdx.coerceIn(0, r.coords.size - 1)]).let { "${it.first} ${it.second}" }
+                st.thenStreet = nextAfter.street.ifBlank { nextAfter.action }
+            } else st.thenSign = null
+        }
+        val mins = (gs.remainingS / 60.0).roundToInt()
+        val cal = Calendar.getInstance().apply { add(Calendar.SECOND, gs.remainingS) }
+        val h = cal.get(Calendar.HOUR_OF_DAY)
+        st.eta = "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${"%02d".format(cal.get(Calendar.MINUTE))}"
+        st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
+        st.cameraChip = activeCam?.let { "${if (it.limitKmh > 0) "단속" else "신호"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
+        st.cameraAlert = activeCam != null
+        st.arrived = gs.arrived
+        navi.follow(gs.snapped, f.headingDeg)
+        val t = System.currentTimeMillis()
+        if (t - lastRouteDraw > 400) {
+            lastRouteDraw = t
+            val i = (sim?.indexAt(gs.progressM) ?: 0)
+            navi.setRoute(r.coords.subList(0, i + 1) + gs.snapped, listOf(gs.snapped) + r.coords.subList(i + 1, r.coords.size))
+        }
+        if (t - lastLog > 2000) { lastLog = t
+            Log.i("ELVIA", "STATE s=${gs.progressM.roundToInt()} v=${st.speed} next=${st.sign}/${st.distText}${st.distUnit} ${st.street} cam=${st.cameraChip} eta=${st.eta} ${st.remain}") }
+    }
+
+    private fun fmt(d: Double): Pair<String, String> =
+        if (d >= 1000) "%.1f".format(d / 1000) to "km" else ((d / 10).roundToInt() * 10).toString() to "m"
+
+    private fun speak(text: String) {
+        Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, text.hashCode().toString())
+    }
+
+    // 버튼
+    override fun zoomIn() { navi.zoom = (navi.zoom + 0.5).coerceAtMost(19.0) }
+    override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0) }
+    override fun north() {}
+    override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
+    override fun endGuidance() { st.guiding = false; sim = null; tts?.stop() }
+    override fun mic() { speak("말씀하세요") }
+
+    override fun onStart() { super.onStart(); mapView.onStart() }
+    override fun onResume() { super.onResume(); mapView.onResume() }
+    override fun onPause() { mapView.onPause(); super.onPause() }
+    override fun onStop() { mapView.onStop(); super.onStop() }
+    override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
+    override fun onDestroy() { tts?.shutdown(); mapView.onDestroy(); super.onDestroy() }
+    override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
+}

@@ -1,0 +1,89 @@
+name: ELVIA Navi Android
+# ELVIA 내비 앱(APK)을 만들고, 안드로이드 11 가상 기기에서 실제 경로를 가상 주행시켜
+# 화면 캡처·음성 안내 로그·메모리/프레임 정보를 Release(navi-android-test)에 올린다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/android/**'
+      - 'navi/app/**/src/main/**'
+      - 'navi/style/build_style.py'
+      - '.github/workflows/navi-android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: App assets (styles, sprites, sample routes)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          A=navi/android/app/src/main/assets
+          mkdir -p $A/styles $A/routes
+          python3 navi/style/build_style.py $A/styles
+          cp navi/style/sprites/sprite-* $A/
+          gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D $A/routes
+          ls $A $A/styles | head -50
+      - name: Build APK
+        run: cd navi/android && gradle assembleDebug --stacktrace 2>&1 | tee build.log
+      - name: Map data for the test region (Seoul–Pangyo–Suwon)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p work/data && cd work
+          T=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-tiles-' | sort | tail -1)
+          S=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-stores-' | sort | tail -1)
+          C=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-cameras-' | sort | tail -1)
+          gh release download "$T" -R "$GITHUB_REPOSITORY" -p korea.pmtiles
+          gh release download "$S" -R "$GITHUB_REPOSITORY" -p kr-stores.pmtiles
+          gh release download "$C" -R "$GITHUB_REPOSITORY" -p kr-cameras.geojson
+          URL=$(gh api repos/protomaps/go-pmtiles/releases/latest -q '.assets[].browser_download_url' | grep -i 'linux_x86_64.tar.gz' | head -1)
+          curl -sSL "$URL" | tar xz pmtiles
+          BBOX=126.85,37.18,127.20,37.62
+          ./pmtiles extract korea.pmtiles data/korea.pmtiles --bbox=$BBOX
+          ./pmtiles extract kr-stores.pmtiles data/kr-stores.pmtiles --bbox=$BBOX
+          python3 - <<'PY'
+          import json
+          d = json.load(open('kr-cameras.geojson'))
+          d['features'] = [f for f in d['features'] if 126.85 < f['geometry']['coordinates'][0] < 127.20 and 37.18 < f['geometry']['coordinates'][1] < 37.62]
+          json.dump(d, open('data/kr-cameras.geojson', 'w'), ensure_ascii=False)
+          print('cameras', len(d['features']))
+          PY
+          cp ../navi/android/app/build/outputs/apk/debug/app-debug.apk app.apk
+          ls -la data app.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Virtual drive on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          disable-animations: true
+          working-directory: work
+          script: bash ../navi/android/ci/emulator_test.sh
+      - name: Publish APK and test results
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd work 2>/dev/null || exit 0
+          gh release view navi-android-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-android-test -R "$GITHUB_REPOSITORY" --prerelease --title "ELVIA 내비 앱 가상 주행 테스트" --notes "안드로이드 11 가상 기기, 실제 경로 가상 주행 캡처·로그"
+          [ -f app.apk ] && cp app.apk elvia-navi-debug.apk && gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber elvia-navi-debug.apk
+          ls shots/* >/dev/null 2>&1 && gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber shots/*
+      - name: Upload logs on failure
+        if: failure()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp navi/android/build.log android__build.log 2>/dev/null || true
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber android__* || true

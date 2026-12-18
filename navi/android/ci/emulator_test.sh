@@ -1,0 +1,31 @@
+#!/bin/bash
+# 가상 기기(안드로이드 11)에서 ELVIA 내비를 가상 주행시키고 화면·로그를 모은다.
+set -x
+OUT=${OUT:-shots}; mkdir -p "$OUT"
+adb shell wm size 1280x800
+adb shell wm density 160
+adb shell settings put system screen_off_timeout 1800000
+adb install -r -g app.apk || exit 1
+PKG=kr.elvia.navi
+adb shell am start -W -n $PKG/.MainActivity; sleep 4; adb shell am force-stop $PKG   # 앱 폴더 만들기
+D=/sdcard/Android/data/$PKG/files
+adb shell mkdir -p $D
+for f in data/*; do adb push "$f" $D/ >/dev/null; done
+adb shell ls -la $D
+run() {
+  name=$1; shots=$2; gap=$3; shift 3
+  adb logcat -c
+  adb shell am start -S -W -n $PKG/.MainActivity "$@"
+  sleep 8
+  for i in $(seq 1 $shots); do adb exec-out screencap -p > "$OUT/${name}_$i.png"; sleep $gap; done
+  adb logcat -d -v time ELVIA:I MapLibre:W Mbgl:W AndroidRuntime:E '*:S' > "$OUT/${name}.log"
+  adb shell dumpsys meminfo $PKG | grep -E "TOTAL|Native Heap|Graphics" > "$OUT/${name}_mem.txt" || true
+  adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky|percentile" > "$OUT/${name}_gfx.txt" || true
+  adb shell am force-stop $PKG
+}
+run city_day        6 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 5
+run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --ez night true  --ef speedup 5
+run residential_day 5 5 --es sim residential_suwon_school_to_station --es theme default --ez night false --ef speedup 5
+run highway_3d      5 5 --es sim highway_pangyo_to_yeongtong --es theme default --ez night false --es mode 3d --ef speedup 6
+run oem_night       3 5 --es sim city_cityhall_to_gangnam --es theme oem --ez night true --ef speedup 5
+ls -la "$OUT"
