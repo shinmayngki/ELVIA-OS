@@ -33,7 +33,7 @@ jobs:
           gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D $A/routes
           ls $A $A/styles | head -50
       - name: Build APK
-        run: cd navi/android && gradle assembleDebug --stacktrace 2>&1 | tee build.log
+        run: set -o pipefail; cd navi/android && gradle assembleDebug --stacktrace 2>&1 | tee build.log
       - name: Map data for the test region (Seoul–Pangyo–Suwon)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |

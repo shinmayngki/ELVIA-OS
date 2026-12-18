@@ -62,7 +62,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     val n = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())).size
                     val layers = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()))
                         .mapNotNull { runCatching { it.getStringProperty("class") }.getOrNull() }.groupingBy { it }.eachCount()
-                    Log.i("ELVIA", "MAPCHECK rendered features=$n zoom=${m.cameraPosition.zoom} classes=$layers omtLoaded=${s.getSource("omt")?.let { (it as? org.maplibre.android.style.sources.VectorSource)?.isLoaded }}")
+                    Log.i("ELVIA", "MAPCHECK rendered features=$n zoom=${m.cameraPosition.zoom} classes=$layers")
                 }, 9000)
                 onReady()
             }
