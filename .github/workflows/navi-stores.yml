@@ -31,7 +31,9 @@ jobs:
           make -s -C /tmp/tippecanoe -j4 >/dev/null 2>&1 && sudo make -s -C /tmp/tippecanoe install >/dev/null
           tippecanoe --version
       - name: Download from data.go.kr
-        run: python navi/stores/fetch_stores.py work 2>&1 | tee work_fetch.log
+        run: |
+          set -o pipefail
+          python navi/stores/fetch_stores.py work 2>&1 | tee work_fetch.log
       - name: Build store list
         run: |
           set -o pipefail

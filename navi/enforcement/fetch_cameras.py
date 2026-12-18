@@ -18,7 +18,8 @@ def run():
         browser = p.chromium.launch()
         page = browser.new_page(accept_downloads=True, locale="ko-KR")
         page.on("dialog", lambda d: d.dismiss())  # 포털의 안내 팝업 자동 닫기
-        page.goto(URL, wait_until="networkidle", timeout=120_000)
+        page.goto(URL, wait_until="domcontentloaded", timeout=180_000)
+        page.get_by_role("button", name="다운로드").first.wait_for(timeout=180_000)
 
         # 1) 데이터카드(코드값 정의 문서) - 없어도 계속
         try:
