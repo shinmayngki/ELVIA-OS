@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>즐겨찾기와 경유지 관리</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" car="{{ false }}" hint-size="1280px,664px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 560px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="font-size: 22px; font-weight: 800">경유지 편집</div>
+<button style="all: unset; cursor: pointer; height: 44px; padding: 0 14px; border-radius: 14px; background: {{t.as}}; color: {{t.at}}; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h12M4 12h9M4 17h6M18 9v10M15 16l3 3 3-3"></path></svg>최적 순서로</button>
+</div>
+<sc-for list="{{stops}}" as="s" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: {{t.ch}}">
+<span style="width: 34px; height: 34px; border-radius: 50%; background: {{s.c}}; color: {{s.fc}}; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{s.k}}</span>
+<span style="flex-grow: 1; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 700">{{s.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{s.sub}}</span></span>
+<sc-if value="{{s.edit}}" hint-placeholder-val="{{ true }}">
+<button style="all: unset; cursor: pointer; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: {{t.sb}}" aria-label="삭제"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+<span style="width: 30px; display: flex; flex-direction: column; gap: 4px; align-items: center" aria-hidden="true"><span style="width: 18px; height: 2px; background: {{t.sb}}"></span><span style="width: 18px; height: 2px; background: {{t.sb}}"></span><span style="width: 18px; height: 2px; background: {{t.sb}}"></span></span>
+</sc-if>
+</div>
+</sc-for>
+<button style="all: unset; cursor: pointer; height: 52px; border-radius: 16px; border: 2px dashed {{t.ln}}; color: {{t.sb}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>경유지 추가 (최대 5곳)</button>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 16px; background: {{t.as}}">
+<span style="font-size: 15px; font-weight: 700">총 31.2 km · 48분 · 도착 오후 3:24</span>
+<button style="all: unset; cursor: pointer; height: 48px; padding: 0 20px; border-radius: 14px; background: {{t.a}}; color: #04231A; font-size: 16px; font-weight: 800; display: flex; align-items: center">적용</button>
+</div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 76px; bottom: 100px; width: 640px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 6px">
+<button style="all: unset; cursor: pointer; height: 42px; padding: 0 18px; border-radius: 12px; background: {{t.tx}}; color: {{t.s}}; font-size: 15px; font-weight: 700; display: flex; align-items: center">즐겨찾기</button>
+<button style="all: unset; cursor: pointer; height: 42px; padding: 0 18px; border-radius: 12px; background: {{t.ch}}; font-size: 15px; font-weight: 700; display: flex; align-items: center">최근 목적지</button>
+<button style="all: unset; cursor: pointer; height: 42px; padding: 0 18px; border-radius: 12px; background: {{t.ch}}; font-size: 15px; font-weight: 700; display: flex; align-items: center">휴대폰에서 받은 곳</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<sc-for list="{{favs}}" as="f" hint-placeholder-count="9">
+<button style="all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: {{t.ch}}">
+<span style="width: 42px; height: 42px; border-radius: 12px; background: {{f.c}}; color: #FFFFFF; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{f.i}}</span>
+<span style="font-size: 16px; font-weight: 700">{{f.name}}</span>
+<span style="font-size: 13px; color: {{t.sb}}">{{f.sub}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#3B82F6' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    return {
+      night, t,
+      stops: [
+        { k: '출', name: '현재 위치', sub: '서울 용산구 이촌동', c: t.tx, fc: t.s, edit: false },
+        { k: '1', name: '스타벅스 한강대교 DT', sub: '+3분 · 경로 위', c: t.b, fc: '#FFFFFF', edit: true },
+        { k: '2', name: '이촌 셀프주유소', sub: '+2분 · 경로 위', c: t.b, fc: '#FFFFFF', edit: true },
+        { k: '도', name: '김포공항 국내선', sub: '서울 강서구 하늘길 112', c: t.r, fc: '#FFFFFF', edit: false }
+      ],
+      favs: [
+        { i: '집', name: '집', sub: '32분 · 원활', c: '#0CA678' },
+        { i: '회', name: '회사', sub: '28분 · 출근 시간', c: '#1971C2' },
+        { i: '본', name: '부모님 댁', sub: '1시간 10분', c: '#E8590C' },
+        { i: '카', name: '단골 카페', sub: '12분', c: '#9C36B5' },
+        { i: '헬', name: '헬스장', sub: '9분', c: '#2F9E44' },
+        { i: '병', name: '동네 병원', sub: '7분', c: '#C2255C' },
+        { i: '마', name: '대형마트', sub: '15분', c: '#5F3DC4' },
+        { i: '학', name: '아이 학원', sub: '11분', c: '#F08C00' },
+        { i: '+', name: '새로 추가', sub: '검색 또는 지도', c: '#68788A' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

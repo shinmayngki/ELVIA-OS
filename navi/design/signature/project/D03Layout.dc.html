@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>안내 화면 구성 설정</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0} .nav{all:unset;cursor:pointer;display:flex;align-items:center;height:50px;padding:0 16px;border-radius:14px;font-size:16px;font-weight:700} .seg{all:unset;cursor:pointer;flex:1;height:44px;border-radius:12px;font-weight:700;display:flex;align-items:center;justify-content:center}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 230px; box-sizing: border-box; padding: 12px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 20px; font-weight: 800; padding: 8px 12px 10px">내비 설정</div>
+<sc-for list="{{menu}}" as="m" hint-placeholder-count="8"><button class="nav" style="background: {{m.bg}}; color: {{m.fg}}">{{m.name}}</button></sc-for>
+</div>
+
+<div style="position: absolute; left: 274px; top: 76px; bottom: 100px; width: 460px; box-sizing: border-box; padding: 20px 22px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 20px; font-weight: 800">안내 화면에 보일 정보</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{items}}" as="g" hint-placeholder-count="8">
+<label style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 14px; background: {{t.ch}}; font-size: 15px; font-weight: 700">{{g.name}}<span style="width: 22px; height: 22px; border-radius: 6px; background: {{g.bg}}; border: 2px solid {{g.bd}}; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #04231A; font-size: 14px; font-weight: 800">{{g.mark}}</span></label>
+</sc-for>
+</div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">안내 카드 위치</div>
+<div style="display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: {{t.ch}}"><button class="seg" style="font-size: 15px; background: {{t.s}}; box-shadow: {{t.sh}}">왼쪽 (운전석 쪽)</button><button class="seg" style="font-size: 15px">오른쪽</button></div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">글자 크기</div>
+<div style="display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: {{t.ch}}; align-items: center"><button class="seg" style="font-size: 13px">가</button><button class="seg" style="font-size: 16px">가</button><button class="seg" style="font-size: 19px; background: {{t.s}}; box-shadow: {{t.sh}}">가</button><button class="seg" style="font-size: 23px">가</button></div>
+<label style="display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700">주행 중 하단 메뉴 자동 숨김<span style="width: 48px; height: 28px; border-radius: 14px; background: {{t.a}}; position: relative"><span style="position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></span></label>
+</div>
+
+<div style="position: absolute; left: 754px; top: 76px; right: 24px; bottom: 100px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">미리보기</div>
+<div style="position: relative; width: 466px; height: 291px; border-radius: 14px; overflow: hidden; border: 1px solid {{t.ln}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform: scale(0.364); transform-origin: 0 0"><dc-import name="Main" night="{{night}}" hint-size="1280px,800px"></dc-import></div>
+</div>
+<div style="padding: 14px; border-radius: 16px; background: {{t.ch}}; font-size: 14px; line-height: 1.6; color: {{t.sb}}">바꾼 설정은 주행 화면에 바로 반영돼요. 안전을 위해 회전 안내와 속도·제한속도는 끌 수 없어요.</div>
+<button style="all: unset; cursor: pointer; height: 52px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">기본값으로 되돌리기</button>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    const names = ['운전자 프로필', '지도 화면', '안내 화면 구성', '안내 음성', '경로 설정', '안전 알림', 'AI 비서 연동', '오프라인 지도'];
+    const y = { bg: t.a, bd: t.a, mark: '✓' }, n = { bg: 'transparent', bd: t.sb, mark: '' }, lock = { bg: t.sb, bd: t.sb, mark: '✓' };
+    return {
+      night, t,
+      menu: names.map((nm, i) => i === 2 ? { name: nm, bg: t.as, fg: t.at } : { name: nm, bg: 'transparent', fg: t.tx }),
+      items: [
+        { name: '회전 안내', ...lock }, { name: '속도·제한속도', ...lock },
+        { name: '차선 안내', ...y }, { name: '도착 시간', ...y },
+        { name: '단속 카메라', ...y }, { name: '빠른 메뉴', ...y },
+        { name: '지도 확대 버튼', ...n }, { name: 'AI 마이크 버튼', ...y }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

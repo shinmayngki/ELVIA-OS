@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>오프라인 모드 주행</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 48px; box-sizing: border-box; padding: 0 24px; display: flex; align-items: center; gap: 12px; background: {{t.tx}}; color: {{t.s}}; font-size: 15px; font-weight: 700">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M3 3l18 18"></path></svg>
+인터넷 연결 없음 · 저장된 지도로 안내 중
+<span style="flex-grow: 1"></span><span style="opacity: 0.8">실시간 교통·사고 정보 제외 · 연결되면 자동 전환</span>
+</div>
+<div style="position: absolute; left: 24px; top: 124px; width: 420px; box-sizing: border-box; padding: 18px 22px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; align-items: center; gap: 18px">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 42px; font-weight: 800; line-height: 1">1.2<span style="font-size: 22px"> km</span></div><div style="font-size: 17px; font-weight: 700">올림픽대로 (김포공항 방향)</div></div>
+</div>
+<div style="position: absolute; right: 24px; top: 124px; display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 15px; color: {{t.sb}}">도착 예상 <span style="font-size: 24px; font-weight: 800; color: {{t.tx}}">오후 3:15</span></div>
+<span style="font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: {{t.ch}}">평균 속도 기준</span>
+</div>
+<div style="position: absolute; left: 24px; bottom: 100px; display: flex; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 18px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; font-size: 15px; font-weight: 700"><span style="width: 10px; height: 10px; border-radius: 50%; background: {{t.a}}"></span>저장된 카메라 정보 사용 중 (12월 15일)</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 18px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; font-size: 15px; font-weight: 700"><span style="width: 10px; height: 10px; border-radius: 50%; background: {{t.sb}}"></span>음성 검색은 기본 명령만 가능</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#6AA6FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#C2410C', b: '#2563EB' };
+    return { night, t };
+  }
+}
+</script>
+</body>
+</html>

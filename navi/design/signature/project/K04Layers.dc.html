@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 스타일 · 경로와 교통 표시</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 40px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 18px">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 지도 스타일 · 04</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">경로와 교통 표시</h1></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div style="padding: 20px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">경로 선</div>
+<sc-for list="{{routes}}" as="r" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 16px">
+<svg width="240" height="34" viewBox="0 0 240 34" style="flex-shrink: 0; border-radius: 10px; background: {{land}}" aria-hidden="true"><path d="M10 17H230" stroke="{{r.glow}}" stroke-width="22" stroke-linecap="round"></path><path d="M10 17H230" stroke="{{r.c}}" stroke-width="{{r.w}}" stroke-linecap="round" stroke-dasharray="{{r.dash}}"></path><path d="M10 17H230" stroke="#FFFFFF" stroke-width="{{r.dw}}" stroke-dasharray="2 28" stroke-linecap="round"></path></svg>
+<div><div style="font-size: 16px; font-weight: 800">{{r.name}}</div><div style="font-size: 13px; color: {{t.sb}}">{{r.sub}}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="padding: 20px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">교통 정보</div>
+<sc-for list="{{traffic}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 16px">
+<svg width="240" height="34" viewBox="0 0 240 34" style="flex-shrink: 0; border-radius: 10px; background: {{land}}" aria-hidden="true"><path d="M10 17H230" stroke="{{road}}" stroke-width="20" stroke-linecap="round"></path><path d="M10 17H230" stroke="{{r.c}}" stroke-width="8" stroke-linecap="round"></path></svg>
+<div><div style="font-size: 16px; font-weight: 800">{{r.name}}</div><div style="font-size: 13px; color: {{t.sb}}">{{r.sub}}</div></div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="padding: 20px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">지도 위 표시</div>
+<div style="display: flex; gap: 26px; margin-top: 14px; align-items: flex-end">
+<sc-for list="{{marks}}" as="k" hint-placeholder-count="8">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px; width: 110px">
+<svg width="52" height="56" viewBox="0 0 52 56" aria-hidden="true"><path d="{{k.d}}" fill="{{k.c}}" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"></path><text x="26" y="{{k.ty}}" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">{{k.tx}}</text></svg>
+<span style="font-size: 13px; font-weight: 700; text-align: center">{{k.name}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#19D195', at: '#08805A' };
+    const pin = 'M26 3C14 3 6 12 6 22c0 13 20 30 20 30s20-17 20-30C46 12 38 3 26 3z';
+    const sq = 'M8 8h36v36H8z', tri = 'M26 6l22 40H4z', circ = 'M26 6a20 20 0 1 0 .1 0z';
+    return {
+      night, t, land: night ? '#0F171F' : '#E9EEF2', road: night ? '#2A3846' : '#FFFFFF',
+      routes: [
+        { name: '안내 중인 경로', sub: '그린 16dp · 흰 진행 점 · 빛 번짐', c: t.a, glow: night ? 'rgba(46,230,166,0.25)' : 'rgba(25,209,149,0.28)', w: 14, dash: 'none', dw: 3 },
+        { name: '지나온 길', sub: '회색으로 바뀌고 진행 점 없음', c: night ? '#3A4754' : '#B9C4CE', glow: 'transparent', w: 12, dash: 'none', dw: 0 },
+        { name: '대안 경로', sub: '파란 점선 · 탭하면 경로 바꿈', c: night ? '#6AA6FF' : '#2563EB', glow: 'transparent', w: 8, dash: '16 10', dw: 0 },
+        { name: '오프라인 경로', sub: '그린 점선 · 교통 정보 없음', c: t.a, glow: 'transparent', w: 12, dash: '20 12', dw: 0 },
+        { name: '도보 구간', sub: '주차 후 목적지까지', c: night ? '#9AABB9' : '#556675', glow: 'transparent', w: 6, dash: '2 10', dw: 0 }
+      ],
+      traffic: [
+        { name: '원활', sub: '제한속도의 70% 이상', c: night ? '#2EE6A6' : '#19D195' },
+        { name: '서행', sub: '40~70%', c: night ? '#FFA94D' : '#F08C00' },
+        { name: '정체', sub: '40% 미만', c: night ? '#FF5A5F' : '#E5484D' },
+        { name: '통제·사고', sub: '빨간 줄 위에 경고 아이콘', c: night ? '#B4232A' : '#9B1C22' }
+      ],
+      marks: [
+        { name: '출발지', d: circ, c: night ? '#E6EDF3' : '#1E2A35', tx: '출', ty: 31 },
+        { name: '경유지 1', d: pin, c: '#2563EB', tx: '1', ty: 28 },
+        { name: '경유지 2', d: pin, c: '#2563EB', tx: '2', ty: 28 },
+        { name: '목적지', d: pin, c: '#E5484D', tx: '도', ty: 28 },
+        { name: '과속 카메라', d: circ, c: '#D93036', tx: '80', ty: 31 },
+        { name: '사고', d: tri, c: '#E5484D', tx: '!', ty: 40 },
+        { name: '공사', d: tri, c: '#F08C00', tx: '공', ty: 40 },
+        { name: '주차 위치', d: sq, c: '#2563EB', tx: 'P', ty: 32 }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

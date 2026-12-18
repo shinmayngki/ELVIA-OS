@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 화면 설정 · 차량 아이콘</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0} .nav{all:unset;cursor:pointer;display:flex;align-items:center;height:50px;padding:0 16px;border-radius:14px;font-size:16px;font-weight:700} .seg{all:unset;cursor:pointer;flex:1;height:46px;border-radius:12px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 230px; box-sizing: border-box; padding: 12px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 20px; font-weight: 800; padding: 8px 12px 10px">내비 설정</div>
+<sc-for list="{{menu}}" as="m" hint-placeholder-count="8"><button class="nav" style="background: {{m.bg}}; color: {{m.fg}}">{{m.name}}</button></sc-for>
+</div>
+
+<div style="position: absolute; left: 274px; top: 76px; bottom: 100px; width: 520px; box-sizing: border-box; padding: 20px 22px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; gap: 6px"><span style="padding: 8px 14px; border-radius: 10px; background: {{t.tx}}; color: {{t.s}}; font-size: 14px; font-weight: 800">차량 아이콘</span><span style="padding: 8px 14px; border-radius: 10px; background: {{t.ch}}; font-size: 14px; font-weight: 700">지도 테마</span><span style="padding: 8px 14px; border-radius: 10px; background: {{t.ch}}; font-size: 14px; font-weight: 700">경로 선</span></div>
+<div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">아이콘 모양</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px">
+<sc-for list="{{icons}}" as="i" hint-placeholder-count="6">
+<button style="all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: 16px; background: {{i.bg}}; border: 2px solid {{i.bd}}">
+<svg width="56" height="56" viewBox="-30 -30 60 60" aria-hidden="true"><path d="{{i.d1}}" fill="{{i.f1}}" stroke="{{i.s1}}" stroke-width="3"></path><path d="{{i.d2}}" fill="{{i.f2}}" stroke="{{i.s2}}" stroke-width="{{i.w2}}" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="font-size: 14px; font-weight: 700">{{i.name}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+<div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">아이콘 색상</div>
+<div style="display: flex; gap: 12px; margin-top: 10px">
+<sc-for list="{{colors}}" as="c" hint-placeholder-count="6"><button style="all: unset; cursor: pointer; width: 46px; height: 46px; border-radius: 50%; background: {{c.v}}; box-shadow: 0 0 0 {{c.ring}}px {{t.s}}, 0 0 0 {{c.ring2}}px {{c.v}}" aria-label="{{c.name}}"></button></sc-for>
+</div>
+</div>
+<div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">아이콘 크기</div>
+<div style="display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: {{t.ch}}; margin-top: 10px">
+<button class="seg">작게</button><button class="seg">보통</button><button class="seg" style="background: {{t.s}}; box-shadow: {{t.sh}}">크게</button>
+</div>
+</div>
+<label style="display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700">진행 방향 빛줄기 표시
+<span style="width: 50px; height: 30px; border-radius: 15px; background: {{t.a}}; position: relative"><span style="position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #FFFFFF"></span></span>
+</label>
+</div>
+
+<div style="position: absolute; left: 814px; top: 76px; right: 24px; bottom: 100px; border-radius: 24px; overflow: hidden; border: 1px solid {{t.ln}}">
+<dc-import name="Map" night="{{night}}" variant="city" car-style="sedan" car-color="#2563EB" car-scale="{{ 1.4 }}" dx="{{ -80 }}" dy="{{ -80 }}" hint-size="442px,624px"></dc-import>
+<div style="position: absolute; left: 14px; top: 14px; padding: 8px 12px; border-radius: 12px; background: {{t.p}}; border: 1px solid {{t.ln}}; font-size: 14px; font-weight: 800">미리보기</div>
+<div style="position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 12px 14px; border-radius: 16px; background: {{t.p}}; border: 1px solid {{t.ln}}; font-size: 14px; line-height: 1.5"><b>세단 · 블루 · 크게</b><br><span style="color: {{t.sb}}">프로필마다 따로 저장돼요</span></div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    const names = ['운전자 프로필', '지도 화면', '안내 화면 구성', '안내 음성', '경로 설정', '안전 알림', 'AI 비서 연동', '오프라인 지도'];
+    const on = { bg: t.as, bd: t.a }, off = { bg: t.ch, bd: 'transparent' };
+    const B = '#2563EB', W = '#FFFFFF';
+    const ic = (name, sel, d1, f1, s1, d2, f2, s2, w2) => ({ name, ...(sel ? on : off), d1, f1, s1, d2, f2, s2, w2 });
+    return {
+      night, t,
+      menu: names.map((n, i) => i === 1 ? { name: n, bg: t.as, fg: t.at } : { name: n, bg: 'transparent', fg: t.tx }),
+      icons: [
+        ic('화살표', false, 'M-24 0a24 24 0 1 0 48 0a24 24 0 1 0-48 0', W, t.a, 'M0 -13L11 11L0 5L-11 11Z', B, 'none', 0),
+        ic('세단', true, 'M-11 -22h22a10 10 0 0 1 10 10v24a10 10 0 0 1-10 10h-22a10 10 0 0 1-10-10v-24a10 10 0 0 1 10-10z', B, W, 'M-8 -12h16v8h-16z', W, 'none', 0),
+        ic('SUV', false, 'M-13 -23h26a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-26a6 6 0 0 1-6-6v-34a6 6 0 0 1 6-6z', '#0F766E', W, 'M-7 -2V14M7 -2V14', 'none', W, 3),
+        ic('원형 점', false, 'M-14 0a14 14 0 1 0 28 0a14 14 0 1 0-28 0', B, W, 'M0 -28L7 -18H-7Z', B, 'none', 0),
+        ic('엘비아', false, 'M-24 0a24 24 0 1 0 48 0a24 24 0 1 0-48 0', t.a, W, 'M-6 -11h15l-2 3.3H-4.4l-.8 1.9H6.2l-1.6 3.2H-5l-.8 1.9H6.1l-1.9 3.9H-10.5z', W, 'none', 0),
+        ic('쉐브론', false, 'M-24 0a24 24 0 1 0 48 0a24 24 0 1 0-48 0', W, t.a, 'M-11 3L0 -8L11 3M-11 13L0 2L11 13', 'none', B, 4.5)
+      ],
+      colors: [
+        { name: '블루', v: '#2563EB', ring: 3, ring2: 6 }, { name: '그린', v: '#19D195', ring: 0, ring2: 0 },
+        { name: '레드', v: '#E5484D', ring: 0, ring2: 0 }, { name: '오렌지', v: '#F08C00', ring: 0, ring2: 0 },
+        { name: '퍼플', v: '#7C3AED', ring: 0, ring2: 0 }, { name: '실버', v: '#8D99A6', ring: 0, ring2: 0 }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

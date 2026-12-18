@@ -1,0 +1,1278 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T05:50:00Z"
+ },
+ "title": "ELVIA 내비게이션 확정 디자인",
+ "launch": {
+  "view": "canvas",
+  "page": "day"
+ },
+ "pages": [
+  {
+   "id": "day",
+   "name": "주간"
+  },
+  {
+   "id": "night",
+   "name": "야간"
+  },
+  {
+   "id": "res",
+   "name": "해상도 대응"
+  },
+  {
+   "id": "state",
+   "name": "상태별 화면"
+  },
+  {
+   "id": "detail",
+   "name": "세부 화면·설정"
+  },
+  {
+   "id": "mapstyle",
+   "name": "지도 스타일·차량 아이콘"
+  },
+  {
+   "id": "ai",
+   "name": "AI 비서 연동"
+  },
+  {
+   "id": "engine",
+   "name": "지도 엔진 (네이버·OSM)"
+  },
+  {
+   "id": "os",
+   "name": "OS 연동·동작 규격"
+  },
+  {
+   "id": "parts",
+   "name": "구성 요소"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "01 주행 안내 (주간)",
+   "page": "day"
+  },
+  "S02Home.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "02 지도 홈·출퇴근 예측 (주간)",
+   "page": "day"
+  },
+  "S03Search.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "03 검색·음성 검색 (주간)",
+   "page": "day"
+  },
+  "S04Routes.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "04 경로 옵션·통행료·날씨 (주간)",
+   "page": "day"
+  },
+  "S05Junction.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "05 교차로 확대·차선 미리 안내 (주간)",
+   "page": "day"
+  },
+  "S06Camera.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "06 과속 카메라·구간단속 (주간)",
+   "page": "day"
+  },
+  "S07Highway.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "07 고속도로 모드·휴식 제안 (주간)",
+   "page": "day"
+  },
+  "S08Traffic.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "08 실시간 교통·사고 알림 (주간)",
+   "page": "day"
+  },
+  "S09School.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "09 어린이보호구역·신호등 (주간)",
+   "page": "day"
+  },
+  "S10Fuel.dc.html": {
+   "x": 1360,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "10 주유소·충전소·연료 부족 (주간)",
+   "page": "day"
+  },
+  "S11Parking.dc.html": {
+   "x": 2720,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "11 목적지 주차장 (주간)",
+   "page": "day"
+  },
+  "S12Arrive.dc.html": {
+   "x": 4080,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "12 도착·안전운전 모드·주행 리포트 (주간)",
+   "page": "day"
+  },
+  "S13Voice.dc.html": {
+   "x": 0,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "13 AI 비서 음성 명령·경로 위 추천 (주간)",
+   "page": "day"
+  },
+  "S14Share.dc.html": {
+   "x": 1360,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "14 도착 시간 공유·폰에서 받기 (주간)",
+   "page": "day"
+  },
+  "S15Tunnel.dc.html": {
+   "x": 2720,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "15 터널 위치 추정 (주간)",
+   "page": "day"
+  },
+  "S16Pip.dc.html": {
+   "x": 4080,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "16 후진·통화 중 작은 안내 (주간)",
+   "page": "day"
+  },
+  "S17Split.dc.html": {
+   "x": 0,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "17 분할 화면·간단 안내 모드 (주간)",
+   "page": "day"
+  },
+  "S18Places.dc.html": {
+   "x": 1360,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "18 즐겨찾기·경유지 관리 (주간)",
+   "page": "day"
+  },
+  "S19Settings.dc.html": {
+   "x": 2720,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "19 설정·운전자 프로필 (주간)",
+   "page": "day"
+  },
+  "S20Offline.dc.html": {
+   "x": 4080,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "20 오프라인 지도 관리 (주간)",
+   "page": "day"
+  },
+  "N01Drive.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "01 주행 안내 (야간)",
+   "page": "night"
+  },
+  "N02Home.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "02 지도 홈·출퇴근 예측 (야간)",
+   "page": "night"
+  },
+  "N03Search.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "03 검색·음성 검색 (야간)",
+   "page": "night"
+  },
+  "N04Routes.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "04 경로 옵션·통행료·날씨 (야간)",
+   "page": "night"
+  },
+  "N05Junction.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "05 교차로 확대·차선 미리 안내 (야간)",
+   "page": "night"
+  },
+  "N06Camera.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "06 과속 카메라·구간단속 (야간)",
+   "page": "night"
+  },
+  "N07Highway.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "07 고속도로 모드·휴식 제안 (야간)",
+   "page": "night"
+  },
+  "N08Traffic.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "08 실시간 교통·사고 알림 (야간)",
+   "page": "night"
+  },
+  "N09School.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "09 어린이보호구역·신호등 (야간)",
+   "page": "night"
+  },
+  "N10Fuel.dc.html": {
+   "x": 1360,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "10 주유소·충전소·연료 부족 (야간)",
+   "page": "night"
+  },
+  "N11Parking.dc.html": {
+   "x": 2720,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "11 목적지 주차장 (야간)",
+   "page": "night"
+  },
+  "N12Arrive.dc.html": {
+   "x": 4080,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "12 도착·안전운전 모드·주행 리포트 (야간)",
+   "page": "night"
+  },
+  "N13Voice.dc.html": {
+   "x": 0,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "13 AI 비서 음성 명령·경로 위 추천 (야간)",
+   "page": "night"
+  },
+  "N14Share.dc.html": {
+   "x": 1360,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "14 도착 시간 공유·폰에서 받기 (야간)",
+   "page": "night"
+  },
+  "N15Tunnel.dc.html": {
+   "x": 2720,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "15 터널 위치 추정 (야간)",
+   "page": "night"
+  },
+  "N16Pip.dc.html": {
+   "x": 4080,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "16 후진·통화 중 작은 안내 (야간)",
+   "page": "night"
+  },
+  "N17Split.dc.html": {
+   "x": 0,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "17 분할 화면·간단 안내 모드 (야간)",
+   "page": "night"
+  },
+  "N18Places.dc.html": {
+   "x": 1360,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "18 즐겨찾기·경유지 관리 (야간)",
+   "page": "night"
+  },
+  "N19Settings.dc.html": {
+   "x": 2720,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "19 설정·운전자 프로필 (야간)",
+   "page": "night"
+  },
+  "N20Offline.dc.html": {
+   "x": 4080,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "20 오프라인 지도 관리 (야간)",
+   "page": "night"
+  },
+  "TopBar.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 56,
+   "title": "TopBar",
+   "page": "parts"
+  },
+  "Dock.dc.html": {
+   "x": 0,
+   "y": 176,
+   "w": 1280,
+   "h": 80,
+   "title": "Dock",
+   "page": "parts"
+  },
+  "Map.dc.html": {
+   "x": 0,
+   "y": 376,
+   "w": 1280,
+   "h": 664,
+   "title": "Map",
+   "page": "parts"
+  },
+  "P01Drive.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 800,
+   "h": 1280,
+   "title": "세로 1200×1920 · 주행 안내 (주간)",
+   "page": "res"
+  },
+  "Q01Drive.dc.html": {
+   "x": 1760,
+   "y": 0,
+   "w": 800,
+   "h": 1280,
+   "title": "세로 1200×1920 · 주행 안내 (야간)",
+   "page": "res"
+  },
+  "P02Home.dc.html": {
+   "x": 880,
+   "y": 0,
+   "w": 800,
+   "h": 1280,
+   "title": "세로 1200×1920 · 지도 홈 (주간)",
+   "page": "res"
+  },
+  "Q02Home.dc.html": {
+   "x": 2640,
+   "y": 0,
+   "w": 800,
+   "h": 1280,
+   "title": "세로 1200×1920 · 지도 홈 (야간)",
+   "page": "res"
+  },
+  "M01Drive.dc.html": {
+   "x": 0,
+   "y": 1700,
+   "w": 1024,
+   "h": 600,
+   "title": "7인치 1024×600 · 주행 안내 (주간)",
+   "page": "res"
+  },
+  "L01Drive.dc.html": {
+   "x": 2208,
+   "y": 1700,
+   "w": 1024,
+   "h": 600,
+   "title": "7인치 1024×600 · 주행 안내 (야간)",
+   "page": "res"
+  },
+  "M02Home.dc.html": {
+   "x": 1104,
+   "y": 1700,
+   "w": 1024,
+   "h": 600,
+   "title": "7인치 1024×600 · 지도 홈 (주간)",
+   "page": "res"
+  },
+  "L02Home.dc.html": {
+   "x": 3312,
+   "y": 1700,
+   "w": 1024,
+   "h": 600,
+   "title": "7인치 1024×600 · 지도 홈 (야간)",
+   "page": "res"
+  },
+  "T01Reroute.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "S01 경로 이탈 재탐색 (주간)",
+   "page": "state"
+  },
+  "U01Reroute.dc.html": {
+   "x": 0,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "S01 경로 이탈 재탐색 (야간)",
+   "page": "state"
+  },
+  "T02Gps.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "S02 GPS 신호 찾는 중 (주간)",
+   "page": "state"
+  },
+  "U02Gps.dc.html": {
+   "x": 1360,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "S02 GPS 신호 찾는 중 (야간)",
+   "page": "state"
+  },
+  "T03NoRoute.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "S03 경로 못 찾음 (주간)",
+   "page": "state"
+  },
+  "U03NoRoute.dc.html": {
+   "x": 2720,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "S03 경로 못 찾음 (야간)",
+   "page": "state"
+  },
+  "T04Offline.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "S04 오프라인 모드 주행 (주간)",
+   "page": "state"
+  },
+  "U04Offline.dc.html": {
+   "x": 4080,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "S04 오프라인 모드 주행 (야간)",
+   "page": "state"
+  },
+  "T05Hazard.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "S05 위험 구간 경고 (주간)",
+   "page": "state"
+  },
+  "U05Hazard.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "S05 위험 구간 경고 (야간)",
+   "page": "state"
+  },
+  "T06Boot.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "S06 시작 화면 이어서 안내 (주간)",
+   "page": "state"
+  },
+  "U06Boot.dc.html": {
+   "x": 1360,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "S06 시작 화면 이어서 안내 (야간)",
+   "page": "state"
+  },
+  "T07Permission.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "S07 처음 실행 권한 안내 (주간)",
+   "page": "state"
+  },
+  "U07Permission.dc.html": {
+   "x": 2720,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "S07 처음 실행 권한 안내 (야간)",
+   "page": "state"
+  },
+  "T08EndConfirm.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "S08 안내 종료 확인 (주간)",
+   "page": "state"
+  },
+  "U08EndConfirm.dc.html": {
+   "x": 4080,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "S08 안내 종료 확인 (야간)",
+   "page": "state"
+  },
+  "D01CarIcon.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "D01 지도 화면 설정 차량 아이콘 (주간)",
+   "page": "detail"
+  },
+  "E01CarIcon.dc.html": {
+   "x": 0,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "D01 지도 화면 설정 차량 아이콘 (야간)",
+   "page": "detail"
+  },
+  "D02MapTheme.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "D02 지도 테마 경로 선 (주간)",
+   "page": "detail"
+  },
+  "E02MapTheme.dc.html": {
+   "x": 1360,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "D02 지도 테마 경로 선 (야간)",
+   "page": "detail"
+  },
+  "D03Layout.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "D03 안내 화면 구성 (주간)",
+   "page": "detail"
+  },
+  "E03Layout.dc.html": {
+   "x": 2720,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "D03 안내 화면 구성 (야간)",
+   "page": "detail"
+  },
+  "D04Voice.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "D04 안내 음성 설정 (주간)",
+   "page": "detail"
+  },
+  "E04Voice.dc.html": {
+   "x": 4080,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "D04 안내 음성 설정 (야간)",
+   "page": "detail"
+  },
+  "D05Route.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "D05 경로 설정 (주간)",
+   "page": "detail"
+  },
+  "E05Route.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "D05 경로 설정 (야간)",
+   "page": "detail"
+  },
+  "D06AiLink.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "D06 AI 비서 연동 설정 (주간)",
+   "page": "detail"
+  },
+  "E06AiLink.dc.html": {
+   "x": 1360,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "D06 AI 비서 연동 설정 (야간)",
+   "page": "detail"
+  },
+  "D07Nearby.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "D07 주변 찾기 (주간)",
+   "page": "detail"
+  },
+  "E07Nearby.dc.html": {
+   "x": 2720,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "D07 주변 찾기 (야간)",
+   "page": "detail"
+  },
+  "D08Charger.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "D08 충전소 상세 (주간)",
+   "page": "detail"
+  },
+  "E08Charger.dc.html": {
+   "x": 4080,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "D08 충전소 상세 (야간)",
+   "page": "detail"
+  },
+  "K01Roads.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "M01 도로 등급과 색 (주간)",
+   "page": "mapstyle"
+  },
+  "J01Roads.dc.html": {
+   "x": 0,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "M01 도로 등급과 색 (야간)",
+   "page": "mapstyle"
+  },
+  "K02Zoom.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "M02 확대 단계별 지도 (주간)",
+   "page": "mapstyle"
+  },
+  "J02Zoom.dc.html": {
+   "x": 1360,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "M02 확대 단계별 지도 (야간)",
+   "page": "mapstyle"
+  },
+  "K03Poi.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "M03 관심 장소 아이콘과 글자 (주간)",
+   "page": "mapstyle"
+  },
+  "J03Poi.dc.html": {
+   "x": 2720,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "M03 관심 장소 아이콘과 글자 (야간)",
+   "page": "mapstyle"
+  },
+  "K04Layers.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "M04 경로와 교통 표시 (주간)",
+   "page": "mapstyle"
+  },
+  "J04Layers.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "M04 경로와 교통 표시 (야간)",
+   "page": "mapstyle"
+  },
+  "V01Vehicles.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "M05 차량 아이콘 세트 (주간)",
+   "page": "mapstyle"
+  },
+  "W01Vehicles.dc.html": {
+   "x": 1360,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "M05 차량 아이콘 세트 (야간)",
+   "page": "mapstyle"
+  },
+  "V02States.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "M06 차량 아이콘 상태와 크기 (주간)",
+   "page": "mapstyle"
+  },
+  "W02States.dc.html": {
+   "x": 2720,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "M06 차량 아이콘 상태와 크기 (야간)",
+   "page": "mapstyle"
+  },
+  "O01Widgets.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "O01 홈 위젯 크기별 (주간)",
+   "page": "os"
+  },
+  "R01Widgets.dc.html": {
+   "x": 0,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "O01 홈 위젯 크기별 (야간)",
+   "page": "os"
+  },
+  "O02Osd.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "O02 다른 앱 위 OSD 안내 (주간)",
+   "page": "os"
+  },
+  "R02Osd.dc.html": {
+   "x": 1360,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "O02 다른 앱 위 OSD 안내 (야간)",
+   "page": "os"
+  },
+  "O03Triple.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "O03 트리플 화면 (주간)",
+   "page": "os"
+  },
+  "R03Triple.dc.html": {
+   "x": 2720,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "O03 트리플 화면 (야간)",
+   "page": "os"
+  },
+  "X01Motion.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "X01 동작 규격 (주간)",
+   "page": "os"
+  },
+  "Y01Motion.dc.html": {
+   "x": 4080,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "X01 동작 규격 (야간)",
+   "page": "os"
+  },
+  "A01Listen.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "A01 AI 비서 호출 듣는 중 (주간)",
+   "page": "ai"
+  },
+  "B01Listen.dc.html": {
+   "x": 0,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "A01 AI 비서 호출 듣는 중 (야간)",
+   "page": "ai"
+  },
+  "A02Speak.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "A02 비서 답변 후보 되묻기 (주간)",
+   "page": "ai"
+  },
+  "B02Speak.dc.html": {
+   "x": 1360,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "A02 비서 답변 후보 되묻기 (야간)",
+   "page": "ai"
+  },
+  "A03Pick.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "A03 비서 캐릭터 고르기 (주간)",
+   "page": "ai"
+  },
+  "B03Pick.dc.html": {
+   "x": 2720,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "A03 비서 캐릭터 고르기 (야간)",
+   "page": "ai"
+  },
+  "A04Float.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "A04 주행 중 플로팅 비서 (주간)",
+   "page": "ai"
+  },
+  "B04Float.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "A04 주행 중 플로팅 비서 (야간)",
+   "page": "ai"
+  },
+  "A05States.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "A05 도우미 캐릭터 상태 (주간)",
+   "page": "ai"
+  },
+  "B05States.dc.html": {
+   "x": 1360,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "A05 도우미 캐릭터 상태 (야간)",
+   "page": "ai"
+  },
+  "F01Provider.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "F01 지도 엔진·API 키 설정 (주간)",
+   "page": "engine"
+  },
+  "G01Provider.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "G01 지도 엔진·API 키 설정 (야간)",
+   "page": "engine"
+  },
+  "F02Switch.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "F02 오프라인 지도로 전환 주행 (주간)",
+   "page": "engine"
+  },
+  "G02Switch.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "G02 오프라인 지도로 전환 주행 (야간)",
+   "page": "engine"
+  },
+  "F03Compare.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "F03 네이버·오프라인 지도 비교 (주간)",
+   "page": "engine"
+  },
+  "G03Compare.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "G03 네이버·오프라인 지도 비교 (야간)",
+   "page": "engine"
+  },
+  "K05Oem.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "M05 순정 테마 주행 (주간)",
+   "page": "mapstyle"
+  },
+  "J05Oem.dc.html": {
+   "x": 4080,
+   "y": 2140,
+   "w": 1280,
+   "h": 800,
+   "title": "M05 순정 테마 주행 (야간)",
+   "page": "mapstyle"
+  },
+  "K06AutoZoom.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "M06 속도별 자동 확대 (주간)",
+   "page": "mapstyle"
+  },
+  "J06AutoZoom.dc.html": {
+   "x": 4080,
+   "y": 3060,
+   "w": 1280,
+   "h": 800,
+   "title": "M06 속도별 자동 확대 (야간)",
+   "page": "mapstyle"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "S02Home.dc.html",
+  "S03Search.dc.html",
+  "S04Routes.dc.html",
+  "S05Junction.dc.html",
+  "S06Camera.dc.html",
+  "S07Highway.dc.html",
+  "S08Traffic.dc.html",
+  "S09School.dc.html",
+  "S10Fuel.dc.html",
+  "S11Parking.dc.html",
+  "S12Arrive.dc.html",
+  "S13Voice.dc.html",
+  "S14Share.dc.html",
+  "S15Tunnel.dc.html",
+  "S16Pip.dc.html",
+  "S17Split.dc.html",
+  "S18Places.dc.html",
+  "S19Settings.dc.html",
+  "S20Offline.dc.html",
+  "N01Drive.dc.html",
+  "N02Home.dc.html",
+  "N03Search.dc.html",
+  "N04Routes.dc.html",
+  "N05Junction.dc.html",
+  "N06Camera.dc.html",
+  "N07Highway.dc.html",
+  "N08Traffic.dc.html",
+  "N09School.dc.html",
+  "N10Fuel.dc.html",
+  "N11Parking.dc.html",
+  "N12Arrive.dc.html",
+  "N13Voice.dc.html",
+  "N14Share.dc.html",
+  "N15Tunnel.dc.html",
+  "N16Pip.dc.html",
+  "N17Split.dc.html",
+  "N18Places.dc.html",
+  "N19Settings.dc.html",
+  "N20Offline.dc.html",
+  "TopBar.dc.html",
+  "Dock.dc.html",
+  "Map.dc.html",
+  "P01Drive.dc.html",
+  "Q01Drive.dc.html",
+  "P02Home.dc.html",
+  "Q02Home.dc.html",
+  "M01Drive.dc.html",
+  "L01Drive.dc.html",
+  "M02Home.dc.html",
+  "L02Home.dc.html",
+  "T01Reroute.dc.html",
+  "U01Reroute.dc.html",
+  "T02Gps.dc.html",
+  "U02Gps.dc.html",
+  "T03NoRoute.dc.html",
+  "U03NoRoute.dc.html",
+  "T04Offline.dc.html",
+  "U04Offline.dc.html",
+  "T05Hazard.dc.html",
+  "U05Hazard.dc.html",
+  "T06Boot.dc.html",
+  "U06Boot.dc.html",
+  "T07Permission.dc.html",
+  "U07Permission.dc.html",
+  "T08EndConfirm.dc.html",
+  "U08EndConfirm.dc.html",
+  "D01CarIcon.dc.html",
+  "E01CarIcon.dc.html",
+  "D02MapTheme.dc.html",
+  "E02MapTheme.dc.html",
+  "D03Layout.dc.html",
+  "E03Layout.dc.html",
+  "D04Voice.dc.html",
+  "E04Voice.dc.html",
+  "D05Route.dc.html",
+  "E05Route.dc.html",
+  "D06AiLink.dc.html",
+  "E06AiLink.dc.html",
+  "D07Nearby.dc.html",
+  "E07Nearby.dc.html",
+  "D08Charger.dc.html",
+  "E08Charger.dc.html",
+  "K01Roads.dc.html",
+  "J01Roads.dc.html",
+  "K02Zoom.dc.html",
+  "J02Zoom.dc.html",
+  "K03Poi.dc.html",
+  "J03Poi.dc.html",
+  "K04Layers.dc.html",
+  "J04Layers.dc.html",
+  "V01Vehicles.dc.html",
+  "W01Vehicles.dc.html",
+  "V02States.dc.html",
+  "W02States.dc.html",
+  "O01Widgets.dc.html",
+  "R01Widgets.dc.html",
+  "O02Osd.dc.html",
+  "R02Osd.dc.html",
+  "O03Triple.dc.html",
+  "R03Triple.dc.html",
+  "X01Motion.dc.html",
+  "Y01Motion.dc.html",
+  "A01Listen.dc.html",
+  "B01Listen.dc.html",
+  "A02Speak.dc.html",
+  "B02Speak.dc.html",
+  "A03Pick.dc.html",
+  "B03Pick.dc.html",
+  "A04Float.dc.html",
+  "B04Float.dc.html",
+  "A05States.dc.html",
+  "B05States.dc.html"
+ ],
+ "notes": {
+  "tday": {
+   "x": 0,
+   "y": -300,
+   "text": "ELVIA 내비게이션 · 주간 (1920×1200 기준, 1280×800 표시)",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "day"
+  },
+  "tnight": {
+   "x": 0,
+   "y": -300,
+   "text": "ELVIA 내비게이션 · 야간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "night"
+  },
+  "tparts": {
+   "x": 0,
+   "y": -300,
+   "text": "공통 구성 요소",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "parts"
+  },
+  "tres": {
+   "x": 0,
+   "y": -300,
+   "text": "해상도 대응 · 세로 화면과 7인치 화면",
+   "kind": "title1",
+   "maxW": 3520,
+   "page": "res"
+  },
+  "tres2": {
+   "x": 0,
+   "y": 1430,
+   "text": "7인치 1024×600",
+   "kind": "title1",
+   "maxW": 4300,
+   "page": "res"
+  },
+  "tstate": {
+   "x": 0,
+   "y": -300,
+   "text": "상태별 화면 · 주간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "state"
+  },
+  "tstate2": {
+   "x": 0,
+   "y": 1880,
+   "text": "상태별 화면 · 야간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "state"
+  },
+  "tdetail": {
+   "x": 0,
+   "y": -300,
+   "text": "세부 화면·지도 화면 설정 · 주간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "detail"
+  },
+  "tdetail2": {
+   "x": 0,
+   "y": 1880,
+   "text": "세부 화면·지도 화면 설정 · 야간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "detail"
+  },
+  "tms": {
+   "x": 0,
+   "y": -300,
+   "text": "지도 스타일·차량 아이콘 · 주간",
+   "kind": "title1",
+   "maxW": 3920,
+   "page": "mapstyle"
+  },
+  "tms2": {
+   "x": 0,
+   "y": 1880,
+   "text": "지도 스타일·차량 아이콘 · 야간",
+   "kind": "title1",
+   "maxW": 3920,
+   "page": "mapstyle"
+  },
+  "tos": {
+   "x": 0,
+   "y": -300,
+   "text": "OS 연동·동작 규격 · 주간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "os"
+  },
+  "tos2": {
+   "x": 0,
+   "y": 960,
+   "text": "OS 연동·동작 규격 · 야간",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "os"
+  },
+  "tai": {
+   "x": 0,
+   "y": -300,
+   "text": "AI 비서 캐릭터 연동 · 주간",
+   "kind": "title1",
+   "maxW": 3920,
+   "page": "ai"
+  },
+  "tai2": {
+   "x": 0,
+   "y": 1880,
+   "text": "AI 비서 캐릭터 연동 · 야간",
+   "kind": "title1",
+   "maxW": 3920,
+   "page": "ai"
+  }
+ },
+ "designSystems": []
+}

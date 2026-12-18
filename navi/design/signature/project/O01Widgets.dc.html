@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>OS 홈 내비 위젯 크기별</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 24px; top: 72px; font-size: 14px; font-weight: 800; color: {{t.sb}}">ELVIA OS 홈 · 내비 위젯 3가지 크기</div>
+
+<div style="position: absolute; left: 24px; top: 104px; width: 600px; height: 600px; border-radius: 28px; overflow: hidden; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<dc-import name="Map" night="{{night}}" variant="city" dx="{{ -150 }}" dy="{{ -40 }}" hint-size="600px,600px"></dc-import>
+<div style="position: absolute; left: 16px; right: 16px; top: 16px; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}">
+<svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div style="flex-grow: 1"><div style="font-size: 30px; font-weight: 800; line-height: 1">1.2 km</div><div style="font-size: 15px; font-weight: 700">올림픽대로 (김포공항 방향)</div></div>
+<div style="text-align: right"><div style="font-size: 20px; font-weight: 800">오후 3:12</div><div style="font-size: 13px; color: {{t.sb}}">36분</div></div>
+</div>
+<div style="position: absolute; left: 16px; bottom: 16px; padding: 8px 14px; border-radius: 12px; background: {{t.tx}}; color: {{t.s}}; font-size: 13px; font-weight: 800">4 × 4 · 큰 위젯</div>
+</div>
+
+<div style="position: absolute; left: 648px; top: 104px; width: 608px; height: 292px; box-sizing: border-box; border-radius: 28px; overflow: hidden; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; background: {{t.s}}; display: flex">
+<div style="width: 300px; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; justify-content: space-between">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 42px; font-weight: 800; line-height: 1">1.2 km</div><div style="font-size: 16px; font-weight: 700; margin-top: 4px">올림픽대로</div><div style="font-size: 14px; color: {{t.sb}}">이어서 450m 한강대교 북단</div></div>
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 18px; font-weight: 800">오후 3:12</span><span style="font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: {{t.ch}}">4 × 2</span></div>
+</div>
+<div style="position: relative; flex-grow: 1"><dc-import name="Map" night="{{night}}" variant="city" dx="{{ -150 }}" dy="{{ -40 }}" hint-size="306px,292px"></dc-import></div>
+</div>
+
+<div style="position: absolute; left: 648px; top: 412px; display: flex; gap: 16px">
+<div style="width: 292px; height: 292px; box-sizing: border-box; padding: 20px; border-radius: 28px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; justify-content: space-between">
+<svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 44px; font-weight: 800; line-height: 1">1.2 km</div><div style="font-size: 16px; font-weight: 700; margin-top: 4px">올림픽대로</div></div>
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 16px; font-weight: 800">3:12 도착</span><span style="font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: {{t.ch}}">2 × 2</span></div>
+</div>
+<div style="width: 300px; height: 292px; box-sizing: border-box; padding: 20px; border-radius: 28px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; font-weight: 800; color: {{t.sb}}">안내 없을 때 · 2 × 2</div>
+<button style="all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 16px; border-radius: 16px; background: {{t.as}}; font-size: 17px; font-weight: 800"><span>회사</span><span style="color: {{t.at}}">28분</span></button>
+<button style="all: unset; cursor: pointer; display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 16px; border-radius: 16px; background: {{t.ch}}; font-size: 17px; font-weight: 700"><span>집</span><span>32분</span></button>
+<button style="all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 16px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>어디로 갈까요?</button>
+</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#E6ECF2', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    return { night, t };
+  }
+}
+</script>
+</body>
+</html>

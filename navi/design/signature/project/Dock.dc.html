@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하단 메뉴</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0} .dk{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:76px;height:60px;border-radius:16px;font-size:13px;font-weight:500}</style>
+</helmet>
+<div style="width: 100%; height: 80px; box-sizing: border-box; padding: 10px 20px; display: flex; align-items: center; gap: 6px; font-family: 'Noto Sans KR', sans-serif; background: {{bar}}; color: {{tx}}; border-top: 1px solid {{ln}}">
+<sc-if value="{{full}}" hint-placeholder-val="{{ true }}">
+<button class="dk" aria-label="홈"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9H3z"></path></svg></button>
+<button class="dk"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M16 16l5 5"></path></svg>검색</button>
+<button class="dk"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg>경로</button>
+<button class="dk"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9z"></path></svg>즐겨찾기</button>
+<button class="dk"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1.5"></rect><rect x="14" y="4" width="6" height="6" rx="1.5"></rect><rect x="4" y="14" width="6" height="6" rx="1.5"></rect><rect x="14" y="14" width="6" height="6" rx="1.5"></rect></svg>더보기</button>
+<div style="width: 1px; height: 40px; background: {{ln}}; margin: 0 10px"></div>
+<button class="dk" style="flex-direction: row; gap: 10px; min-width: 200px; font-size: 17px; font-weight: 700; background: {{accSoft}}; color: {{accText}}; border: 1.5px solid {{acc}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="{{acc}}"><path d="M3 11l18-8-8 18-2-8z"></path></svg>내비게이션</button>
+<div style="flex-grow: 1"></div>
+<button class="dk" style="flex-direction: row; gap: 8px; font-size: 16px; min-width: 110px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg>미디어</button>
+<button class="dk" style="flex-direction: row; gap: 8px; font-size: 16px; min-width: 100px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"></path></svg>전화</button>
+<button class="dk" style="flex-direction: row; gap: 8px; font-size: 16px; min-width: 130px"><span style="width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#22D3C5, #8B5CF6, #22D3C5); display: flex; align-items: center; justify-content: center"><span style="width: 16px; height: 16px; border-radius: 50%; background: {{bar}}"></span></span>ELVIA AI</button>
+<button class="dk" style="flex-direction: row; gap: 8px; font-size: 16px; min-width: 90px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1.5"></rect><rect x="14" y="4" width="6" height="6" rx="1.5"></rect><rect x="4" y="14" width="6" height="6" rx="1.5"></rect><rect x="14" y="14" width="6" height="6" rx="1.5"></rect></svg>앱</button>
+</sc-if>
+<sc-if value="{{compact}}" hint-placeholder-val="{{ false }}">
+<button class="dk" aria-label="홈" style="min-width: 64px"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9H3z"></path></svg></button>
+<button class="dk" aria-label="검색" style="min-width: 64px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M16 16l5 5"></path></svg></button>
+<div style="flex-grow: 1"></div>
+<button class="dk" style="flex-direction: row; gap: 10px; min-width: 180px; font-size: 17px; font-weight: 700; background: {{accSoft}}; color: {{accText}}; border: 1.5px solid {{acc}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="{{acc}}"><path d="M3 11l18-8-8 18-2-8z"></path></svg>내비게이션</button>
+<div style="flex-grow: 1"></div>
+<button class="dk" aria-label="미디어" style="min-width: 64px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg></button>
+<button class="dk" aria-label="ELVIA AI" style="min-width: 64px"><span style="width: 28px; height: 28px; border-radius: 50%; background: conic-gradient(#22D3C5, #8B5CF6, #22D3C5); display: flex; align-items: center; justify-content: center"><span style="width: 18px; height: 18px; border-radius: 50%; background: {{bar}}"></span></span></button>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"compact":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":80}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const n = !!this.props.night;
+    const c = !!this.props.compact;
+    return n
+      ? { full: !c, compact: c, bar: '#0E151C', tx: '#EAF1F6', ln: '#1F2A34', acc: '#2EE6A6', accText: '#3EEBB0', accSoft: 'rgba(46,230,166,0.14)' }
+      : { full: !c, compact: c, bar: '#F7FAFC', tx: '#14202B', ln: '#DCE4EC', acc: '#19D195', accText: '#08805A', accSoft: '#DDF7EC' };
+  }
+}
+</script>
+</body>
+</html>

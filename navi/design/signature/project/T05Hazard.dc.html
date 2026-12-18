@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>위험 구간 경고</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="highway" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px; box-shadow: inset 0 0 0 6px #F5B700; pointer-events: none"></div>
+
+<div style="position: absolute; left: 24px; top: 80px; width: 560px; box-sizing: border-box; padding: 22px; border-radius: 26px; background: {{t.s}}; border: 3px solid #F5B700; box-shadow: {{t.sh}}" role="alert">
+<div style="display: flex; align-items: center; gap: 20px">
+<svg width="110" height="98" viewBox="0 0 110 98" aria-hidden="true"><path d="M55 4l51 88H4z" fill="#FFFFFF" stroke="#D93036" stroke-width="8" stroke-linejoin="round"></path><path d="M38 76c0-14 26-12 26-26 0-8-6-12-12-12" fill="none" stroke="#14202B" stroke-width="7" stroke-linecap="round"></path><path d="M46 34l8-6v14z" fill="#14202B"></path></svg>
+<div>
+<div style="font-size: 16px; font-weight: 800; color: {{warn}}">위험 구간 · 800 m 앞</div>
+<div style="font-size: 32px; font-weight: 800; line-height: 1.2">연속 급커브</div>
+<div style="font-size: 17px; font-weight: 700; margin-top: 4px">권장 속도 <span style="font-size: 22px; color: {{warn}}">60 km/h</span> · 현재 92 km/h</div>
+</div>
+</div>
+<div style="display: flex; gap: 8px; margin-top: 16px">
+<span style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; background: {{t.ch}}; font-size: 14px; font-weight: 700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.b}}" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18"></path></svg>노면 결빙 주의 · 영하 2°C</span>
+<span style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; background: {{t.ch}}; font-size: 14px; font-weight: 700">사고 다발 구간</span>
+</div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 80px; display: flex; flex-direction: column; gap: 10px; width: 300px">
+<sc-for list="{{types}}" as="h" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<span style="width: 40px; height: 36px; display: flex; align-items: center; justify-content: center"><svg width="40" height="36" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 2l18 32H2z" fill="#FFFFFF" stroke="#D93036" stroke-width="4" stroke-linejoin="round"></path><text x="20" y="29" text-anchor="middle" font-size="14" font-weight="800" fill="#14202B">{{h.s}}</text></svg></span>
+<span style="font-size: 15px; font-weight: 700; flex-grow: 1">{{h.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{h.note}}</span>
+</div>
+</sc-for>
+<div style="font-size: 12px; color: {{t.sb}}; padding: 0 4px">경고 종류 예시 · 같은 카드 형식으로 표시</div>
+</div>
+
+<div style="position: absolute; left: 24px; bottom: 100px; display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 44px; font-weight: 800; line-height: 1; color: {{warn}}">92<span style="font-size: 16px; font-weight: 500; color: {{t.sb}}"> km/h</span></div>
+<div style="width: 56px; height: 56px; box-sizing: border-box; border-radius: 50%; border: 6px solid #D93036; background: #FFFFFF; color: #14202B; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800">100</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#6AA6FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#C2410C', b: '#2563EB' };
+    return {
+      night, t, warn: night ? '#FFC53D' : '#A15C00',
+      types: [
+        { s: '낙', name: '낙석 주의', note: '산간 도로' },
+        { s: '안', name: '안개 잦은 곳', note: '교량·하천' },
+        { s: '합', name: '합류 도로', note: '오른쪽' },
+        { s: '야', name: '야생동물 출현', note: '국도' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

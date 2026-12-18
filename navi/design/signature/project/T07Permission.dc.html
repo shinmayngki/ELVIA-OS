@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>처음 실행과 권한 안내</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 80px; top: 100px; width: 1120px; height: 600px; box-sizing: border-box; padding: 40px; border-radius: 32px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; gap: 40px">
+<div style="width: 380px; display: flex; flex-direction: column; gap: 16px">
+<svg width="84" height="64" viewBox="0 0 34 26" aria-hidden="true"><path d="M8 2h24l-3 5H11l-1.2 3H26l-2.5 5H7.8L6.6 18H25l-3 6H0z" fill="{{t.a}}"></path></svg>
+<div style="font-size: 34px; font-weight: 800; line-height: 1.3">ELVIA 내비게이션을<br>시작할게요</div>
+<div style="font-size: 17px; color: {{t.sb}}; line-height: 1.6">안전한 안내를 위해 아래 권한이 필요해요. 언제든 설정에서 바꿀 수 있어요.</div>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; gap: 6px"><span style="width: 28px; height: 8px; border-radius: 4px; background: {{t.a}}"></span><span style="width: 8px; height: 8px; border-radius: 4px; background: {{t.ln}}"></span><span style="width: 8px; height: 8px; border-radius: 4px; background: {{t.ln}}"></span></div>
+</div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{perms}}" as="p" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 18px; background: {{t.ch}}">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: {{t.as}}; color: {{t.at}}; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{p.i}}</span>
+<span style="flex-grow: 1"><span style="display: block; font-size: 18px; font-weight: 800">{{p.name}} <span style="font-size: 13px; font-weight: 700; color: {{p.tc}}">{{p.tag}}</span></span><span style="display: block; font-size: 14px; color: {{t.sb}}; margin-top: 2px">{{p.why}}</span></span>
+</div>
+</sc-for>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; gap: 12px">
+<button style="all: unset; cursor: pointer; width: 160px; height: 60px; border-radius: 18px; background: {{t.ch}}; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">나중에</button>
+<button style="all: unset; cursor: pointer; flex-grow: 1; height: 60px; border-radius: 18px; background: {{t.a}}; color: #04231A; font-size: 19px; font-weight: 800; display: flex; align-items: center; justify-content: center">권한 허용하고 시작</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    const need = { tag: '필수', tc: night ? '#FF8A8E' : '#C2252B' }, opt = { tag: '선택', tc: t.sb };
+    return {
+      night, t,
+      perms: [
+        { i: '위치', name: '위치', why: '현재 위치와 경로 안내에 사용해요', ...need },
+        { i: '마이크', name: '마이크', why: '"엘비아" 음성 명령과 음성 검색에 사용해요', ...opt },
+        { i: '알림', name: '알림', why: '화면이 꺼져 있어도 안내를 계속 알려 드려요', ...need },
+        { i: '차량', name: '차량 정보', why: '속도·연료 정보로 터널 위치 보정과 주유 추천에 사용해요', ...opt }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

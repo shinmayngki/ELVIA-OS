@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>속도별 자동 확대</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 24px; top: 20px; right: 24px; display: flex; justify-content: space-between; align-items: flex-end">
+<div><div style="font-size: 24px; font-weight: 800">속도별 자동 확대</div><div style="font-size: 14px; color: {{t.sb}}">천천히 갈수록 내 위치를 크게, 빠를수록 멀리 보여줘요 · 1.5초에 걸쳐 부드럽게 바뀜</div></div>
+</div>
+<div style="position: absolute; left: 24px; top: 88px; right: 24px; display: flex; gap: 22px">
+<sc-for list="{{levels}}" as="l" hint-placeholder-count="3">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; height: 400px; border-radius: 22px; overflow: hidden; border: 2px solid {{l.bd}}; background: {{t.ch}}">
+<div style="position: absolute; left: {{l.x}}px; top: {{l.y}}px; width: 1280px; height: 664px; transform: scale({{l.s}}); transform-origin: 0 0">
+<dc-import name="Map" night="{{night}}" variant="{{l.v}}" theme="oem" car="{{ false }}" attribution="{{ false }}" hint-size="1280px,664px"></dc-import>
+</div>
+<svg style="position: absolute; left: 154px; top: 236px" width="88" height="88" viewBox="-44 -44 88 88" role="img" aria-label="현재 위치"><circle r="44" fill="{{t.rt}}" opacity="0.18"></circle><circle r="27" fill="#FFFFFF" stroke="{{t.rt}}" stroke-width="3"></circle><path d="M0 -15L12 12L0 5L-12 12Z" fill="{{t.car}}"></path></svg>
+<div style="position: absolute; left: 14px; top: 14px; display: flex; align-items: baseline; gap: 6px; padding: 8px 14px; border-radius: 14px; background: {{t.p}}; border: 1px solid {{t.ln}}"><span style="font-size: 28px; font-weight: 800; line-height: 1">{{l.kmh}}</span><span style="font-size: 13px; color: {{t.sb}}">km/h</span></div>
+<div style="position: absolute; right: 14px; top: 14px; padding: 6px 12px; border-radius: 10px; background: {{l.chipBg}}; color: {{l.chipFg}}; font-size: 13px; font-weight: 800">확대 {{l.z}}</div>
+</div>
+<div style="font-size: 18px; font-weight: 800">{{l.name}}</div>
+<div style="font-size: 14px; color: {{t.sb}}; line-height: 1.55">{{l.d}}</div>
+</div>
+</sc-for>
+</div>
+<div style="position: absolute; left: 24px; right: 24px; top: 600px; display: flex; gap: 16px">
+<div style="flex: 1.3; padding: 14px 18px; border-radius: 18px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 800">속도에 따라 자동 확대<span style="width: 48px; height: 28px; border-radius: 14px; background: {{t.a}}; position: relative"><span style="position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></span></div>
+<div style="display: flex; gap: 8px"><sc-for list="{{power}}" as="p" hint-placeholder-count="3"><span style="flex: 1; height: 40px; border-radius: 12px; background: {{p.bg}}; color: {{p.fg}}; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{p.n}}</span></sc-for></div>
+</div>
+<div style="flex: 1; padding: 14px 18px; border-radius: 18px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 800">회전 전 크게 보기<span style="width: 48px; height: 28px; border-radius: 14px; background: {{t.a}}; position: relative"><span style="position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></span></div>
+<div style="font-size: 13px; color: {{t.sb}}; line-height: 1.5">회전 300m 전부터 한 단계 더 확대하고, 지나가면 원래대로 돌아와요</div>
+</div>
+<div style="flex: 1; padding: 14px 18px; border-radius: 18px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 16px; font-weight: 800">손으로 확대하면</div>
+<div style="font-size: 13px; color: {{t.sb}}; line-height: 1.5">자동 확대를 잠시 멈추고, 10초 뒤 또는 내 위치 버튼을 누르면 다시 켜져요</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', rt: '#2EE6A6', car: '#0A9E6E', as: 'rgba(46,230,166,0.16)', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', rt: '#19D195', car: '#2563EB', as: '#DDF7EC', at: '#08805A' };
+    const W = 396, H = 400;
+    const lv = (s, v) => ({ s, v, x: Math.round(W / 2 - 720 * s), y: Math.round(H * 0.7 - 505 * s) });
+    const on = { bd: t.a, chipBg: t.a, chipFg: '#04231A' }, off = { bd: t.ln, chipBg: t.s, chipFg: t.tx };
+    return {
+      night, t,
+      levels: [
+        { ...lv(1.9, 'city'), kmh: '25', z: '17', name: '골목·저속 · 0~40 km/h', d: '내 차 주변을 가장 크게 보여줘요. 골목, 건물, 차선이 잘 보여요.', ...on },
+        { ...lv(1.25, 'city'), kmh: '60', z: '16', name: '시내 · 40~80 km/h', d: '다음 교차로 두세 개가 보이는 거리예요. 평소 주행 기본값이에요.', ...off },
+        { ...lv(0.72, 'highway'), kmh: '100', z: '14', name: '고속도로 · 80 km/h 이상', d: '멀리까지 보여서 다음 나들목과 휴게소를 미리 알 수 있어요.', ...off }
+      ],
+      power: [
+        { n: '약하게', bg: t.ch, fg: t.tx },
+        { n: '보통', bg: t.as, fg: t.at },
+        { n: '크게', bg: t.ch, fg: t.tx }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

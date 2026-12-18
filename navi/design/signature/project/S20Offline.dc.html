@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>오프라인 지도 관리</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 700px; box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div><div style="font-size: 22px; font-weight: 800">오프라인 지도</div><div style="font-size: 14px; color: {{t.sb}}">인터넷 없이도 검색과 경로 탐색을 할 수 있어요</div></div>
+<button style="all: unset; cursor: pointer; height: 46px; padding: 0 16px; border-radius: 14px; background: {{t.a}}; color: #04231A; font-size: 15px; font-weight: 800; display: flex; align-items: center">전체 업데이트</button>
+</div>
+<div>
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="font-weight: 700">저장 공간 12.4 GB 사용</span><span style="color: {{t.sb}}">남은 공간 41.2 GB</span></div>
+<div style="display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: {{t.ch}}; margin-top: 8px"><div style="width: 19%; background: {{t.a}}"></div><div style="width: 4%; background: {{t.b}}"></div></div>
+</div>
+<sc-for list="{{regions}}" as="r" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: {{t.ch}}">
+<span style="width: 10px; height: 40px; border-radius: 5px; background: {{r.c}}; flex-shrink: 0"></span>
+<span style="flex-grow: 1; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 700">{{r.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{r.sub}}</span></span>
+<sc-if value="{{r.busy}}" hint-placeholder-val="{{ false }}">
+<span style="width: 120px; height: 8px; border-radius: 4px; background: {{t.s}}"><span style="display: block; width: 62%; height: 8px; border-radius: 4px; background: {{t.b}}"></span></span>
+</sc-if>
+<button style="all: unset; cursor: pointer; min-width: 96px; height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: 12px; background: {{r.bbg}}; color: {{r.bfg}}; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{r.btn}}</button>
+</div>
+</sc-for>
+</div>
+
+<div style="position: absolute; left: 748px; top: 76px; right: 24px; bottom: 100px; box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">설치 현황</div>
+<div style="position: relative; height: 330px; border-radius: 18px; background: {{sea}}" role="img" aria-label="지역별 오프라인 지도 설치 현황">
+<sc-for list="{{tiles}}" as="g" hint-placeholder-count="7">
+<div style="position: absolute; left: {{g.x}}px; top: {{g.y}}px; width: {{g.w}}px; height: {{g.h}}px; box-sizing: border-box; border-radius: 14px; background: {{g.bg}}; color: {{g.fg}}; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid {{t.s}}">{{g.n}}</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 14px; font-size: 13px; font-weight: 700"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 4px; background: {{t.a}}"></span>설치됨</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 4px; background: {{t.b}}"></span>받는 중</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 4px; background: {{t.ch}}; border: 1px solid {{t.ln}}"></span>미설치</span></div>
+<label style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 14px; background: {{t.ch}}; font-size: 15px; font-weight: 700">와이파이 연결 시 자동 업데이트
+<span style="width: 48px; height: 28px; border-radius: 14px; background: {{t.a}}; position: relative"><span style="position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></span>
+</label>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#3B82F6' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    const done = { c: t.a, bbg: t.s, bfg: t.tx }, upd = { c: t.a, bbg: t.a, bfg: '#04231A' }, none = { c: night ? '#3A4754' : '#C3CDD6', bbg: t.s, bfg: t.tx }, busy = { c: t.b, bbg: t.s, bfg: t.tx };
+    const ti = (s) => s === 'd' ? { bg: t.a, fg: '#04231A' } : s === 'b' ? { bg: t.b, fg: '#FFFFFF' } : { bg: t.ch, fg: t.sb };
+    return {
+      night, t, sea: night ? '#0D2033' : '#DCEBF7',
+      regions: [
+        { name: '서울·경기·인천', sub: '설치됨 · 3.8 GB · 새 버전 있음 (12월 15일)', btn: '업데이트', busy: false, ...upd },
+        { name: '강원', sub: '설치됨 · 1.2 GB · 최신', btn: '삭제', busy: false, ...done },
+        { name: '충청', sub: '받는 중 · 1.6 GB 중 1.0 GB', btn: '일시정지', busy: true, ...busy },
+        { name: '전라', sub: '미설치 · 2.1 GB', btn: '받기', busy: false, ...none },
+        { name: '경상', sub: '설치됨 · 3.1 GB · 최신', btn: '삭제', busy: false, ...done },
+        { name: '제주', sub: '미설치 · 0.4 GB', btn: '받기', busy: false, ...none }
+      ],
+      tiles: [
+        { n: '수도권', x: 70, y: 40, w: 130, h: 80, ...ti('d') },
+        { n: '강원', x: 210, y: 20, w: 150, h: 100, ...ti('d') },
+        { n: '충청', x: 80, y: 130, w: 114, h: 70, ...ti('b') },
+        { n: '전라', x: 50, y: 210, w: 140, h: 80, ...ti('n') },
+        { n: '경상', x: 200, y: 130, w: 170, h: 160, ...ti('d') },
+        { n: '제주', x: 70, y: 300, w: 90, h: 22, ...ti('n') }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

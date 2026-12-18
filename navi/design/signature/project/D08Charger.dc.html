@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>충전소와 주유소 상세</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="highway" hint-size="1280px,664px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 560px; box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 54px; height: 54px; border-radius: 16px; background: #0CA678; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg></span>
+<div style="flex-grow: 1"><div style="font-size: 22px; font-weight: 800">안성휴게소 충전소</div><div style="font-size: 14px; color: {{t.sb}}">경부고속도로 부산 방향 · 12 km · 7분</div></div>
+</div>
+<div style="display: flex; gap: 8px">
+<div style="flex: 1; padding: 12px; border-radius: 14px; background: {{t.as}}; text-align: center"><div style="font-size: 13px; color: {{t.sb}}">사용 가능</div><div style="font-size: 26px; font-weight: 800; color: {{t.at}}">4 / 6</div></div>
+<div style="flex: 1; padding: 12px; border-radius: 14px; background: {{t.ch}}; text-align: center"><div style="font-size: 13px; color: {{t.sb}}">급속 요금</div><div style="font-size: 22px; font-weight: 800">347원/kWh</div></div>
+<div style="flex: 1; padding: 12px; border-radius: 14px; background: {{t.ch}}; text-align: center"><div style="font-size: 13px; color: {{t.sb}}">운영</div><div style="font-size: 22px; font-weight: 800">24시간</div></div>
+</div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">충전기</div>
+<sc-for list="{{chargers}}" as="c" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: {{t.ch}}">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: {{c.dot}}"></span>
+<span style="font-size: 15px; font-weight: 700; flex-grow: 1">{{c.name}}</span>
+<span style="font-size: 13px; color: {{t.sb}}">{{c.type}}</span>
+<span style="font-size: 14px; font-weight: 800; color: {{c.sc}}; min-width: 74px; text-align: right">{{c.state}}</span>
+</div>
+</sc-for>
+<div style="flex-grow: 1"></div>
+<div style="display: flex; gap: 10px">
+<button style="all: unset; cursor: pointer; flex: 1; height: 54px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">즐겨찾기</button>
+<button style="all: unset; cursor: pointer; flex: 1.6; height: 54px; border-radius: 16px; background: {{t.a}}; color: #04231A; font-size: 17px; font-weight: 800; display: flex; align-items: center; justify-content: center">경유지로 추가</button>
+</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309' };
+    const ok = { dot: t.a, sc: t.at, state: '사용 가능' }, busy = { dot: t.o, sc: t.o, state: '충전 중 18분' }, down = { dot: t.r, sc: t.r, state: '점검 중' };
+    return {
+      night, t,
+      chargers: [
+        { name: '1번 급속', type: 'DC콤보 200kW', ...ok }, { name: '2번 급속', type: 'DC콤보 200kW', ...busy },
+        { name: '3번 급속', type: 'DC콤보 100kW', ...ok }, { name: '4번 급속', type: '차데모 50kW', ...ok },
+        { name: '5번 급속', type: 'DC콤보 100kW', ...ok }, { name: '6번 완속', type: 'AC 7kW', ...down }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

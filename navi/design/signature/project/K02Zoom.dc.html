@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 스타일 · 확대 단계</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 40px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 18px">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 지도 스타일 · 02</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">확대 단계별 지도</h1></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; height: 430px; border-radius: 20px; overflow: hidden; border: 1px solid {{t.ln}}; background: {{c.land}}">
+<svg width="100%" height="100%" viewBox="0 0 380 430" preserveAspectRatio="xMidYMid slice" role="img" aria-label="광역 지도">
+<path d="M0 300C60 280 110 300 150 260S230 220 260 180S330 120 380 110V0H0z" fill="{{c.sea}}" opacity="0.0"></path>
+<path d="M0 0H70C60 80 40 160 20 240C10 300 0 330 0 360z" fill="{{c.sea}}"></path>
+<path d="M60 200C120 210 170 190 220 200S300 230 380 220" fill="none" stroke="{{c.water}}" stroke-width="10"></path>
+<path d="M200 430L230 300L250 200L300 0" fill="none" stroke="{{c.hwc}}" stroke-width="9"></path><path d="M200 430L230 300L250 200L300 0" fill="none" stroke="{{c.hw}}" stroke-width="6"></path>
+<path d="M80 420L120 320L150 220L170 120L150 0" fill="none" stroke="{{c.hwc}}" stroke-width="9"></path><path d="M80 420L120 320L150 220L170 120L150 0" fill="none" stroke="{{c.hw}}" stroke-width="6"></path>
+<path d="M90 150C150 130 260 140 360 110" fill="none" stroke="{{c.hwc}}" stroke-width="8"></path><path d="M90 150C150 130 260 140 360 110" fill="none" stroke="{{c.hw}}" stroke-width="5"></path>
+<path d="M60 300C140 300 250 310 380 290" fill="none" stroke="{{c.hwc}}" stroke-width="8"></path><path d="M60 300C140 300 250 310 380 290" fill="none" stroke="{{c.hw}}" stroke-width="5"></path>
+<path d="M150 180C190 170 220 190 235 205" fill="none" stroke="{{t.a}}" stroke-width="7" stroke-linecap="round"></path>
+<g font-weight="800" fill="{{c.lab}}" stroke="{{c.halo}}" stroke-width="4" paint-order="stroke">
+<circle cx="225" cy="195" r="9" fill="{{c.city}}" stroke="#FFFFFF" stroke-width="3"></circle><text x="240" y="190" font-size="20">서울</text>
+<circle cx="110" cy="190" r="6" fill="{{c.city}}" stroke="#FFFFFF" stroke-width="2"></circle><text x="80" y="230" font-size="15">인천</text>
+<circle cx="150" cy="180" r="6" fill="{{t.a}}" stroke="#FFFFFF" stroke-width="2"></circle><text x="120" y="165" font-size="13">김포공항</text>
+<circle cx="230" cy="320" r="6" fill="{{c.city}}" stroke="#FFFFFF" stroke-width="2"></circle><text x="244" y="326" font-size="15">수원</text>
+<circle cx="300" cy="70" r="5" fill="{{c.city}}" stroke="#FFFFFF" stroke-width="2"></circle><text x="312" y="76" font-size="13">의정부</text>
+</g>
+</svg>
+</div>
+<div style="font-size: 18px; font-weight: 800">광역 · 확대 7~10</div>
+<div style="font-size: 14px; color: {{t.sb}}; line-height: 1.6">도시 이름과 고속도로만 보여요. 경로 전체를 한눈에 볼 때 써요.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; height: 430px; border-radius: 20px; overflow: hidden; border: 1px solid {{t.ln}}">
+<div style="position: absolute; left: 0; top: 0; width: 760px; height: 430px; transform: scale(0.5); transform-origin: 0 0">
+<div style="position: absolute; left: 0; top: 0; width: 1520px; height: 860px"><dc-import name="Map" night="{{night}}" variant="city" dx="{{ -373 }}" hint-size="1520px,860px"></dc-import></div>
+</div>
+</div>
+<div style="font-size: 18px; font-weight: 800">도시 · 확대 11~14</div>
+<div style="font-size: 14px; color: {{t.sb}}; line-height: 1.6">주요 도로와 강, 공원, 지하철역이 보여요. 일반 주행 화면 기본값이에요.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="position: relative; height: 430px; border-radius: 20px; overflow: hidden; border: 1px solid {{t.ln}}">
+<div style="position: absolute; left: -1254px; top: -795px; width: 1280px; height: 664px; transform: scale(2); transform-origin: 0 0">
+<dc-import name="Map" night="{{night}}" variant="city" hint-size="1280px,664px"></dc-import>
+</div>
+</div>
+<div style="font-size: 18px; font-weight: 800">동네 · 확대 15~18</div>
+<div style="font-size: 14px; color: {{t.sb}}; line-height: 1.6">건물, 골목, 관심 장소 아이콘, 도로 이름이 보여요. 교차로와 주차장 안내에 써요.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#19D195', at: '#08805A' };
+    const c = night
+      ? { land: '#0F171F', sea: '#0D2840', water: '#163A58', hw: '#6B5523', hwc: '#3A3018', lab: '#D3DDE6', halo: '#0F171F', city: '#9AABB9' }
+      : { land: '#ECF0E8', sea: '#9FCBF0', water: '#9FCBF0', hw: '#F9D77E', hwc: '#D9AE47', lab: '#24323F', halo: '#FFFFFF', city: '#556675' };
+    return { night, t, c };
+  }
+}
+</script>
+</body>
+</html>

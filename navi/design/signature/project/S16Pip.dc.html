@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>후진과 통화 중 작은 안내 창</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+
+<div style="position: absolute; left: 0; top: 56px; width: 830px; height: 664px; overflow: hidden; background: #1B2229">
+<svg width="830" height="664" viewBox="0 0 830 664" role="img" aria-label="후방 카메라 화면과 주차 가이드선">
+<rect width="830" height="300" fill="#2A333B"></rect>
+<rect y="300" width="830" height="364" fill="#3A434B"></rect>
+<path d="M0 300h830" stroke="#4A545D" stroke-width="2"></path>
+<rect x="60" y="180" width="150" height="120" rx="8" fill="#46505A"></rect>
+<rect x="620" y="170" width="170" height="130" rx="8" fill="#46505A"></rect>
+<path d="M120 664L300 320M710 664L530 320" stroke="#FFFFFF" stroke-width="5" opacity="0.5"></path>
+<path d="M210 664C240 520 290 420 330 340" fill="none" stroke="#2EE6A6" stroke-width="8" stroke-linecap="round"></path>
+<path d="M620 664C590 520 540 420 500 340" fill="none" stroke="#2EE6A6" stroke-width="8" stroke-linecap="round"></path>
+<path d="M245 560h340" stroke="#FF4D4F" stroke-width="7" stroke-linecap="round"></path>
+<path d="M280 470h270" stroke="#FFC53D" stroke-width="6" stroke-linecap="round"></path>
+<path d="M310 390h210" stroke="#2EE6A6" stroke-width="5" stroke-linecap="round"></path>
+</svg>
+<div style="position: absolute; left: 20px; top: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: rgba(0,0,0,0.6); color: #FFFFFF; font-size: 16px; font-weight: 800"><span style="width: 10px; height: 10px; border-radius: 50%; background: #FF4D4F"></span>후방 카메라 · R</div>
+<div style="position: absolute; left: 20px; bottom: 20px; padding: 8px 14px; border-radius: 12px; background: rgba(0,0,0,0.6); color: #FFFFFF; font-size: 15px; font-weight: 700">뒤쪽 장애물 0.8 m</div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 76px; width: 402px; box-sizing: border-box; border-radius: 24px; overflow: hidden; background: {{t.s}}; border: 2px solid {{t.a}}; box-shadow: {{t.sh}}">
+<div style="position: relative; height: 230px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="398px,230px"></dc-import>
+<div style="position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: {{t.p}}; border: 1px solid {{t.ln}}">
+<svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 24px; font-weight: 800; line-height: 1">200 m</div><div style="font-size: 13px; font-weight: 700">주차장 출구 우회전</div></div>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px">
+<div style="font-size: 14px; color: {{t.sb}}">작은 안내 창 · 음성 안내 유지</div>
+<button style="all: unset; cursor: pointer; width: 44px; height: 44px; border-radius: 12px; background: {{t.ch}}; display: flex; align-items: center; justify-content: center" aria-label="크게 보기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg></button>
+</div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 412px; width: 402px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 52px; height: 52px; border-radius: 50%; background: #E8590C; color: #FFFFFF; font-size: 20px; font-weight: 800; display: flex; align-items: center; justify-content: center">가</span>
+<div style="flex-grow: 1"><div style="font-size: 19px; font-weight: 800">가족</div><div style="font-size: 14px; color: {{t.at}}; font-weight: 700">통화 중 · 02:14</div></div>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 16px">
+<button style="all: unset; cursor: pointer; flex: 1; height: 52px; border-radius: 16px; background: {{t.ch}}; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">음소거</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 52px; border-radius: 16px; background: {{t.ch}}; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">스피커</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 52px; border-radius: 16px; background: {{t.r}}; color: #FFFFFF; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center">종료</button>
+</div>
+<div style="font-size: 13px; color: {{t.sb}}; margin-top: 12px">통화 중에는 안내 음성을 짧게 줄여서 들려 드려요</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#E5484D', o: '#FFA94D', b: '#6AA6FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    return { night, t };
+  }
+}
+</script>
+</body>
+</html>

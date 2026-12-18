@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>AI 비서 호출 듣는 중</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0} @keyframes wv{from{transform:scaleY(0.35)}to{transform:scaleY(1)}} .bar{animation:wv .6s ease-in-out infinite alternate;transform-origin:center} @media (prefers-reduced-motion: reduce){.bar{animation:none}}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" dx="{{ -160 }}" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 24px; top: 76px; width: 400px; box-sizing: border-box; padding: 16px 20px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; align-items: center; gap: 16px">
+<svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 34px; font-weight: 800; line-height: 1">1.2<span style="font-size: 18px"> km</span></div><div style="font-size: 15px; font-weight: 700">올림픽대로 (김포공항 방향)</div></div>
+</div>
+
+<div style="position: absolute; right: 0; top: 56px; width: 470px; height: 664px; overflow: hidden; background: {{panel}}; border-left: 1px solid {{t.ln}}">
+<svg style="position: absolute; left: 0; bottom: 0" width="470" height="260" viewBox="0 0 470 260" aria-hidden="true"><circle cx="{{sunX}}" cy="70" r="26" fill="{{sun}}" opacity="0.85"></circle><path d="M0 150C70 120 120 135 170 115S270 90 330 120S420 130 470 110V260H0z" fill="{{hill1}}"></path><path d="M0 190C80 170 150 185 220 170S360 160 470 175V260H0z" fill="{{hill2}}"></path><rect y="205" width="470" height="55" fill="{{lake}}"></rect><path d="M60 225h120M240 240h160M120 250h90" stroke="{{shine}}" stroke-width="2" opacity="0.6"></path></svg>
+<img src="/_blob/47f0cf11d7a8ad4f85a80acdcb534b97" alt="ELVIA AI 비서" style="position: absolute; left: 95px; top: 40px; width: 280px; height: auto">
+<div style="position: absolute; left: 20px; right: 20px; bottom: 24px; box-sizing: border-box; padding: 18px 20px; border-radius: 24px; background: {{glass}}; border: 1px solid {{glassLn}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="display: flex; align-items: center; gap: 4px; height: 40px" role="img" aria-label="듣는 중">
+<span class="bar" style="width: 5px; height: 16px; border-radius: 3px; background: #22D3C5"></span><span class="bar" style="width: 5px; height: 32px; border-radius: 3px; background: #3FB8D8; animation-delay: .1s"></span><span class="bar" style="width: 5px; height: 24px; border-radius: 3px; background: #5D9DE3; animation-delay: .2s"></span><span class="bar" style="width: 5px; height: 38px; border-radius: 3px; background: #7A7EEE; animation-delay: .3s"></span><span class="bar" style="width: 5px; height: 22px; border-radius: 3px; background: #8B5CF6; animation-delay: .4s"></span><span class="bar" style="width: 5px; height: 30px; border-radius: 3px; background: #8B5CF6; animation-delay: .5s"></span>
+</div>
+<div style="font-size: 15px; font-weight: 800; color: {{acc2}}">듣고 있어요</div>
+</div>
+<div style="font-size: 22px; font-weight: 800; margin-top: 10px; line-height: 1.4">"가는 길에 주유소 들렀다 가자…"</div>
+<div style="font-size: 13px; color: {{t.sb}}; margin-top: 8px">말을 멈추면 바로 실행해요 · 화면을 누르면 취소</div>
+</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#A7B4D6', ln: '#28343F', a: '#2EE6A6', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#4E5D7A', ln: '#DCE4EC', a: '#19D195', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    const v = night
+      ? { panel: 'linear-gradient(180deg, #0E1433 0%, #1B2257 60%, #121838 100%)', sun: '#E8ECFF', sunX: 380, hill1: '#232B63', hill2: '#1A2150', lake: '#141A42', shine: '#7F8CE0', glass: 'rgba(22,28,66,0.82)', glassLn: 'rgba(140,150,230,0.35)', acc2: '#9DB2FF' }
+      : { panel: 'linear-gradient(180deg, #DCE6F5 0%, #C7D5EC 60%, #E6EDF7 100%)', sun: '#FFF4D6', sunX: 370, hill1: '#AFC0DC', hill2: '#9FB2D3', lake: '#C9D7EE', shine: '#FFFFFF', glass: 'rgba(255,255,255,0.82)', glassLn: 'rgba(255,255,255,0.9)', acc2: '#2F48B8' };
+    return { night, t, ...v };
+  }
+}
+</script>
+</body>
+</html>

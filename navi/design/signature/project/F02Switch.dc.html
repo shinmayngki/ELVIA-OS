@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>오프라인 지도로 전환</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" provider="osm" hint-size="1280px,664px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; width: 440px; box-sizing: border-box; padding: 20px 24px 16px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 20px">
+<svg width="76" height="76" viewBox="0 0 64 64" role="img" aria-label="우회전"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 46px; font-weight: 800; line-height: 1">1.2<span style="font-size: 26px; font-weight: 700"> km</span></div>
+<div style="font-size: 18px; font-weight: 700">올림픽대로 (김포공항 방향)</div>
+</div>
+</div>
+<div style="height: 6px; border-radius: 3px; background: {{t.ch}}; margin-top: 14px"><div style="width: 38%; height: 6px; border-radius: 3px; background: {{t.a}}"></div></div>
+</div>
+
+<div style="position: absolute; left: 488px; top: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 18px; background: {{t.os}}; border: 1px solid {{t.o}}; color: {{t.tx}}; box-shadow: {{t.sh}}">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{t.o}}" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M3 3l18 18"></path></svg>
+<span style="display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">인터넷 끊김 · 오프라인 지도로 안내 중</span><span style="font-size: 13px; color: {{t.sb}}">경로는 그대로 이어져요</span></span>
+</div>
+
+<div style="position: absolute; right: 24px; top: 236px; width: 300px; box-sizing: border-box; padding: 16px 18px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 14px; font-weight: 800; color: {{t.sb}}">안내 엔진</span><span style="padding: 4px 10px; border-radius: 8px; background: #5B7083; color: #FFFFFF; font-size: 12px; font-weight: 800">OSM 오프라인</span></div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 32px; font-weight: 800">오후 3:42</span><span style="font-size: 14px; color: {{t.sb}}">도착 예정</span></div>
+<div style="font-size: 13px; color: {{t.o}}; font-weight: 700">실시간 교통 없음 · 제한속도 기준 시간이에요</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid {{t.ln}}">
+<sc-for list="{{feats}}" as="f" hint-placeholder-count="4">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>{{f.n}}</span><span style="font-weight: 800; color: {{f.c}}">{{f.v}}</span></div>
+</sc-for>
+</div>
+</div>
+
+<div style="position: absolute; right: 24px; bottom: 100px; display: flex; align-items: center; gap: 14px">
+<div style="max-width: 430px; padding: 14px 18px; border-radius: 20px 20px 6px 20px; background: {{t.ai}}; color: {{t.aiTx}}; box-shadow: {{t.sh}}; font-size: 16px; font-weight: 600; line-height: 1.45">인터넷이 끊겨서 오프라인 지도로 이어서 안내할게요. 연결되면 네이버 경로로 다시 찾아 드릴게요.</div>
+<div style="width: 84px; height: 84px; border-radius: 50%; background: conic-gradient(#22D3C5, #8B5CF6, #22D3C5); display: flex; align-items: center; justify-content: center; box-shadow: {{t.sh}}; flex-shrink: 0" role="img" aria-label="ELVIA AI 비서"><div style="width: 70px; height: 70px; border-radius: 50%; background: {{t.s}}; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: {{t.tx}}">AI</div></div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', sh: '0 8px 24px rgba(0,0,0,0.45)', o: '#FFA94D', os: 'rgba(40,30,18,0.95)', ai: 'linear-gradient(135deg, #2B2F6B, #3B2C7A)', aiTx: '#EEF0FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', sh: '0 8px 24px rgba(30,50,70,0.14)', o: '#B45309', os: 'rgba(253,240,225,0.97)', ai: 'linear-gradient(135deg, #E6EEF8, #CFDCEE)', aiTx: '#14202B' };
+    return {
+      night, t,
+      feats: [
+        { n: '경로·회전 안내', v: '정상', c: t.a },
+        { n: '단속 카메라', v: '정상', c: t.a },
+        { n: '장소 검색', v: '저장된 장소만', c: t.o },
+        { n: '실시간 교통', v: '연결 후', c: t.sb }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

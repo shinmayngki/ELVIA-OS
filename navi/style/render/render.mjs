@@ -42,10 +42,12 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
-// 블루 테마는 전체, 시그니처 테마는 길안내·2D 화면만 (시간 절약)
-for (const theme of ['day', 'night', 'sig-day', 'sig-night']) {
+// 블루 테마는 전체, 확정 디자인 기본 테마는 길안내·2D·주행 화면, 나머지 4개 테마는 도심 길안내 한 장씩 (시간 절약)
+const THEMES = ['day', 'night', 'default-day', 'default-night', ...['contrast', 'simple', 'warm', 'oem'].flatMap(t => [t + '-day', t + '-night'])];
+for (const theme of THEMES) {
   for (const [name, lon, lat, zoom, pitch, bearing, car, pad, mode, extra] of VIEWS) {
-    if (theme.startsWith('sig') && !/guide|2d|drive/.test(name)) continue;
+    if (theme.startsWith('default') && !/guide|2d|drive/.test(name)) continue;
+    if (!['day', 'night'].includes(theme) && !theme.startsWith('default') && name !== '20_guide_city') continue;
     await page.goto(`${BASE}/view.html?style=elvia-${theme}${mode === '2d' ? '-2d' : ''}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}${extra ? '&' + extra : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;

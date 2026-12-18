@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>도우미 캐릭터 상태</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 36px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA AI 비서 연동</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">도우미 캐릭터 상태</h1></div>
+<div style="font-size: 14px; color: {{t.sb}}">대기 → 듣는 중 → 말하는 중 · 내비 안 플로팅 창에 표시</div>
+</div>
+<div style="display: grid; grid-template-columns: 140px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center">
+<div></div>
+<div style="font-size: 15px; font-weight: 800; text-align: center">대기</div>
+<div style="font-size: 15px; font-weight: 800; text-align: center">듣는 중</div>
+<div style="font-size: 15px; font-weight: 800; text-align: center">말하는 중</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+<div style="font-size: 18px; font-weight: 800">{{r.n}}</div>
+<div style="display: flex; justify-content: center"><img src="{{r.i}}" alt="{{r.n}} 대기" style="width: 124px; height: 124px; border-radius: 22px; object-fit: cover; border: 3px solid {{t.ln}}"></div>
+<div style="display: flex; justify-content: center"><img src="{{r.l}}" alt="{{r.n}} 듣는 중" style="width: 124px; height: 124px; border-radius: 22px; object-fit: cover; border: 3px solid #22D3C5"></div>
+<div style="display: flex; justify-content: center"><img src="{{r.s}}" alt="{{r.n}} 말하는 중" style="width: 124px; height: 124px; border-radius: 22px; object-fit: cover; border: 3px solid #8B5CF6"></div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', at: '#08805A' };
+    const B = (id) => '/_blob/' + id;
+    return {
+      night, t,
+      rows: [
+        { n: '고양이', i: B('6f648f18c8a59c05ff89d424f72fef74'), l: B('f9a89e7d024728cc1d26ba96bf2717ea'), s: B('e41deaf5c2ca12ff278c45eead7c25cc') },
+        { n: '강아지', i: B('f2b51a066fc01d174525974ba21b6a14'), l: B('85f5d49be363f771215d43767da43f09'), s: B('a62a182caf1a65c84abeb29070681243') },
+        { n: '미니', i: B('83a8299c0b65dbf3e315514c9ed104b8'), l: B('618f97124fa52917bb95df514da19628'), s: B('cf8469bffa9cd3e9ab6d7181847877cf') },
+        { n: '로봇', i: B('95b0e12d5afa5d5d06f8893d9af355a6'), l: B('80c7d48a3e9ca207f1025c9114696bcd'), s: B('caf1fc65afe40161427e1b33154eefb2') }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

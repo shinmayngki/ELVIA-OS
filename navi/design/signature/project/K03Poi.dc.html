@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 스타일 · 관심 장소 아이콘과 글자</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 40px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; gap: 28px">
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 18px">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 지도 스타일 · 03</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">관심 장소 아이콘</h1></div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{pois}}" as="p" hint-placeholder-count="24">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 16px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<span style="width: 40px; height: 40px; border-radius: 50%; background: {{p.c}}; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(0,0,0,0.2); color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{p.d}}"></path></svg></span>
+<span style="font-size: 13px; font-weight: 700">{{p.n}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 14px; font-size: 13px; font-weight: 700; color: {{t.sb}}">
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #E8590C"></span>차량·연료</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #1971C2"></span>교통·주차</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #C2255C"></span>음식·쇼핑</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #E03131"></span>의료·안전</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 50%; background: #2F9E44"></span>자연·여가</span>
+</div>
+</div>
+<div style="width: 360px; display: flex; flex-direction: column; gap: 14px; padding-top: 74px">
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">지도 글자</div>
+<div style="margin-top: 12px; padding: 16px; border-radius: 14px; background: {{land}}; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 22px; font-weight: 800; color: {{lab}}; text-shadow: 0 0 4px {{halo}}, 0 0 4px {{halo}}">서울특별시</span>
+<span style="font-size: 17px; font-weight: 700; color: {{lab}}; text-shadow: 0 0 4px {{halo}}, 0 0 4px {{halo}}">용산구 · 이촌동</span>
+<span style="font-size: 14px; font-weight: 700; letter-spacing: 2px; color: {{lab}}; text-shadow: 0 0 4px {{halo}}, 0 0 4px {{halo}}">한 강 대 로</span>
+<span style="font-size: 20px; font-style: italic; letter-spacing: 8px; color: {{wt}}">한 강</span>
+<span style="display: inline-flex; width: fit-content; padding: 5px 12px; border-radius: 14px; background: rgba(30,40,50,0.86); color: #FFFFFF; font-size: 14px; font-weight: 700">올림픽대로</span>
+</div>
+</div>
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; font-size: 14px; line-height: 1.7; color: {{t.sb}}">
+<b style="color: {{t.tx}}">표시 규칙</b><br>· 시·구 이름 22/17, 도로 이름 14 (도로를 따라 회전)<br>· 강·바다 이름은 기울임 20<br>· 주행 중에는 길 안내 도로 이름 알약만 강조<br>· 아이콘은 확대 15부터, 경로 주변 먼저
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', at: '#08805A' };
+    const F = '#E8590C', T = '#1971C2', S = '#C2255C', M = '#E03131', N = '#2F9E44';
+    return {
+      night, t, land: night ? '#0F171F' : '#E9EEF2', lab: night ? '#D3DDE6' : '#24323F', halo: night ? '#0F171F' : '#FFFFFF', wt: night ? '#6E9CC4' : '#2E6FA6',
+      pois: [
+        { n: '주유소', c: F, d: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M14 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V8l-3-3' },
+        { n: '전기차 충전', c: '#0CA678', d: 'M13 2L4 14h7l-1 8 9-12h-7z' },
+        { n: 'LPG', c: F, d: 'M8 3h8v4H8zM6 7h12v14H6zM10 12h4' },
+        { n: '정비소', c: F, d: 'M14 7a4 4 0 0 0-5 5l-6 6 3 3 6-6a4 4 0 0 0 5-5l-3 3-3-3z' },
+        { n: '세차장', c: F, d: 'M5 17h14l-2-6H7zM7 11l2-4h6l2 4M8 3v2M12 2v3M16 3v2' },
+        { n: '휴게소', c: F, d: 'M18 8h1a3 3 0 0 1 0 6h-1M3 8h15v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z' },
+        { n: '주차장', c: T, d: 'M9 20V4h5a5 5 0 0 1 0 10H9' },
+        { n: '지하철역', c: T, d: 'M7 3h10a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2zM5 11h14M8 21l2-3M16 21l-2-3' },
+        { n: '버스', c: T, d: 'M5 4h14v13H5zM5 11h14M8 20v-3M16 20v-3' },
+        { n: '공항', c: T, d: 'M2 14l20-6-2-2-7 2-5-5H6l3 6-5 1-2-2H1l1 6z' },
+        { n: '톨게이트', c: T, d: 'M3 21V8l9-5 9 5v13M8 21v-7h8v7' },
+        { n: '졸음쉼터', c: T, d: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z' },
+        { n: '음식점', c: S, d: 'M6 3v8a3 3 0 0 0 6 0V3M9 11v10M17 3c-2 2-2 6 0 8v10' },
+        { n: '카페', c: '#8B5E3C', d: 'M17 8h1a3 3 0 0 1 0 6h-1M3 8h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z' },
+        { n: '편의점', c: S, d: 'M3 9l2-5h14l2 5M4 9v11h16V9M9 20v-6h6v6' },
+        { n: '마트', c: S, d: 'M3 4h2l3 12h11l2-8H6M9 20h.01M17 20h.01' },
+        { n: '호텔', c: S, d: 'M3 20V6M3 13h18v7M7 13V9h6v4' },
+        { n: '은행', c: S, d: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18' },
+        { n: '병원', c: M, d: 'M4 21V7l8-4 8 4v14M10 12h4M12 10v4' },
+        { n: '약국', c: M, d: 'M12 5v14M5 12h14' },
+        { n: '경찰서', c: M, d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' },
+        { n: '공원', c: N, d: 'M12 2l6 9h-4l5 7H5l5-7H6zM12 18v4' },
+        { n: '관광지', c: N, d: 'M3 20l6-12 4 7 3-4 5 9z' },
+        { n: '화장실', c: '#868E96', d: 'M8 4a2 2 0 1 1 0 .1M16 4a2 2 0 1 1 0 .1M6 21v-7H4l2-6h4l2 6h-2v7M16 21V8' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

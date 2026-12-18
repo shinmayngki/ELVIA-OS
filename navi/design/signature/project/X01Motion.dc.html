@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>동작 규격</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 36px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 내비게이션 · 동작 규격</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">화면 전환과 경고 타이밍</h1></div>
+<div style="font-size: 14px; color: {{t.sb}}">공통 모션 지침(2026-12-11) 기준 · 실기기 측정 후 보정</div>
+</div>
+<div style="padding: 20px 22px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="display: grid; grid-template-columns: 230px 1fr 190px; align-items: center; row-gap: 14px">
+<div></div>
+<div style="position: relative; height: 18px; font-size: 12px; color: {{t.sb}}">
+<sc-for list="{{ticks}}" as="k" hint-placeholder-count="7"><span style="position: absolute; left: {{k.x}}%; transform: translateX(-50%)">{{k.l}}</span></sc-for>
+</div>
+<div></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<div><div style="font-size: 16px; font-weight: 800">{{r.name}}</div><div style="font-size: 12px; color: {{t.sb}}">{{r.sub}}</div></div>
+<div style="position: relative; height: 26px; border-radius: 8px; background: {{t.ch}}">
+<div style="position: absolute; left: {{r.x0}}%; width: {{r.w}}%; top: 0; bottom: 0; border-radius: 8px; background: {{r.c}}"></div>
+<div style="position: absolute; left: {{r.x1}}%; width: {{r.w1}}%; top: 0; bottom: 0; border-radius: 8px; background: {{r.c}}; opacity: 0.4"></div>
+</div>
+<div style="padding-left: 16px; font-size: 14px; font-weight: 800">{{r.ms}}</div>
+</sc-for>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800">경고가 뜨는 순서</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px; font-size: 14px">
+<sc-for list="{{alert}}" as="a" hint-placeholder-count="5"><div style="display: flex; gap: 10px"><span style="min-width: 64px; font-weight: 800; color: {{t.at}}">{{a.t}}</span><span>{{a.d}}</span></div></sc-for>
+</div>
+</div>
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800">움직임 곡선</div>
+<div style="display: flex; gap: 14px; margin-top: 10px">
+<sc-for list="{{curves}}" as="c" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><svg width="84" height="84" viewBox="0 0 100 100" style="border-radius: 12px; background: {{t.ch}}" aria-hidden="true"><path d="M10 90L90 10" stroke="{{t.ln}}" stroke-width="2" stroke-dasharray="4 4"></path><path d="{{c.d}}" fill="none" stroke="{{t.a}}" stroke-width="4" stroke-linecap="round"></path></svg><span style="font-size: 13px; font-weight: 800">{{c.n}}</span><span style="font-size: 11px; color: {{t.sb}}">{{c.u}}</span></div>
+</sc-for>
+</div>
+</div>
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; font-size: 14px; line-height: 1.7; color: {{t.sb}}">
+<b style="color: {{t.tx}}; font-size: 15px">지켜야 할 것</b><br>· 경고·카메라는 장식 없이 바로 보이게<br>· 애니메이션 중에도 터치하면 즉시 반응<br>· 기기가 느리면 효과를 자동으로 줄임<br>· 동작 줄이기 설정 시 이동 없이 바로 표시
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A' };
+    const p = (ms) => ms / 600 * 100;
+    const R = (name, sub, a, b, c, ms) => ({ name, sub, x0: p(0), w: p(a), x1: p(a), w1: p(b - a), c, ms });
+    return {
+      night, t,
+      ticks: [0, 100, 200, 300, 400, 500, 600].map((v) => ({ x: p(v), l: v + 'ms' })),
+      rows: [
+        R('터치 반응', '버튼이 살짝 눌림', 80, 120, t.a, '80–120ms'),
+        R('경고·팝업 카드', '아래에서 12px 올라오며 나타남', 160, 220, '#F08C00', '160–220ms'),
+        R('화면 전환', '좌우 24px 이동 + 흐려짐', 220, 320, '#3B82F6', '220–320ms'),
+        R('패널 펼침·접힘', '높이가 부드럽게 변함', 280, 400, '#8B5CF6', '280–400ms'),
+        R('지도 확대·회전', '천천히 멈추는 감속', 300, 600, '#22D3EE', '300–600ms'),
+        R('차량 위치 따라가기', '튀는 위치를 부드럽게 보정', 300, 300, '#E5484D', '최대 300ms')
+      ],
+      alert: [
+        { t: '0ms', d: '지도 테두리 색 바뀜' }, { t: '120ms', d: '경고 카드 나타남' }, { t: '200ms', d: '경고음·음성 시작' },
+        { t: '3초', d: '카드 유지 (위험 지나면 바로 닫힘)' }, { t: '+400ms', d: '작은 칩으로 줄어듦' }
+      ],
+      curves: [
+        { n: '표준 감속', u: '전환·카드', d: 'M10 90C30 20 50 10 90 10' },
+        { n: '강조', u: '경고 등장', d: 'M10 90C40 -10 60 5 90 10' },
+        { n: '일정', u: '진행 막대', d: 'M10 90L90 10' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

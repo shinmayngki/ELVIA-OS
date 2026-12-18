@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>도착, 안전운전 모드, 주행 리포트</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" route="{{ false }}" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px; background: {{dim}}"></div>
+
+<div style="position: absolute; left: 24px; top: 76px; width: 700px; box-sizing: border-box; padding: 24px 26px; border-radius: 28px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 16px">
+<div style="width: 64px; height: 64px; border-radius: 50%; background: {{t.a}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#04231A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></div>
+<div><div style="font-size: 15px; font-weight: 700; color: {{t.at}}">오후 3:12 도착</div><div style="font-size: 30px; font-weight: 800">김포공항 국내선에 도착했어요</div></div>
+</div>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}; margin-top: 20px">오늘의 주행 리포트</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px">
+<sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+<div style="padding: 14px; border-radius: 16px; background: {{t.ch}}"><div style="font-size: 13px; color: {{t.sb}}">{{s.label}}</div><div style="font-size: 26px; font-weight: 800; margin-top: 2px">{{s.value}}<span style="font-size: 14px; font-weight: 500; color: {{t.sb}}"> {{s.unit}}</span></div></div>
+</sc-for>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 14px 16px; border-radius: 16px; background: {{t.as}}">
+<div style="width: 58px; height: 58px; border-radius: 50%; background: conic-gradient({{t.a}} 0 92%, {{t.ch}} 92% 100%); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><span style="width: 44px; height: 44px; border-radius: 50%; background: {{t.s}}; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800">92</span></div>
+<div><div style="font-size: 17px; font-weight: 800">안전 운전 점수 92점</div><div style="font-size: 14px; color: {{t.sb}}">급가속 0회 · 급정거 1회 · 과속 구간 없음</div></div>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 18px">
+<button style="all: unset; cursor: pointer; flex: 1; height: 56px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">주변 주차장</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 56px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">오늘의 드라이브 카드</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 56px; border-radius: 16px; background: {{t.a}}; color: #04231A; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center">확인</button>
+</div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 76px; width: 500px; display: flex; flex-direction: column; gap: 12px">
+<div style="box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 2px solid {{t.a}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: {{t.as}}; color: {{t.at}}; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg></span>
+<div><div style="font-size: 19px; font-weight: 800">안전운전 모드로 전환했어요</div><div style="font-size: 14px; color: {{t.sb}}">경로 안내 없이 카메라·위험 구간만 알려 드려요</div></div>
+</div>
+</div>
+<div style="box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: {{t.b}}; color: #FFFFFF; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">P</span>
+<div style="flex-grow: 1"><div style="font-size: 19px; font-weight: 800">주차 위치를 저장했어요</div><div style="font-size: 14px; color: {{t.sb}}">시동 끔 오후 3:14 · 김포공항 국내선 주차장</div></div>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 14px">
+<div style="flex: 1; padding: 12px; border-radius: 14px; background: {{t.ch}}; text-align: center"><div style="font-size: 13px; color: {{t.sb}}">층</div><div style="font-size: 24px; font-weight: 800">B2</div></div>
+<div style="flex: 1; padding: 12px; border-radius: 14px; background: {{t.ch}}; text-align: center"><div style="font-size: 13px; color: {{t.sb}}">구역</div><div style="font-size: 24px; font-weight: 800">C-14</div></div>
+<div style="flex: 1.6; padding: 12px; border-radius: 14px; background: {{t.ch}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>"주차 어디 했지?" 물어보세요</div>
+</div>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#3B82F6' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    return {
+      night, t, dim: night ? 'rgba(5,9,13,0.55)' : 'rgba(238,243,248,0.55)',
+      stats: [
+        { label: '주행 거리', value: '27.4', unit: 'km' },
+        { label: '주행 시간', value: '38', unit: '분' },
+        { label: '평균 속도', value: '43', unit: 'km/h' },
+        { label: '연비', value: '13.2', unit: 'km/L' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

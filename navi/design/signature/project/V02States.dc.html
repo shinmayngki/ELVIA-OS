@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>차량 아이콘 상태와 크기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 36px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 16px">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 지도 스타일 · 06</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">차량 아이콘 상태와 크기</h1></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px">
+<sc-for list="{{states}}" as="s" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<svg width="100%" height="200" viewBox="0 0 210 200" style="border-radius: 18px; background: {{land}}" role="img" aria-label="{{s.name}}">
+<path d="M105 210V-10" stroke="{{caseC}}" stroke-width="44"></path><path d="M105 210V-10" stroke="{{road}}" stroke-width="38"></path>
+<path d="M105 200V100" stroke="{{s.route}}" stroke-width="14" stroke-linecap="round" stroke-dasharray="{{s.rdash}}"></path>
+<circle cx="105" cy="110" r="{{s.acc}}" fill="{{s.accFill}}" stroke="{{s.accStroke}}" stroke-width="2" stroke-dasharray="6 5"></circle>
+<path d="M105 110L75 40A75 75 0 0 1 135 40z" fill="{{s.cone}}"></path>
+<g transform="translate(105 110)" opacity="{{s.op}}">
+<rect x="-14" y="-28" width="28" height="56" rx="11" fill="{{s.car}}" stroke="{{s.outline}}" stroke-width="3" stroke-dasharray="{{s.odash}}"></rect>
+<path d="M-10 -12L-8 -19H8L10 -12z" fill="#2A3A4A"></path><rect x="-9" y="-11" width="18" height="18" rx="3" fill="{{s.roof}}"></rect><path d="M-10 13H10L8 19H-8z" fill="#2A3A4A"></path>
+<rect x="-11" y="24" width="6" height="3" rx="1.5" fill="{{s.tail}}"></rect><rect x="5" y="24" width="6" height="3" rx="1.5" fill="{{s.tail}}"></rect>
+</g>
+<text x="105" y="190" text-anchor="middle" font-size="13" font-weight="800" fill="{{s.tagC}}">{{s.tag}}</text>
+</svg>
+<div style="font-size: 17px; font-weight: 800">{{s.name}}</div>
+<div style="font-size: 13px; color: {{t.sb}}; line-height: 1.5">{{s.sub}}</div>
+</div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px">
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">크기 (설정의 아이콘 크기)</div>
+<div style="display: flex; align-items: flex-end; gap: 40px; margin-top: 12px">
+<sc-for list="{{sizes}}" as="z" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+<svg width="{{z.w}}" height="{{z.h}}" viewBox="-16 -30 32 60" aria-hidden="true"><rect x="-14" y="-28" width="28" height="56" rx="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="3"></rect><path d="M-10 -12L-8 -19H8L10 -12z" fill="#2A3A4A"></path><rect x="-9" y="-11" width="18" height="18" rx="3" fill="#1B44A8"></rect></svg>
+<span style="font-size: 14px; font-weight: 800">{{z.n}}</span><span style="font-size: 12px; color: {{t.sb}}">{{z.dp}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; font-size: 14px; line-height: 1.7; color: {{t.sb}}">
+<b style="color: {{t.tx}}">움직임 규칙</b><br>· 아이콘은 화면 아래 1/3 지점에 고정, 지도가 돌아가요<br>· 방향 빛줄기는 속도가 빠를수록 길어져요<br>· GPS 오차 원은 오차 15m 넘을 때만 보여요<br>· 위치가 튀면 최대 0.3초 동안 부드럽게 따라가요
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#19D195', at: '#08805A' };
+    const blue = '#2563EB', roofB = '#1B44A8', W = '#FFFFFF', gray = night ? '#4A5866' : '#9AA7B3';
+    const base = { route: t.a, rdash: 'none', acc: 0, accFill: 'transparent', accStroke: 'transparent', cone: 'transparent', op: 1, car: blue, roof: roofB, outline: W, odash: 'none', tail: '#FF4D4F', tagC: t.at };
+    return {
+      night, t, land: night ? '#0F171F' : '#E9EEF2', road: night ? '#2A3846' : '#FFFFFF', caseC: night ? '#18222B' : '#C3CDD6',
+      states: [
+        { ...base, name: '주행', sub: '진행 방향 빛줄기가 앞을 비춰요', cone: night ? 'rgba(46,230,166,0.22)' : 'rgba(25,209,149,0.25)', tag: '72 km/h' },
+        { ...base, name: '정지', sub: '빛줄기 없이 미등만 켜져요', tail: '#FF1F2A', tag: '정차 중', tagC: t.sb },
+        { ...base, name: 'GPS 약함', sub: '오차 범위를 점선 원으로 보여요', acc: 60, accFill: night ? 'rgba(255,169,77,0.12)' : 'rgba(240,140,0,0.12)', accStroke: '#F08C00', tag: '오차 약 40m', tagC: '#C2410C' },
+        { ...base, name: '터널 추정 위치', sub: '차량 속도로 계산한 위치는 점선 테두리', outline: t.a, odash: '5 4', op: 0.85, rdash: '16 10', tag: '추정 위치' },
+        { ...base, name: '오프라인·대기', sub: '안내가 멈추면 회색으로 바뀌어요', car: gray, roof: night ? '#3A4754' : '#7B8794', route: gray, tag: '안내 없음', tagC: t.sb }
+      ],
+      sizes: [
+        { n: '작게', dp: '24 × 48 dp', w: 26, h: 48 },
+        { n: '보통', dp: '30 × 60 dp', w: 32, h: 60 },
+        { n: '크게', dp: '38 × 76 dp', w: 40, h: 76 }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

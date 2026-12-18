@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>세로 화면 주행 안내</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0} .ib{all:unset;cursor:pointer;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center}</style>
+</helmet>
+<div style="width: 800px; height: 1280px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 800px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="800px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 800px; height: 1144px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="800px,1144px"></dc-import></div>
+
+<div style="position: absolute; left: 20px; right: 20px; top: 72px; box-sizing: border-box; padding: 20px 24px 16px; border-radius: 24px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 22px">
+<svg width="92" height="92" viewBox="0 0 64 64" role="img" aria-label="우회전"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div style="flex-grow: 1">
+<div style="font-size: 56px; font-weight: 800; line-height: 1">1.2<span style="font-size: 30px"> km</span></div>
+<div style="font-size: 22px; font-weight: 700; margin-top: 4px">올림픽대로 (김포공항 방향)</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 1px solid {{t.ln}}">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 18px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20v-8a4 4 0 0 1 4-4h8M14 4l4 4-4 4"></path></svg><b>450 m</b><span style="color: {{t.sb}}">이어서</span>한강대교 북단</div>
+<div style="display: flex; gap: 4px" role="img" aria-label="3, 4차선 우회전">
+<span style="width: 40px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: {{t.sb}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 21V4M6 10l6-6 6 6"></path></svg></span>
+<span style="width: 40px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: {{t.sb}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 21V4M6 10l6-6 6 6"></path></svg></span>
+<span style="width: 40px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: {{t.as}}; color: {{t.at}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-8a4 4 0 0 1 4-4h7M15 5l4 4-4 4"></path></svg></span>
+<span style="width: 40px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: {{t.as}}; color: {{t.at}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-8a4 4 0 0 1 4-4h7M15 5l4 4-4 4"></path></svg></span>
+</div>
+</div>
+<div style="height: 6px; border-radius: 3px; background: {{t.ch}}; margin-top: 12px"><div style="width: 38%; height: 6px; border-radius: 3px; background: {{t.a}}"></div></div>
+</div>
+
+<div style="position: absolute; right: 20px; top: 360px; display: flex; flex-direction: column; gap: 12px">
+<button class="ib" style="background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; color: {{t.tx}}; flex-direction: column; font-size: 12px; font-weight: 800" aria-label="북쪽 기준"><svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 0l6 14-6-4-6 4z" fill="{{t.r}}"></path></svg>N</button>
+<button class="ib" style="background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; color: {{t.tx}}" aria-label="확대"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<button class="ib" style="background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; color: {{t.tx}}" aria-label="축소"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"></path></svg></button>
+</div>
+
+<div style="position: absolute; left: 20px; right: 20px; bottom: 100px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 40px; font-weight: 800; line-height: 1">72<span style="font-size: 15px; font-weight: 500; color: {{t.sb}}"> km/h</span></div>
+<div style="width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; border: 6px solid #D93036; background: #FFFFFF; color: #14202B; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800">80</div>
+</div>
+<div style="flex-grow: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div><div style="font-size: 14px; color: {{t.sb}}">도착</div><div style="font-size: 26px; font-weight: 800">오후 3:12</div></div>
+<div style="text-align: right; font-size: 16px; font-weight: 500">36분<br>27.4 km</div>
+</div>
+</div>
+<div style="display: flex; gap: 8px; padding: 8px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<button style="all: unset; cursor: pointer; flex: 1; height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M14 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 4 0V8l-3-3"></path></svg>주유소</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M10 17V7h3a3 3 0 0 1 0 6h-3"></path></svg>주차장</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg>경로</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12h16M12 4v16"></path></svg>경유지</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 60px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500; color: {{t.r}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>안내 종료</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 800px; height: 80px"><dc-import name="Dock" night="{{night}}" compact="{{ true }}" hint-size="800px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":800,"height":1280}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#6AA6FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    return { night, t };
+  }
+}
+</script>
+</body>
+</html>

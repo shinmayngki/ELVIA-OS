@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 엔진·API 키 설정</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 560px; box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 12px">
+<div><div style="font-size: 22px; font-weight: 800">지도 엔진</div><div style="font-size: 14px; color: {{t.sb}}">온라인은 네이버, 끊기면 오프라인 지도로 자동 전환해요</div></div>
+<sc-for list="{{engines}}" as="e" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px; background: {{e.bg}}; border: 2px solid {{e.bd}}">
+<span style="width: 52px; height: 52px; border-radius: 14px; background: {{e.ic}}; color: #FFFFFF; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{e.tag}}</span>
+<span style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 18px; font-weight: 800">{{e.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{e.sub}}</span></span>
+<span style="padding: 6px 12px; border-radius: 10px; background: {{e.chipBg}}; color: {{e.chipFg}}; font-size: 13px; font-weight: 800; white-space: nowrap">{{e.chip}}</span>
+</div>
+</sc-for>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}; margin-top: 4px">자동 전환</div>
+<sc-for list="{{toggles}}" as="g" hint-placeholder-count="3">
+<label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: {{t.ch}}; font-size: 15px; font-weight: 700">{{g.label}}
+<span style="width: 48px; height: 28px; border-radius: 14px; background: {{t.a}}; position: relative; flex-shrink: 0"><span style="position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></span>
+</label>
+</sc-for>
+</div>
+
+<div style="position: absolute; left: 608px; top: 76px; right: 24px; bottom: 100px; box-sizing: border-box; padding: 20px; border-radius: 24px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: flex-end">
+<div><div style="font-size: 22px; font-weight: 800">내 네이버 API 키</div><div style="font-size: 14px; color: {{t.sb}}">내 키를 넣으면 무료 사용량을 혼자 써요</div></div>
+<span style="padding: 6px 12px; border-radius: 10px; background: {{t.as}}; color: {{t.at}}; font-size: 13px; font-weight: 800">인증됨</span>
+</div>
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 700; color: {{t.sb}}">{{k.label}}</span>
+<div style="display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; border-radius: 14px; background: {{t.ch}}; border: 1px solid {{t.ln}}; font-size: 17px; font-weight: 700; letter-spacing: 1px"><span style="flex-grow: 1">{{k.val}}</span><span style="font-size: 14px; color: {{t.at}}; letter-spacing: 0">변경</span></div>
+</div>
+</sc-for>
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}; margin-top: 2px">이번 달 사용량 · 1일에 초기화</div>
+<sc-for list="{{usage}}" as="u" hint-placeholder-count="2">
+<div>
+<div style="display: flex; justify-content: space-between; font-size: 15px"><span style="font-weight: 700">{{u.name}}</span><span style="color: {{t.sb}}"><b style="color: {{t.tx}}">{{u.used}}</b> / {{u.max}}</span></div>
+<div style="height: 12px; border-radius: 6px; background: {{t.ch}}; margin-top: 8px; overflow: hidden"><div style="width: {{u.pct}}%; height: 12px; border-radius: 6px; background: {{u.c}}"></div></div>
+</div>
+</sc-for>
+<div style="display: flex; gap: 10px; margin-top: auto">
+<button style="all: unset; cursor: pointer; flex: 1; height: 50px; border-radius: 14px; background: {{t.ch}}; border: 1px solid {{t.ln}}; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center">키 발급 방법 보기</button>
+<button style="all: unset; cursor: pointer; flex: 1; height: 50px; border-radius: 14px; background: {{t.a}}; color: #04231A; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center">기본 키로 돌아가기</button>
+</div>
+<div style="font-size: 12px; color: {{t.sb}}">키는 이 기기 안에만 암호화해서 저장하고, 어디에도 보내지 않아요.</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', o: '#FFA94D', os: 'rgba(255,169,77,0.16)', b: '#3B82F6' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', o: '#B45309', os: '#FDF0E1', b: '#2563EB' };
+    return {
+      night, t,
+      engines: [
+        { tag: 'NAVER', name: '네이버 지도 · 온라인 기본', sub: '실시간 교통 경로 · ELVIA 지도 스타일 적용', chip: '사용 중', ic: '#03A94D', bg: t.as, bd: t.a, chipBg: t.a, chipFg: '#04231A' },
+        { tag: 'OSM', name: '오프라인 지도 · 예비', sub: 'OpenStreetMap · 수도권·강원·경상 설치됨', chip: '대기', ic: '#5B7083', bg: t.ch, bd: 'transparent', chipBg: t.s, chipFg: t.tx },
+        { tag: '외부', name: '외부 내비로 열기', sub: '카카오내비·티맵 앱에 목적지만 넘겨요', chip: '선택', ic: t.b, bg: t.ch, bd: 'transparent', chipBg: t.s, chipFg: t.tx }
+      ],
+      toggles: [
+        { label: '인터넷이 끊기면 오프라인 지도로 안내' },
+        { label: '무료 사용량을 다 쓰면 오프라인으로 전환' },
+        { label: '연결되면 네이버 경로로 다시 탐색' }
+      ],
+      keys: [
+        { label: 'Client ID', val: 'x7k2••••••••••q9' },
+        { label: 'Client Secret', val: '••••••••••••••••••••' }
+      ],
+      usage: [
+        { name: '경로 탐색 (Directions 5)', used: '1,248', max: '60,000회', pct: 2.1, c: t.a },
+        { name: '지도 표시 (Mobile Map)', used: '3,420', max: '콘솔 한도까지', pct: 6, c: t.b }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

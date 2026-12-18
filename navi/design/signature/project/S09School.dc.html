@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>어린이보호구역과 신호등 남은 시간</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="1280px,664px"></dc-import></div>
+<svg style="position: absolute; left: 0; top: 56px" width="1280" height="664" viewBox="0 0 1280 664" aria-hidden="true"><path d="M720 505C735 420 718 330 692 262" fill="none" stroke="#FACC15" stroke-width="60" stroke-linecap="round" opacity="0.28"></path></svg>
+
+<div style="position: absolute; left: 50%; top: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 14px 26px 14px 16px; border-radius: 24px; background: #FACC15; color: #1A1400; box-shadow: {{t.sh}}">
+<div style="width: 80px; height: 80px; box-sizing: border-box; border-radius: 50%; border: 9px solid #D93036; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 800">30</div>
+<div><div style="font-size: 26px; font-weight: 800">어린이보호구역</div><div style="font-size: 16px; font-weight: 700">앞으로 400 m · 오전 8시 ~ 오후 8시 단속</div></div>
+</div>
+
+<div style="position: absolute; left: 24px; top: 76px; width: 330px; box-sizing: border-box; padding: 16px 20px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; align-items: center; gap: 14px">
+<svg width="50" height="50" viewBox="0 0 64 64" aria-hidden="true"><path d="M28 60V8h8v52z" fill="{{t.a}}"></path><path d="M16 20L32 4l16 16z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 32px; font-weight: 800; line-height: 1">650<span style="font-size: 18px"> m</span></div><div style="font-size: 15px; font-weight: 700">이촌로 직진</div></div>
+</div>
+
+<div style="position: absolute; right: 24px; top: 76px; width: 300px; box-sizing: border-box; padding: 18px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 14px; font-weight: 800; color: {{t.sb}}">다음 교차로 신호</div>
+<div style="display: flex; align-items: center; gap: 16px; margin-top: 10px">
+<div style="display: flex; gap: 6px; padding: 8px; border-radius: 14px; background: #10171D" role="img" aria-label="빨간불">
+<span style="width: 30px; height: 30px; border-radius: 50%; background: #FF4D4F; box-shadow: 0 0 12px #FF4D4F"></span>
+<span style="width: 30px; height: 30px; border-radius: 50%; background: #3A2E10"></span>
+<span style="width: 30px; height: 30px; border-radius: 50%; background: #0F2E22"></span>
+</div>
+<div><div style="font-size: 38px; font-weight: 800; line-height: 1">12<span style="font-size: 18px">초</span></div><div style="font-size: 14px; color: {{t.sb}}">초록불까지</div></div>
+</div>
+<div style="font-size: 12px; color: {{t.sb}}; margin-top: 10px">신호 정보 제공 지역에서만 표시돼요</div>
+</div>
+
+<div style="position: absolute; left: 24px; top: 178px; display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 44px; font-weight: 800; line-height: 1; color: {{t.at}}">28<span style="font-size: 16px; font-weight: 500; color: {{t.sb}}"> km/h</span></div>
+<div style="width: 56px; height: 56px; box-sizing: border-box; border-radius: 50%; border: 6px solid #D93036; background: #FFFFFF; color: #14202B; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800">30</div>
+<div style="font-size: 15px; font-weight: 700">안전 속도로 주행 중</div>
+</div>
+
+<div style="position: absolute; right: 24px; bottom: 100px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 18px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #FACC15; display: flex; align-items: center; justify-content: center"><svg width="26" height="18" viewBox="0 0 26 18" aria-hidden="true"><path d="M1 16C6 2 20 2 25 16z" fill="none" stroke="#1A1400" stroke-width="3"></path></svg></span>
+<div><div style="font-size: 16px; font-weight: 700">과속방지턱</div><div style="font-size: 13px; color: {{t.sb}}">200 m 앞</div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 18px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: {{t.b}}; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="5" r="2"></circle><path d="M12 8v6M9 21l3-7 3 7M8 11h8"></path></svg></span>
+<div><div style="font-size: 16px; font-weight: 700">횡단보도 · 보행자 주의</div><div style="font-size: 13px; color: {{t.sb}}">380 m 앞 · 초등학교 정문</div></div>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#3B82F6' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    return { night, t };
+  }
+}
+</script>
+</body>
+</html>

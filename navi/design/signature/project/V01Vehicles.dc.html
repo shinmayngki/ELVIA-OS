@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>차량 아이콘 세트</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 36px 48px; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div><div style="font-size: 15px; font-weight: 800; color: {{t.at}}">ELVIA 지도 스타일 · 05</div><h1 style="margin: 4px 0 0; font-size: 34px; font-weight: 800">차량 아이콘 세트</h1></div>
+<div style="font-size: 15px; color: {{t.sb}}">위에서 본 모양 6종 · 3D 1종 · 색 8종</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{cars}}" as="c" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border-radius: 20px; background: {{t.s}}; border: 2px solid {{c.bd}}">
+<svg width="110" height="150" viewBox="-40 -62 80 124" aria-hidden="true">
+<defs><linearGradient id="bodyg{{c.id}}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{{c.dark}}"></stop><stop offset="0.5" stop-color="{{c.col}}"></stop><stop offset="1" stop-color="{{c.dark}}"></stop></linearGradient></defs>
+<ellipse cx="2" cy="4" rx="{{c.sx}}" ry="{{c.sy}}" fill="#000000" opacity="0.18"></ellipse>
+<rect x="{{c.bx}}" y="{{c.by}}" width="{{c.bw}}" height="{{c.bh}}" rx="{{c.br}}" fill="url(#bodyg{{c.id}})" stroke="{{c.dark}}" stroke-width="1"></rect>
+<rect x="{{c.cx}}" y="{{c.cy}}" width="{{c.cw}}" height="{{c.ch}}" rx="{{c.cr}}" fill="url(#bodyg{{c.id}})" stroke="{{c.dark}}" stroke-width="1"></rect>
+<path d="{{c.wind}}" fill="{{glass}}"></path>
+<rect x="{{c.rx}}" y="{{c.ry}}" width="{{c.rw}}" height="{{c.rh}}" rx="3" fill="{{c.roof}}"></rect>
+<path d="{{c.rear}}" fill="{{glass}}"></path>
+<rect x="{{c.mlx}}" y="{{c.my}}" width="5" height="4" rx="1.5" fill="{{c.dark}}"></rect><rect x="{{c.mrx}}" y="{{c.my}}" width="5" height="4" rx="1.5" fill="{{c.dark}}"></rect>
+<rect x="{{c.hlx}}" y="{{c.hy}}" width="8" height="3" rx="1.5" fill="#FFF6D6"></rect><rect x="{{c.hrx}}" y="{{c.hy}}" width="8" height="3" rx="1.5" fill="#FFF6D6"></rect>
+<rect x="{{c.hlx}}" y="{{c.ty}}" width="8" height="3" rx="1.5" fill="#FF4D4F"></rect><rect x="{{c.hrx}}" y="{{c.ty}}" width="8" height="3" rx="1.5" fill="#FF4D4F"></rect>
+</svg>
+<span style="font-size: 16px; font-weight: 800">{{c.name}}</span>
+<span style="font-size: 12px; color: {{t.sb}}">{{c.sub}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px">
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; align-items: center; gap: 18px">
+<sc-for list="{{threeD}}" as="d" hint-placeholder-count="3">
+<svg width="130" height="110" viewBox="0 0 130 110" aria-hidden="true">
+<ellipse cx="65" cy="96" rx="52" ry="10" fill="#000000" opacity="0.2"></ellipse>
+<path d="M22 86L30 50Q34 40 46 38H84Q96 40 100 50L108 86Q108 92 100 92H30Q22 92 22 86z" fill="{{d.col}}"></path>
+<path d="M36 50L42 26Q45 20 52 20H78Q85 20 88 26L94 50z" fill="{{d.dark}}"></path>
+<path d="M40 48L45 28Q47 24 52 24H78Q83 24 85 28L90 48z" fill="{{glass}}"></path>
+<path d="M28 70H102V78H28z" fill="{{d.dark}}" opacity="0.5"></path>
+<rect x="28" y="62" width="20" height="7" rx="3" fill="#FF4D4F"></rect><rect x="82" y="62" width="20" height="7" rx="3" fill="#FF4D4F"></rect>
+<rect x="52" y="74" width="26" height="9" rx="2" fill="#F1F5F9"></rect>
+<rect x="22" y="84" width="14" height="10" rx="3" fill="#1A1F24"></rect><rect x="94" y="84" width="14" height="10" rx="3" fill="#1A1F24"></rect>
+</svg>
+</sc-for>
+<div style="font-size: 14px; color: {{t.sb}}; line-height: 1.6"><b style="color: {{t.tx}}; font-size: 16px">3D 차량</b><br>3D 지도 보기에서 뒤쪽 위에서 본 모습으로 바뀌어요. 브레이크 때 미등이 밝아져요.</div>
+</div>
+<div style="padding: 18px; border-radius: 20px; background: {{t.s}}; border: 1px solid {{t.ln}}">
+<div style="font-size: 15px; font-weight: 800; color: {{t.sb}}">색상</div>
+<div style="display: flex; gap: 14px; margin-top: 12px; flex-wrap: wrap">
+<sc-for list="{{colors}}" as="k" hint-placeholder-count="8"><div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span style="width: 44px; height: 44px; border-radius: 50%; background: {{k.v}}; border: 3px solid {{t.ln}}"></span><span style="font-size: 12px; font-weight: 700">{{k.n}}</span></div></sc-for>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', at: '#3EEBB0' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#19D195', at: '#08805A' };
+    const mk = (id, name, sub, col, dark, w, l, r, fs, rs, roofL, extra) => {
+      const hw = w / 2, hl = l / 2;
+      const o = {
+        id, name, sub, col, dark, bd: id === 's' ? t.a : 'transparent', roof: dark,
+        sx: hw + 2, sy: hl + 2, bx: -hw, by: -hl, bw: w, bh: l, br: r,
+        cx: 0, cy: 0, cw: 0, ch: 0, cr: 0,
+        wind: `M${-hw + 3} ${-hl + fs + 10}L${-hw + 6} ${-hl + fs}H${hw - 6}L${hw - 3} ${-hl + fs + 10}z`,
+        rx: -hw + 5, ry: -hl + fs + 11, rw: w - 10, rh: roofL,
+        rear: `M${-hw + 4} ${hl - rs - 8}H${hw - 4}L${hw - 6} ${hl - rs}H${-hw + 6}z`,
+        mlx: -hw - 4, mrx: hw - 1, my: -hl + fs + 2, hlx: -hw + 3, hrx: hw - 11, hy: -hl + 1, ty: hl - 4
+      };
+      return Object.assign(o, extra || {});
+    };
+    return {
+      night, t, glass: night ? '#2B3B4A' : '#2A3A4A',
+      cars: [
+        mk('s', '세단', '기본 · 선택됨', '#2563EB', '#1B44A8', 34, 86, 13, 16, 12, 30),
+        mk('u', 'SUV', '각진 차체', '#0F766E', '#0A4F4A', 38, 90, 8, 14, 8, 40),
+        mk('h', '해치백', '짧은 뒤쪽', '#E5484D', '#A8262B', 34, 74, 12, 14, 6, 30),
+        mk('e', '전기차', '유리 지붕', '#F1F5F9', '#9AA7B3', 36, 88, 16, 14, 14, 34, { roof: '#2A3A4A' }),
+        mk('v', '승합차', '긴 지붕', '#8D99A6', '#5F6B77', 38, 100, 9, 10, 6, 60),
+        mk('t', '1톤 트럭', '화물칸 분리', '#F08C00', '#B06400', 34, 104, 5, 10, 4, 0, { bx: -19, by: -16, bw: 38, bh: 68, br: 3, cx: -17, cy: -52, cw: 34, ch: 32, cr: 8, rear: 'M0 0z', ty: 48, wind: 'M-14 -38L-11 -47H11L14 -38z', rx: 0, ry: 0, rw: 0, rh: 0, my: -44, hy: -51 })
+      ],
+      threeD: [
+        { col: '#2563EB', dark: '#1B44A8' }, { col: '#E6EAEE', dark: '#9AA7B3' }, { col: '#1E2A35', dark: '#0B1117' }
+      ],
+      colors: [
+        { n: '블루', v: '#2563EB' }, { n: '화이트', v: '#F1F5F9' }, { n: '블랙', v: '#1E2A35' }, { n: '실버', v: '#8D99A6' },
+        { n: '레드', v: '#E5484D' }, { n: '그린', v: '#0F766E' }, { n: '오렌지', v: '#F08C00' }, { n: 'ELVIA', v: t.a }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

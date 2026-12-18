@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>네이버·오프라인 지도 비교</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 24px; top: 20px; right: 24px; display: flex; justify-content: space-between; align-items: flex-end">
+<div><div style="font-size: 24px; font-weight: 800">같은 위치 · 네이버 지도와 오프라인 지도</div><div style="font-size: 14px; color: {{t.sb}}">ELVIA 색표를 두 지도에 똑같이 적용 · 전환 시 0.3초 겹쳐 바뀜</div></div>
+</div>
+<sc-for list="{{cols}}" as="c" hint-placeholder-count="2">
+<div style="position: absolute; left: {{c.x}}px; top: 92px; width: 604px; height: 540px; border-radius: 22px; overflow: hidden; border: 2px solid {{c.bd}}">
+<dc-import name="Map" night="{{night}}" variant="city" provider="{{c.p}}" dx="{{ -80 }}" dy="{{ -20 }}" hint-size="604px,540px"></dc-import>
+<div style="position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 12px; background: {{t.p}}; border: 1px solid {{t.ln}}"><span style="padding: 3px 8px; border-radius: 6px; background: {{c.ic}}; color: #FFFFFF; font-size: 12px; font-weight: 800">{{c.tag}}</span><span style="font-size: 16px; font-weight: 800">{{c.name}}</span></div>
+</div>
+</sc-for>
+<div style="position: absolute; left: 24px; right: 24px; top: 656px; display: flex; gap: 24px">
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="3">
+<div style="flex: 1; padding: 16px 18px; border-radius: 18px; background: {{t.s}}; border: 1px solid {{t.ln}}; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 800; color: {{n.c}}">{{n.h}}</span>
+<span style="font-size: 15px; font-weight: 600; line-height: 1.45">{{n.b}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', o: '#FFA94D' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#08805A', o: '#B45309' };
+    return {
+      night, t,
+      cols: [
+        { x: 24, p: 'naver', tag: 'NAVER', name: '온라인 · 실시간 교통', ic: '#03A94D', bd: t.a },
+        { x: 652, p: 'osm', tag: 'OSM', name: '오프라인 · 저장된 지도', ic: '#5B7083', bd: t.ln }
+      ],
+      notes: [
+        { h: '똑같이 유지', c: t.a, b: '차량 아이콘, 경로선, 안내 패널, 도크, AI 비서, 주간·야간 색감' },
+        { h: '조금 다를 수 있음', c: t.o, b: '지도 글자 모양, 골목·건물 세부 데이터, 오른쪽 아래 출처 표시' },
+        { h: '전환할 때', c: t.sb, b: '차량 위치·확대 수준 유지, 안내 패널 그대로, 작은 알림만 2~3초' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

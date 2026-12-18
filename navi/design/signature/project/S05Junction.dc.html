@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>교차로 확대와 차선 미리 안내</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 640px; top: 56px; width: 640px; height: 664px"><dc-import name="Map" night="{{night}}" variant="highway" hint-size="640px,664px"></dc-import></div>
+
+<div style="position: absolute; left: 0; top: 56px; width: 640px; height: 664px; overflow: hidden">
+<svg width="640" height="664" viewBox="0 0 640 664" role="img" aria-label="갈림길 확대: 4, 5차로로 오른쪽 출구 진출">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{{c.sky1}}"></stop><stop offset="1" stop-color="{{c.sky2}}"></stop></linearGradient>
+<linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{{c.g1}}"></stop><stop offset="1" stop-color="{{c.g2}}"></stop></linearGradient>
+<linearGradient id="asp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{{c.a1}}"></stop><stop offset="1" stop-color="{{c.a2}}"></stop></linearGradient>
+<linearGradient id="rt" x1="0" y1="1" x2="0.4" y2="0"><stop offset="0" stop-color="{{t.a}}" stop-opacity="0.75"></stop><stop offset="1" stop-color="{{t.a}}" stop-opacity="0.95"></stop></linearGradient>
+<pattern id="gore" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="14" height="14" fill="{{c.a1}}"></rect><rect width="6" height="14" fill="{{c.mark}}" opacity="0.85"></rect></pattern>
+</defs>
+<rect width="640" height="262" fill="url(#sky)"></rect>
+<path d="M0 238C60 222 120 230 170 220S270 214 330 226S470 210 540 222S610 230 640 226V262H0z" fill="{{c.hill}}"></path>
+<g fill="{{c.city}}"><rect x="360" y="206" width="16" height="56"></rect><rect x="380" y="194" width="12" height="68"></rect><rect x="396" y="214" width="20" height="48"></rect><rect x="420" y="200" width="10" height="62"></rect><rect x="150" y="214" width="18" height="48"></rect><rect x="172" y="204" width="12" height="58"></rect><rect x="188" y="220" width="22" height="42"></rect></g>
+<rect y="262" width="640" height="402" fill="url(#gnd)"></rect>
+<path d="M-20 664L286 262H331L600 664z" fill="url(#asp)"></path>
+<path d="M329 430C340 380 400 330 640 300V352C540 360 470 400 443 430z" fill="url(#asp)"></path>
+<path d="M329 430L318 330C330 345 345 360 362 372C350 392 338 412 329 430z" fill="url(#gore)"></path>
+<path d="M329 430L318 330M329 430C340 380 400 330 640 300" fill="none" stroke="{{c.mark}}" stroke-width="3"></path>
+<path d="M-20 664L286 262" stroke="{{c.edge}}" stroke-width="5"></path>
+<path d="M443 430C470 400 540 360 640 352M600 664L443 430" fill="none" stroke="{{c.mark}}" stroke-width="5"></path>
+<g stroke="{{c.mark}}" stroke-width="4" stroke-dasharray="34 30" opacity="0.9"><path d="M104 664L294.8 262"></path><path d="M228 664L303.6 262"></path></g>
+<path d="M352 664L329 430" stroke="{{c.mark}}" stroke-width="5"></path>
+<path d="M352 664L329 430L312.4 262" stroke="{{c.mark}}" stroke-width="4" stroke-dasharray="30 26" opacity="0.6"></path>
+<path d="M476 664L386 430C405 395 450 360 640 326" fill="none" stroke="{{c.mark}}" stroke-width="4" stroke-dasharray="30 26"></path>
+
+<path d="M352 664L329 430C340 380 400 330 640 300V352C540 360 470 400 443 430L600 664z" fill="url(#rt)" opacity="0.55"></path>
+<g fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.95">
+<path d="M450 612l26-30 26 30"></path>
+<path d="M425 530l20-24 20 24"></path>
+<path d="M405 464l15-18 16 18"></path>
+<path d="M440 398l18-6 -4 18" stroke-width="5"></path>
+<path d="M512 366l18-4 -5 16" stroke-width="5"></path>
+</g>
+
+<g>
+<rect x="28" y="96" width="10" height="170" fill="{{c.post}}"></rect><rect x="602" y="96" width="10" height="170" fill="{{c.post}}"></rect>
+<rect x="28" y="96" width="584" height="10" fill="{{c.post}}"></rect>
+<rect x="60" y="108" width="210" height="90" rx="8" fill="#0F6E45" stroke="#FFFFFF" stroke-width="3"></rect>
+<text x="165" y="142" text-anchor="middle" font-size="26" font-weight="800" fill="#FFFFFF">서울 도심</text>
+<text x="165" y="178" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">↑ 한남대교 · 1~3차로</text>
+<rect x="296" y="108" width="280" height="90" rx="8" fill="#0F6E45" stroke="{{t.a}}" stroke-width="6"></rect>
+<text x="436" y="142" text-anchor="middle" font-size="26" font-weight="800" fill="#FFFFFF">김포공항 · 올림픽대로</text>
+<text x="436" y="178" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">↗ 출구 300m · 4~5차로</text>
+<path d="M420 198v14h32v-14" fill="{{t.a}}"></path>
+</g>
+
+<g transform="translate(436 598)">
+<rect x="-36" y="-22" width="72" height="44" rx="12" fill="{{c.car}}"></rect>
+<rect x="-26" y="-16" width="52" height="16" rx="5" fill="{{c.glass}}"></rect>
+<rect x="-30" y="8" width="14" height="7" rx="3" fill="#FF5A5F"></rect><rect x="16" y="8" width="14" height="7" rx="3" fill="#FF5A5F"></rect>
+</g>
+</svg>
+
+<div style="position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 18px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><path d="M22 58V36L44 14h-12V6h26v26h-8V20L30 40v18z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 36px; font-weight: 800; line-height: 1">300<span style="font-size: 20px"> m</span></div><div style="font-size: 15px; font-weight: 700">오른쪽 출구 · 김포공항</div></div>
+</div>
+
+<div style="position: absolute; right: 18px; top: 250px; bottom: 24px; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 6px" role="img" aria-label="출구까지 남은 거리 300m">
+<span style="font-size: 12px; font-weight: 800; padding: 3px 6px; border-radius: 8px; background: {{t.p}}">출구</span>
+<div style="position: relative; flex-grow: 1; width: 14px; border-radius: 7px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-sizing: border-box">
+<div style="position: absolute; left: 2px; right: 2px; bottom: 2px; height: 40%; border-radius: 5px; background: {{t.a}}"></div>
+</div>
+<span style="font-size: 13px; font-weight: 800; padding: 3px 6px; border-radius: 8px; background: {{t.p}}">300m</span>
+</div>
+</div>
+
+<div style="position: absolute; left: 664px; top: 76px; right: 24px; box-sizing: border-box; padding: 16px 18px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: {{t.at}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M5 10l7-7 7 7"></path></svg>차선 미리 안내</div>
+<div style="font-size: 21px; font-weight: 800; margin-top: 4px">500m 앞, 오른쪽 2개 차로로 미리 이동하세요</div>
+<div style="display: flex; gap: 6px; margin-top: 14px" role="img" aria-label="5개 차로 중 4, 5차로 진출">
+<sc-for list="{{lanes}}" as="l" hint-placeholder-count="5">
+<div style="flex: 1; height: 64px; border-radius: 12px; background: {{l.bg}}; color: {{l.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 700"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="{{l.d}}"></path></svg>{{l.n}}</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 14px; margin-top: 12px; font-size: 14px; color: {{t.sb}}"><span>합류 차량 주의</span><span>·</span><span>진출로 제한속도 60</span></div>
+</div>
+
+<div style="position: absolute; right: 24px; bottom: 100px; display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-radius: 20px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 15px; color: {{t.sb}}">도착 <span style="font-size: 24px; font-weight: 800; color: {{t.tx}}">오후 3:12</span></div>
+<div style="font-size: 16px; font-weight: 500">22분 · 14.8 km</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#6AA6FF' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    const c = night
+      ? { sky1: '#05090E', sky2: '#13202D', hill: '#0E1A24', city: '#16232F', g1: '#0E1913', g2: '#0B140F', a1: '#26313B', a2: '#33404C', mark: '#C9D3DC', edge: '#C9A227', post: '#3A4754', car: '#E6EDF3', glass: '#1D2731' }
+      : { sky1: '#BFDCF5', sky2: '#E8F2FA', hill: '#B5CDB9', city: '#C6D2DD', g1: '#CFE3CF', g2: '#B9D6B8', a1: '#8E9AA5', a2: '#6D7983', mark: '#FFFFFF', edge: '#F2C230', post: '#7B8794', car: '#1E2A35', glass: '#9CB4C8' };
+    const up = 'M12 21V4M6 10l6-6 6 6', right = 'M8 21v-8a4 4 0 0 1 4-4h7M15 5l4 4-4 4';
+    const no = { bg: t.ch, fg: t.sb }, go = { bg: t.as, fg: t.at };
+    return {
+      night, t, c,
+      lanes: [
+        { n: '1', d: up, ...no }, { n: '2', d: up, ...no }, { n: '3', d: up, ...no },
+        { n: '4', d: right, ...go }, { n: '5', d: right, ...go }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

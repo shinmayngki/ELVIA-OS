@@ -49,40 +49,55 @@ THEMES = {
         water_label="#7F9FD0", poi_label="#93A2BF", shield="#22345A", shield_text="#BFD3F5",
         city_label="#E2E9F5",
     ),
-    # ── 시그니처 (처음 디자인: ELVIA Navigation Signature) ── 밝은 회백색 바탕, 흰 도로, 연두 공원, 하늘색 물, 초록 경로
-    "sig-day": dict(
-        bg="#EEF1F1", residential="#ECEFEF", commercial="#EAEDEE", industrial="#E8EBEC",
-        park="#CDEBD3", wood="#C1E4C9", grass="#D5EEDA", sand="#EFEDE6", school="#E9ECEA",
-        hospital="#EEE8E9", water="#AFD8F2", water_line="#93C6EA", building="#E1E5E7",
-        building_top="#F4F6F7", building_side="#D9DEE2", boundary="#A9B1B8",
-        rail="#C3C9CE", tunnel_alpha=0.55, building_alpha=0.9,
-        bld_low="#DEE2E5", bld_mid="#E6E9EC", bld_high="#F1F3F5", shore="#8FC3E7", glow="#6F96D0", glow_alpha=0.0,
-        sky="#DCEAF2", horizon="#F3F6F7", fog="#EEF1F1", bridge_shadow="#A7B0B8",
-        motorway="#FFFFFF", motorway_case="#C4CCD3", trunk="#FFFFFF", trunk_case="#CBD2D8",
-        primary="#FFFFFF", primary_case="#D0D6DB", secondary="#FFFFFF", secondary_case="#D5DADF",
-        minor="#FFFFFF", minor_case="#DCE0E4", service="#F8F9F9",
-        label="#2D3338", label_minor="#5D656C", halo="#F7F9F9", road_label="#4A5157",
-        water_label="#4A8CBE", poi_label="#5B646E", shield="#FFFFFF", shield_text="#2D4F86",
-        city_label="#1E2327", flat_bld="#DCE1E4", flat_bld_line="#CBD1D6",
-        route=dict(line="#2FC688", case="#14A06A", done="#B9C1C8", arrow_case="#0E5A3C"),
-    ),
-    "sig-night": dict(
-        bg="#11161D", residential="#131921", commercial="#141A23", industrial="#131820",
-        park="#132A22", wood="#112720", grass="#152C24", sand="#1A1C20", school="#161B22",
-        hospital="#1B1A1F", water="#163247", water_line="#1E4560", building="#1C222B",
-        building_top="#29313C", building_side="#171C24", boundary="#3D4652",
-        rail="#2B323C", tunnel_alpha=0.5, building_alpha=0.66,
-        bld_low="#161B23", bld_mid="#1C232D", bld_high="#26303C", shore="#25506E", glow="#2FC688", glow_alpha=0.0,
-        sky="#0A0E14", horizon="#1D2A33", fog="#11161D", bridge_shadow="#05070A",
-        motorway="#4A5566", motorway_case="#262D38", trunk="#3E4756", trunk_case="#1F252F",
-        primary="#363E4C", primary_case="#1C222B", secondary="#2D3440", secondary_case="#1A1F27",
-        minor="#272E39", minor_case="#181D24", service="#222832",
-        label="#D3DAE2", label_minor="#97A1AD", halo="#11161D", road_label="#B4BDC8",
-        water_label="#6FA9CF", poi_label="#9BA5B1", shield="#2A3442", shield_text="#CFE0F0",
-        city_label="#E8EDF2", flat_bld="#222A34", flat_bld_line="#2E3743",
-        route=dict(line="#36D394", case="#0B5A3C", done="#3A4452", arrow_case="#0B4A31"),
-    ),
 }
+
+# ── 확정 디자인(ELVIA Navigation Signature)의 지도 테마 5종 ── navi/design/signature/project/Map.dc.html 값 그대로
+_D = {
+ "day": dict(land='#EDF1F4', block='#E3E9EE', bldg='#D5DDE4', park='#CDEBD8', road='#FFFFFF', major='#F9FBFC', water='#9FCBF0', shore='#88BBE6', waterText='#2E6FA6', route='#19D195', lane='#B9C4CE', bldgSide='#C3CDD6', tree='#B5DEC3', minorCase='#D3DCE4', artCase='#C3CDD6', hwFill='#FCE7A6', hwCase='#E0BF66', label='#3C4A57', halo='#FFFFFF', parkText='#2F8A57', b3top='#F4F7FA', b3side='#C9D3DC', b3front='#DDE4EA'),
+ "night": dict(land='#0F171F', block='#141E27', bldg='#1A2631', park='#132A21', road='#24313D', major='#2C3B49', water='#0D2840', shore='#163A58', waterText='#6E9CC4', route='#2EE6A6', lane='#4A5A68', bldgSide='#121B23', tree='#18372A', minorCase='#1C2731', artCase='#18222B', hwFill='#5A4A24', hwCase='#3A3018', label='#B8C6D2', halo='#0F171F', parkText='#5FAF84', b3top='#2A3846', b3side='#1A242E', b3front='#222E3A'),
+}
+_DV = {  # 테마별 덮어쓰기 (낮, 밤)
+ "default": ({}, {}),
+ "contrast": (dict(land='#FFFFFF', block='#EDF1F5', bldg='#DDE4EB', road='#FFFFFF', major='#FFFFFF', water='#7DB8EC', shore='#3E8FD8', lane='#7F8C98'),
+              dict(land='#000000', block='#0B0F13', bldg='#121820', road='#4A5866', major='#6A7988', water='#00294D', shore='#0A4A80')),
+ "simple": (dict(block='#E9EEF2', bldg='#E9EEF2', park='#DDEFE3'), dict(block='#0F171F', bldg='#0F171F', park='#111E19')),
+ "warm": (dict(land='#F3EEE6', block='#EAE2D6', bldg='#DFD4C4', park='#D8E8C8', road='#FFFDF9', major='#FFFFFF', water='#A9D0EC', shore='#93C0E2'),
+          dict(land='#17130F', block='#211B15', bldg='#2A221A', park='#18241A', road='#3A3026', major='#45392D', water='#12283A')),
+ "oem": (dict(land='#DDE3E9', block='#D2D9E0', bldg='#C3CCD5', bldgSide='#AEB9C4', park='#C7DFCF', road='#FFFFFF', major='#FFFFFF', minorCase='#C2CBD4', artCase='#A9B5C1', hwFill='#E4ECF4', hwCase='#7F90A2', water='#9DC0DE', shore='#7FA8CC', waterText='#3F6688', label='#36414C', halo='#FFFFFF', b3top='#F7F9FB', b3side='#AEB9C4', b3front='#D3DAE1', parkText='#3F7A55', lane='#94A3B2'),
+         dict(land='#0A0F14', block='#0F161D', bldg='#151E27', bldgSide='#0C1218', park='#0F1C17', road='#1E2833', major='#26323E', minorCase='#141C24', artCase='#121920', hwFill='#2E3B49', hwCase='#1A232D', water='#0B1A28', shore='#12283C', waterText='#4E7090', label='#9AA8B5', halo='#0A0F14', b3top='#24303C', b3side='#111921', b3front='#1B2530', parkText='#4F8A6A', lane='#3C4956')),
+}
+DESIGN_THEMES = {"default": "ELVIA 기본", "contrast": "고대비", "simple": "단순하게", "warm": "따뜻한 색", "oem": "순정"}
+
+
+def _mix(a, b, f):
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]; cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#%02X%02X%02X" % tuple(round(x + (y - x) * f) for x, y in zip(ca, cb))
+
+
+def design_theme(name, night):
+    m = dict(_D["night" if night else "day"]); m.update(_DV[name][1 if night else 0])
+    return dict(
+        bg=m["land"], residential=m["block"], commercial=m["block"], industrial=m["block"],
+        park=m["park"], wood=m["tree"], grass=m["park"], sand=_mix(m["land"], "#E8DFC8" if not night else "#2A2418", .3),
+        school=m["block"], hospital=m["block"], water=m["water"], water_line=m["shore"], building=m["bldg"],
+        building_top=m["b3top"], building_side=m["b3side"], boundary=m["lane"],
+        rail=m["lane"], tunnel_alpha=0.55, building_alpha=0.92 if not night else 0.7,
+        bld_low=m["bldg"], bld_mid=m["b3front"], bld_high=m["b3top"], shore=m["shore"], glow=m["route"], glow_alpha=0.0,
+        sky=_mix(m["land"], "#CFE3F5" if not night else "#05080C", .5), horizon=m["land"], fog=m["land"], bridge_shadow=m["bldgSide"],
+        motorway=m["hwFill"], motorway_case=m["hwCase"], trunk=m["major"], trunk_case=m["artCase"],
+        primary=m["major"], primary_case=m["artCase"], secondary=m["road"], secondary_case=m["minorCase"],
+        minor=m["road"], minor_case=m["minorCase"], service=m["road"],
+        label=m["label"], label_minor=_mix(m["label"], m["land"], .25), halo=m["halo"], road_label=m["label"],
+        water_label=m["waterText"], poi_label=m["label"], shield="#FFFFFF" if not night else "#22303C",
+        shield_text="#2D4F86" if not night else "#CFE0F0", city_label=_mix(m["label"], "#000000" if not night else "#FFFFFF", .35),
+        flat_bld=m["bldg"], flat_bld_line=m["b3side"],
+        route=dict(line=m["route"], case=_mix(m["route"], "#000000", .3), done=m["lane"], arrow_case=_mix(m["route"], "#000000", .6)),
+    )
+
+
+for _n in DESIGN_THEMES:
+    THEMES[f"{_n}-day"] = design_theme(_n, False)
+    THEMES[f"{_n}-night"] = design_theme(_n, True)
 
 NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]]
 FONT = ["Noto Sans Regular"]
@@ -178,7 +193,7 @@ BLUE_ROUTE = {"day": dict(line="#3D7BFF", case="#1E4FB5", done="#A9B4C6", arrow_
 
 def style(theme, mode="3d"):
     """mode: 3d(기울인 주행, 입체 건물) / 2d(위에서 내려다봄, 평면 건물·큰 글자)
-    theme: day/night = 블루 테마, sig-day/sig-night = 시그니처 테마 (지도 설정에서 선택)"""
+    theme: day/night = 블루 테마, {default|contrast|simple|warm|oem}-{day|night} = 확정 디자인 지도 테마 (지도 설정에서 선택)"""
     t = THEMES[theme]
     light = "night" not in theme                      # 낮/밤 (아이콘·조명용)
     L = [
@@ -355,7 +370,7 @@ def style(theme, mode="3d"):
                 l["layout"]["icon-size"] = z(15.6, 0.85, 18, 1.15)
     return {
         "version": 8,
-        "name": f"ELVIA {'Signature' if theme.startswith('sig') else 'Blue'} {'Day' if light else 'Night'}",
+        "name": f"ELVIA {DESIGN_THEMES.get(theme.rsplit('-', 1)[0], '블루')} {'Day' if light else 'Night'}",
         "metadata": {"elvia:theme": theme, "elvia:route": t.get("route", BLUE_ROUTE["day" if light else "night"]),
                      "attribution": "© OpenStreetMap contributors"},
         "glyphs": GLYPHS,

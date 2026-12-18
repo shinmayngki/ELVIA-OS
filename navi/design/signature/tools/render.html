@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8">
+<!-- 확정 디자인(.dc.html) 미리보기 렌더러: {{식}} 치환 + <dc-import> 끼워 넣기 -->
+<style>body{margin:0;font-family:'Noto Sans KR','Noto Sans CJK KR',sans-serif}</style></head><body><div id="root"></div>
+<script>
+const cache={};
+async function src(name){ if(!cache[name]) cache[name]=await (await fetch(`../project/${name}.dc.html`)).text(); return cache[name]; }
+class DCLogic{ constructor(p){ this.props=p||{}; } }
+function ev(expr, vals){ const k=Object.keys(vals); return new Function(...k, `return (${expr});`)(...k.map(x=>vals[x])); }
+const SUB=/\{\{([\s\S]*?)\}\}/g;
+function subStr(str, sc){ return str.replace(SUB,(_,e)=>{ try{ const v=ev(e,sc); return v==null?'':v; }catch(err){ return ''; } }); }
+function valOf(str, sc){ const m=String(str||'').match(/^\s*\{\{([\s\S]*)\}\}\s*$/); if(!m) return str; try{ return ev(m[1],sc); }catch(e){ return undefined; } }
+async function walk(node, sc){            // node의 자식들을 처리해 새 노드 배열로 돌려줌
+  const out=[];
+  for(const ch of [...node.childNodes]){
+    if(ch.nodeType===3){ out.push(document.createTextNode(subStr(ch.nodeValue, sc))); continue; }
+    if(ch.nodeType!==1) continue;
+    const tag=ch.tagName.toLowerCase();
+    if(tag==='sc-if'){ if(valOf(ch.getAttribute('value'),sc)) out.push(...await walk(ch, sc)); continue; }
+    if(tag==='sc-for'){ const list=valOf(ch.getAttribute('list'),sc)||[]; const as=ch.getAttribute('as')||'item';
+      let i=0; for(const it of list){ out.push(...await walk(ch, {...sc, [as]: it, index: i, [as+'Index']: i})); i++; } continue; }
+    if(tag==='dc-import'){ const p={}; for(const a of ch.attributes){ if(a.name==='name'||a.name.startsWith('hint')) continue; p[a.name]=valOf(a.value,sc); }
+      const t=document.createElement('template'); t.innerHTML=await render(ch.getAttribute('name'), p); out.push(...t.content.childNodes); continue; }
+    const el=ch.cloneNode(false);
+    for(const a of [...el.attributes]) if(a.value.includes('{{')) el.setAttribute(a.name, subStr(a.value, sc));
+    for(const n of await walk(ch, sc)) el.appendChild(n);
+    out.push(el);
+  }
+  return out;
+}
+async function render(name, props){
+  const text=await src(name);
+  const x=text.match(/<x-dc>([\s\S]*)<\/x-dc>/)[1];
+  const helmet=((x.match(/<helmet>([\s\S]*?)<\/helmet>/)||[,''])[1]).replace(/<link[^>]*fonts.googleapis[^>]*>/g,'');
+  const body=x.replace(/<helmet>[\s\S]*?<\/helmet>/,'');
+  const sm=text.match(/<script type="text\/x-dc"([^>]*)>([\s\S]*?)<\/script>/);
+  let defaults={}; try{ const dp=JSON.parse((sm[1].match(/data-props='([^']*)'/)||[,'{}'])[1]); for(const [k,v] of Object.entries(dp)) if(!k.startsWith('$')&&v&&typeof v==='object'&&'default' in v) defaults[k]=v.default; }catch(e){}
+  const C=new Function('DCLogic', sm[2]+'\nreturn Component;')(DCLogic);
+  const vals={...defaults, ...props, ...(new C({...defaults, ...props}).renderVals()||{})};
+  const t=document.createElement('template'); t.innerHTML=body;
+  const nodes=await walk(t.content, vals);
+  const box=document.createElement('div'); nodes.forEach(n=>box.appendChild(n));
+  return helmet + box.innerHTML;
+}
+window.go=async(name)=>{ document.getElementById('root').innerHTML=await render(name,{}); await document.fonts.ready; return true; };
+</script></body></html>

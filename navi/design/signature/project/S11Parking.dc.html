@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>목적지 주변 주차장</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 1170px; top: 262px; display: flex; flex-direction: column; align-items: center">
+<div style="width: 52px; height: 52px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: {{t.r}}; border: 3px solid #FFFFFF; box-shadow: {{t.sh}}"></div>
+<div style="margin-top: 10px; padding: 4px 10px; border-radius: 10px; background: {{t.s}}; font-size: 14px; font-weight: 800; box-shadow: {{t.sh}}">목적지</div>
+</div>
+<sc-for list="{{pins}}" as="p" hint-placeholder-count="3">
+<div style="position: absolute; left: {{p.x}}px; top: {{p.y}}px; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 14px; background: {{p.bg}}; color: {{p.fg}}; box-shadow: {{t.sh}}; border: 2px solid #FFFFFF; font-size: 14px; font-weight: 800"><span style="width: 26px; height: 26px; border-radius: 8px; background: {{t.b}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px">P</span>{{p.left}}</div>
+</sc-for>
+
+<div style="position: absolute; left: 24px; top: 76px; bottom: 100px; width: 520px; box-sizing: border-box; padding: 18px; border-radius: 24px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; flex-direction: column; gap: 12px">
+<div>
+<div style="font-size: 14px; font-weight: 800; color: {{t.at}}">목적지까지 1.2 km · 도착 4분 전</div>
+<div style="font-size: 22px; font-weight: 800">스타필드 하남 주변 주차장</div>
+</div>
+<sc-for list="{{lots}}" as="l" hint-placeholder-count="3">
+<button style="all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: {{l.bg}}; border: 2px solid {{l.bd}}">
+<span style="display: flex; align-items: center; gap: 12px">
+<span style="width: 42px; height: 42px; border-radius: 12px; background: {{t.b}}; color: #FFFFFF; font-size: 20px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">P</span>
+<span style="flex-grow: 1; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 700">{{l.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{l.sub}}</span></span>
+<span style="display: flex; flex-direction: column; align-items: flex-end"><span style="font-size: 20px; font-weight: 800; color: {{l.leftColor}}">{{l.left}}</span><span style="font-size: 12px; color: {{t.sb}}">남은 자리</span></span>
+</span>
+<span style="display: flex; gap: 6px; font-size: 13px; font-weight: 700"><span style="padding: 3px 10px; border-radius: 8px; background: {{t.ch}}">{{l.fee}}</span><span style="padding: 3px 10px; border-radius: 8px; background: {{t.ch}}">{{l.walk}}</span><span style="padding: 3px 10px; border-radius: 8px; background: {{t.ch}}">{{l.extra}}</span></span>
+</button>
+</sc-for>
+</div>
+
+<div style="position: absolute; right: 24px; bottom: 100px; width: 380px; box-sizing: border-box; padding: 18px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<div style="font-size: 13px; font-weight: 800; color: {{t.at}}">입구까지 바로 안내</div>
+<div style="font-size: 20px; font-weight: 800; margin-top: 2px">스타필드 하남 지하 주차장</div>
+<div style="font-size: 15px; color: {{t.sb}}">북측 입구 · B2 전기차 충전 구역</div>
+<div style="display: flex; gap: 10px; margin-top: 14px">
+<button style="all: unset; cursor: pointer; flex: 1; height: 54px; border-radius: 16px; background: {{t.ch}}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">목적지로</button>
+<button style="all: unset; cursor: pointer; flex: 1.4; height: 54px; border-radius: 16px; background: {{t.a}}; color: #04231A; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center">주차장 입구로 안내</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', a: '#2EE6A6', at: '#3EEBB0', as: 'rgba(46,230,166,0.16)', sh: '0 8px 24px rgba(0,0,0,0.45)', r: '#FF5A5F', o: '#FFA94D', b: '#3B82F6' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', a: '#19D195', at: '#08805A', as: '#DDF7EC', sh: '0 8px 24px rgba(30,50,70,0.14)', r: '#D93036', o: '#B45309', b: '#2563EB' };
+    const on = { bg: t.as, bd: t.a }, off = { bg: 'transparent', bd: t.ln };
+    const card = { bg: t.s, fg: t.tx };
+    return {
+      night, t,
+      lots: [
+        { name: '스타필드 하남 지하 주차장', sub: '목적지 건물 · 북측 입구', left: '312', leftColor: t.at, fee: '3시간 무료', walk: '도보 1분', extra: '전기차 충전', ...on },
+        { name: '미사 공영주차장', sub: '목적지에서 450 m', left: '28', leftColor: t.o, fee: '10분 300원', walk: '도보 6분', extra: '24시간', ...off },
+        { name: '하남 스포츠센터 주차장', sub: '목적지에서 800 m', left: '만차', leftColor: t.r, fee: '10분 200원', walk: '도보 11분', extra: '주말 혼잡', ...off }
+      ],
+      pins: [
+        { left: '312', x: 1080, y: 330, ...card },
+        { left: '28', x: 900, y: 380, ...card },
+        { left: '만차', x: 1110, y: 470, ...card }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

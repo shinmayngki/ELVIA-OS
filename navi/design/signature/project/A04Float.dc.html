@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>주행 중 플로팅 비서</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" dx="{{ -80 }}" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 24px; top: 76px; width: 420px; box-sizing: border-box; padding: 16px 20px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}; display: flex; align-items: center; gap: 16px">
+<svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 58V32a10 10 0 0 1 10-10h14V12l16 16-16 16V34H30v24z" fill="{{t.a}}"></path></svg>
+<div><div style="font-size: 34px; font-weight: 800; line-height: 1">1.2<span style="font-size: 18px"> km</span></div><div style="font-size: 15px; font-weight: 700">올림픽대로 (김포공항 방향)</div></div>
+</div>
+
+<div style="position: absolute; right: 24px; bottom: 100px; display: flex; align-items: flex-end; gap: 12px">
+<div style="width: 380px; box-sizing: border-box; padding: 16px 18px; border-radius: 22px 22px 6px 22px; background: {{glass}}; border: 1px solid {{glassLn}}; box-shadow: {{t.sh}}">
+<div style="font-size: 13px; font-weight: 800; color: {{acc2}}">ELVIA</div>
+<div style="font-size: 18px; font-weight: 800; margin-top: 4px; line-height: 1.45">연료가 12% 남았어요. 600m 앞 이촌주유소에 들를까요?</div>
+<div style="display: flex; gap: 8px; margin-top: 12px">
+<button style="all: unset; cursor: pointer; flex: 1; height: 48px; border-radius: 14px; background: {{chip}}; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">괜찮아</button>
+<button style="all: unset; cursor: pointer; flex: 1.4; height: 48px; border-radius: 14px; background: {{t.a}}; color: #04231A; font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center">들렀다 가기</button>
+</div>
+</div>
+<div style="width: 112px; height: 112px; border-radius: 50%; padding: 5px; box-sizing: border-box; background: conic-gradient(#22D3C5, #8B5CF6, #22D3C5); box-shadow: {{t.sh}}; flex-shrink: 0">
+<img src="/_blob/568f1154bf99b86961fe09bd97002e88" alt="ELVIA AI 비서" style="width: 102px; height: 102px; border-radius: 50%; object-fit: cover; display: block">
+</div>
+</div>
+
+<div style="position: absolute; left: 24px; bottom: 100px; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 22px; background: {{t.p}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}">
+<img src="/_blob/a62a182caf1a65c84abeb29070681243" alt="강아지 도우미" style="width: 64px; height: 64px; border-radius: 16px; object-fit: cover">
+<div><div style="font-size: 13px; font-weight: 800; color: {{t.sb}}">도우미를 고르면 이렇게 보여요</div><div style="font-size: 15px; font-weight: 800">"주차 위치 기억해 둘게요!"</div></div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', p: 'rgba(21,29,37,0.95)', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', a: '#2EE6A6', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', p: 'rgba(255,255,255,0.96)', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', a: '#19D195', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    return {
+      night, t,
+      glass: night ? 'rgba(22,28,66,0.92)' : 'rgba(236,242,252,0.96)', glassLn: night ? 'rgba(140,150,230,0.35)' : '#C9D6EE',
+      acc2: night ? '#9DB2FF' : '#2F48B8', chip: night ? 'rgba(255,255,255,0.08)' : '#FFFFFF'
+    };
+  }
+}
+</script>
+</body>
+</html>

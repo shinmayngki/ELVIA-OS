@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>AI 비서 답변과 후보 되묻기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" route="{{ false }}" dx="{{ -160 }}" hint-size="1280px,664px"></dc-import></div>
+
+<div style="position: absolute; right: 0; top: 56px; width: 600px; height: 664px; overflow: hidden; background: {{panel}}; border-left: 1px solid {{t.ln}}">
+<svg style="position: absolute; left: 0; bottom: 0" width="600" height="240" viewBox="0 0 600 240" aria-hidden="true"><circle cx="{{sunX}}" cy="60" r="24" fill="{{sun}}" opacity="0.85"></circle><path d="M0 130C90 100 160 120 230 100S360 80 440 105S560 115 600 95V240H0z" fill="{{hill1}}"></path><path d="M0 170C100 150 200 165 300 150S470 145 600 158V240H0z" fill="{{hill2}}"></path><rect y="190" width="600" height="50" fill="{{lake}}"></rect></svg>
+<img src="/_blob/47f0cf11d7a8ad4f85a80acdcb534b97" alt="ELVIA AI 비서" style="position: absolute; left: -10px; top: 70px; width: 250px; height: auto">
+<div style="position: absolute; left: 220px; right: 20px; top: 24px; box-sizing: border-box; padding: 18px 20px; border-radius: 24px 24px 24px 6px; background: {{glass}}; border: 1px solid {{glassLn}}; box-shadow: {{t.sh}}">
+<div style="font-size: 13px; font-weight: 800; color: {{acc2}}">ELVIA · 말하는 중</div>
+<div style="font-size: 20px; font-weight: 800; margin-top: 6px; line-height: 1.45">"김포공항"이 세 곳 있어요. 어디로 갈까요?</div>
+</div>
+<div style="position: absolute; left: 220px; right: 20px; top: 160px; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{cands}}" as="c" hint-placeholder-count="3">
+<button style="all: unset; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: {{c.bg}}; border: 2px solid {{c.bd}}; box-shadow: {{t.sh}}">
+<span style="width: 36px; height: 36px; border-radius: 50%; background: {{c.nbg}}; color: {{c.nfg}}; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0">{{c.n}}</span>
+<span style="flex-grow: 1; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 800">{{c.name}}</span><span style="font-size: 13px; color: {{t.sb}}">{{c.sub}}</span></span>
+<span style="font-size: 15px; font-weight: 800">{{c.time}}</span>
+</button>
+</sc-for>
+<div style="display: flex; gap: 8px; margin-top: 4px; font-size: 13px; color: {{t.sb}}; flex-wrap: wrap"><span style="padding: 6px 12px; border-radius: 999px; background: {{glass}}">"첫 번째"</span><span style="padding: 6px 12px; border-radius: 999px; background: {{glass}}">"국내선으로"</span><span style="padding: 6px 12px; border-radius: 999px; background: {{glass}}">"다시 말할게"</span></div>
+</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#A7B4D6', ln: '#28343F', a: '#2EE6A6', sh: '0 8px 24px rgba(0,0,0,0.35)' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#4E5D7A', ln: '#DCE4EC', a: '#19D195', sh: '0 8px 24px rgba(30,50,70,0.12)' };
+    const v = night
+      ? { panel: 'linear-gradient(180deg, #0E1433 0%, #1B2257 60%, #121838 100%)', sun: '#E8ECFF', sunX: 520, hill1: '#232B63', hill2: '#1A2150', lake: '#141A42', glass: 'rgba(22,28,66,0.85)', glassLn: 'rgba(140,150,230,0.35)', acc2: '#9DB2FF' }
+      : { panel: 'linear-gradient(180deg, #DCE6F5 0%, #C7D5EC 60%, #E6EDF7 100%)', sun: '#FFF4D6', sunX: 520, hill1: '#AFC0DC', hill2: '#9FB2D3', lake: '#C9D7EE', glass: 'rgba(255,255,255,0.88)', glassLn: 'rgba(255,255,255,0.95)', acc2: '#2F48B8' };
+    const on = { bg: night ? 'rgba(46,230,166,0.18)' : '#DDF7EC', bd: t.a, nbg: t.a, nfg: '#04231A' };
+    const off = { bg: v.glass, bd: 'transparent', nbg: night ? '#2A3270' : '#E3E9F5', nfg: t.tx };
+    return {
+      night, t, ...v,
+      cands: [
+        { n: '1', name: '김포공항 국내선', sub: '서울 강서구 하늘길 112 · 자주 감', time: '36분', ...on },
+        { n: '2', name: '김포공항 국제선', sub: '서울 강서구 하늘길 38', time: '38분', ...off },
+        { n: '3', name: '김포공항역', sub: '지하철 5·9호선 · 공항철도', time: '34분', ...off }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

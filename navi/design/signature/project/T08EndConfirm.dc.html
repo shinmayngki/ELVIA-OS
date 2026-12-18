@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>안내 종료 확인</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 1280px; height: 800px; position: relative; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; background: {{t.bg}}; color: {{t.tx}}">
+<div style="position: absolute; left: 0; top: 0; width: 1280px; height: 56px"><dc-import name="TopBar" night="{{night}}" hint-size="1280px,56px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px"><dc-import name="Map" night="{{night}}" variant="city" hint-size="1280px,664px"></dc-import></div>
+<div style="position: absolute; left: 0; top: 56px; width: 1280px; height: 664px; background: {{dim}}"></div>
+<div style="position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: 520px; box-sizing: border-box; padding: 28px; border-radius: 28px; background: {{t.s}}; border: 1px solid {{t.ln}}; box-shadow: {{t.sh}}" role="dialog" aria-label="안내를 종료할까요?">
+<div style="font-size: 26px; font-weight: 800">안내를 종료할까요?</div>
+<div style="font-size: 16px; color: {{t.sb}}; margin-top: 6px">김포공항 국내선까지 27.4 km 남았어요. 경유지 2곳이 있어요.</div>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 20px">
+<button style="all: unset; cursor: pointer; height: 60px; border-radius: 18px; background: {{t.r}}; color: #FFFFFF; font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center">안내 종료</button>
+<button style="all: unset; cursor: pointer; height: 60px; border-radius: 18px; background: {{t.ch}}; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">다음 경유지만 건너뛰기</button>
+<button style="all: unset; cursor: pointer; height: 60px; border-radius: 18px; background: {{t.ch}}; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center">계속 안내 (5초 뒤 자동 선택)</button>
+</div>
+<div style="font-size: 13px; color: {{t.sb}}; margin-top: 14px; text-align: center">음성으로 "종료" 또는 "계속"이라고 말해도 돼요</div>
+</div>
+<div style="position: absolute; left: 0; bottom: 0; width: 1280px; height: 80px"><dc-import name="Dock" night="{{night}}" hint-size="1280px,80px"></dc-import></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const night = !!this.props.night;
+    const t = night
+      ? { bg: '#0B1117', s: '#151D25', tx: '#EAF1F6', sb: '#9AABB9', ln: '#28343F', ch: '#1D2731', r: '#E5484D', sh: '0 8px 24px rgba(0,0,0,0.45)' }
+      : { bg: '#EEF3F8', s: '#FFFFFF', tx: '#14202B', sb: '#556675', ln: '#DCE4EC', ch: '#F1F5F9', r: '#D93036', sh: '0 8px 24px rgba(30,50,70,0.14)' };
+    return { night, t, dim: night ? 'rgba(5,9,13,0.6)' : 'rgba(20,32,43,0.35)' };
+  }
+}
+</script>
+</body>
+</html>

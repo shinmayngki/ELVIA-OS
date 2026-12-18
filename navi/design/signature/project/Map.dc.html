@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>지도 배경</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="position: absolute; inset: 0; overflow: hidden; background: {{m.land}}; font-family: 'Noto Sans KR', sans-serif">
+<svg width="100%" height="100%" viewBox="0 0 1280 664" preserveAspectRatio="xMidYMid slice" role="img" aria-label="지도">
+<defs>
+<pattern id="blk" width="150" height="110" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)"><rect width="150" height="110" fill="{{m.block}}"></rect><path d="M0 0H150M0 0V110M78 0V110" fill="none" stroke="{{m.minorCase}}" stroke-width="9"></path><path d="M0 0H150M0 0V110" fill="none" stroke="{{m.road}}" stroke-width="6"></path><path d="M78 0V110" fill="none" stroke="{{m.road}}" stroke-width="4"></path><g fill="{{m.bldg}}"><rect x="10" y="10" width="26" height="34" rx="2"></rect><rect x="42" y="12" width="28" height="20" rx="2"></rect><rect x="42" y="37" width="28" height="16" rx="2"></rect><rect x="86" y="10" width="54" height="24" rx="2"></rect><rect x="86" y="40" width="22" height="26" rx="2"></rect><rect x="114" y="40" width="28" height="26" rx="2"></rect><rect x="10" y="60" width="58" height="40" rx="2"></rect><rect x="86" y="74" width="56" height="26" rx="2"></rect></g></pattern>
+<pattern id="tree" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="{{m.park}}"></rect><circle cx="6" cy="7" r="3.5" fill="{{m.tree}}"></circle><circle cx="16" cy="16" r="3" fill="{{m.tree}}"></circle></pattern>
+<pattern id="fld" width="90" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(12)"><rect x="4" y="4" width="82" height="62" rx="6" fill="{{m.park}}" opacity="0.55"></rect></pattern>
+</defs>
+<g transform="translate({{dx}} {{dy}})">
+<sc-if value="{{isCity}}" hint-placeholder-val="{{ true }}">
+<rect x="-700" y="-700" width="2680" height="2064" fill="url(#blk)"></rect>
+<path d="M30 390C110 330 250 345 295 420S255 565 150 575S-10 470 30 390Z" fill="{{m.park}}"></path>
+<path d="M300 60C360 30 450 45 470 100S420 190 350 180S250 100 300 60Z" fill="{{m.park}}"></path>
+<path d="M860 -10C780 170 760 300 800 420S960 600 1070 680C1150 760 1200 900 1240 1400" fill="none" stroke="{{m.park}}" stroke-width="110"></path>
+<g fill="none" stroke-linecap="round"><g stroke="{{m.artCase}}"><path d="M300 760C330 520 380 260 470 -60" stroke-width="22"></path><path d="M-60 340C200 260 450 170 780 70" stroke-width="26"></path><path d="M-60 570C220 505 470 425 705 335" stroke-width="26"></path></g><g stroke="{{m.road}}"><path d="M300 760C330 520 380 260 470 -60" stroke-width="16"></path><path id="rdA" d="M-60 340C200 260 450 170 780 70" stroke-width="20"></path><path id="rdB" d="M-60 570C220 505 470 425 705 335" stroke-width="20"></path></g></g>
+<path d="M860 -700V-10C780 170 760 300 800 420S960 600 1070 680C1150 760 1200 900 1240 1400H2000V-700Z" fill="{{m.water}}"></path>
+<path d="M860 -10C780 170 760 300 800 420S960 600 1070 680C1150 760 1200 900 1240 1400" fill="none" stroke="{{m.shore}}" stroke-width="3"></path>
+<g fill="{{m.shore}}"><ellipse cx="840" cy="274" rx="9" ry="5"></ellipse><ellipse cx="960" cy="274" rx="9" ry="5"></ellipse><ellipse cx="1080" cy="274" rx="9" ry="5"></ellipse><ellipse cx="1200" cy="274" rx="9" ry="5"></ellipse></g>
+<rect x="690" y="233" width="620" height="36" rx="4" fill="{{m.artCase}}"></rect>
+<rect x="690" y="237" width="620" height="28" rx="3" fill="{{m.road}}"></rect>
+<path d="M712 760C728 520 730 380 700 250C688 160 700 60 724 -60" fill="none" stroke="{{m.hwCase}}" stroke-width="36" stroke-linecap="round"></path>
+<path d="M712 760C728 520 730 380 700 250C688 160 700 60 724 -60" fill="none" stroke="{{m.hwFill}}" stroke-width="28" stroke-linecap="round"></path>
+<text font-size="13" font-weight="700" fill="{{m.label}}" stroke="{{m.halo}}" stroke-width="4" paint-order="stroke" letter-spacing="1"><textPath href="#rdA" startOffset="24%">이촌로</textPath></text>
+<text font-size="13" font-weight="700" fill="{{m.label}}" stroke="{{m.halo}}" stroke-width="4" paint-order="stroke" letter-spacing="1"><textPath href="#rdB" startOffset="42%">한강대로</textPath></text>
+<sc-if value="{{showRoute}}" hint-placeholder-val="{{ true }}">
+<path d="M720 505C735 420 718 330 698 262Q694 251 708 251L1310 251" fill="none" stroke="{{m.routeGlow}}" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M720 505C735 420 718 330 698 262Q694 251 708 251L1310 251" fill="none" stroke="{{m.route}}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"></path>
+</sc-if>
+<g font-size="12" font-weight="700" fill="{{m.label}}" stroke="{{m.halo}}" stroke-width="4" paint-order="stroke">
+<circle cx="430" cy="470" r="11" fill="#00A5DE" stroke="#FFFFFF" stroke-width="2.5"></circle><text x="430" y="474.5" text-anchor="middle" fill="#FFFFFF" stroke="none" font-size="12" font-weight="800">4</text><text x="447" y="474">이촌역</text>
+<circle cx="560" cy="140" r="11" fill="#E8590C" stroke="#FFFFFF" stroke-width="2.5"></circle><path d="M556 135h6v10h-6zM562 138h2v5" fill="none" stroke="#FFFFFF" stroke-width="1.8"></path><text x="577" y="144">이촌주유소</text>
+<sc-if value="{{minorPoi}}" hint-placeholder-val="{{ true }}">
+<circle cx="230" cy="250" r="9" fill="#8B5E3C" stroke="#FFFFFF" stroke-width="2"></circle><text x="244" y="254" font-size="11" fill="{{m.label}}">한강 카페</text>
+<circle cx="200" cy="610" r="9" fill="#E03131" stroke="#FFFFFF" stroke-width="2"></circle><path d="M200 605v10M195 610h10" stroke="#FFFFFF" stroke-width="2.2"></path><text x="214" y="614" font-size="11">용산병원</text>
+<circle cx="120" cy="170" r="7" fill="#F59F00" stroke="#FFFFFF" stroke-width="2"></circle><text x="131" y="174" font-size="11">편의점</text><circle cx="470" cy="300" r="7" fill="#8B5E3C" stroke="#FFFFFF" stroke-width="2"></circle><text x="481" y="304" font-size="11">카페</text><circle cx="560" cy="560" r="7" fill="#2F9E44" stroke="#FFFFFF" stroke-width="2"></circle><text x="571" y="564" font-size="11">농협은행</text><circle cx="90" cy="300" r="7" fill="#1C7ED6" stroke="#FFFFFF" stroke-width="2"></circle><text x="101" y="304" font-size="11">초등학교</text><circle cx="620" cy="410" r="7" fill="#F59F00" stroke="#FFFFFF" stroke-width="2"></circle><text x="631" y="414" font-size="11">마트</text><circle cx="380" cy="620" r="7" fill="#E8590C" stroke="#FFFFFF" stroke-width="2"></circle><text x="391" y="624" font-size="11">분식</text><circle cx="250" cy="140" r="7" fill="#8B5E3C" stroke="#FFFFFF" stroke-width="2"></circle><text x="261" y="144" font-size="11">베이커리</text><circle cx="530" cy="40" r="7" fill="#7048E8" stroke="#FFFFFF" stroke-width="2"></circle><text x="541" y="44" font-size="11">약국</text><circle cx="640" cy="250" r="7" fill="#1C7ED6" stroke="#FFFFFF" stroke-width="2"></circle><text x="651" y="254" font-size="11">어린이집</text><circle cx="150" cy="660" r="7" fill="#E8590C" stroke="#FFFFFF" stroke-width="2"></circle><text x="161" y="664" font-size="11">식당</text></sc-if>
+<text x="105" y="470" fill="{{m.parkText}}" font-size="13">용산가족공원</text>
+</g>
+<text x="1020" y="470" font-size="22" font-weight="500" fill="{{m.waterText}}" letter-spacing="12">한강</text>
+<g><rect x="958" y="206" width="84" height="24" rx="6" fill="{{m.lblBg}}" stroke="{{m.lblBd}}"></rect><text x="1000" y="223" font-size="13" font-weight="700" fill="{{m.label}}" text-anchor="middle">한강대교</text></g>
+<g><rect x="748" y="392" width="92" height="26" rx="13" fill="{{m.hwCase}}"></rect><text x="794" y="410" font-size="13" font-weight="800" fill="#FFFFFF" text-anchor="middle">올림픽대로</text></g>
+</sc-if>
+<sc-if value="{{isHighway}}" hint-placeholder-val="{{ false }}">
+<g fill="{{m.park}}"><path d="M-40 260C60 200 220 230 260 320S180 470 60 460S-120 340 -40 260Z"></path><path d="M380 420C460 380 560 410 570 480S500 600 410 590S300 470 380 420Z" opacity="0.8"></path><path d="M1060 -20C1160 -40 1300 20 1300 100S1180 200 1100 170S980 10 1060 -20Z"></path><path d="M120 560C200 530 320 560 320 620S220 700 150 690S50 600 120 560Z" opacity="0.7"></path></g>
+<path d="M0 120C200 90 300 200 420 160S700 40 900 120" fill="none" stroke="{{m.road}}" stroke-width="10"></path>
+<path d="M1000 700C1040 520 1100 420 1300 360" fill="none" stroke="{{m.road}}" stroke-width="12"></path>
+<path d="M640 720C690 520 820 360 1300 150" fill="none" stroke="{{m.hwCase}}" stroke-width="90" stroke-linecap="round"></path><path d="M640 720C690 520 820 360 1300 150" fill="none" stroke="{{m.hwFill}}" stroke-width="80" stroke-linecap="round"></path>
+<path d="M640 720C690 520 820 360 1300 150" fill="none" stroke="{{m.lane}}" stroke-width="2" stroke-dasharray="18 18"></path>
+<path d="M900 400C960 440 1030 520 1060 664" fill="none" stroke="{{m.artCase}}" stroke-width="32"></path><path d="M900 400C960 440 1030 520 1060 664" fill="none" stroke="{{m.road}}" stroke-width="26"></path>
+<sc-if value="{{showRoute}}" hint-placeholder-val="{{ true }}">
+<path d="M716 520C750 450 850 370 1300 155" fill="none" stroke="{{m.routeGlow}}" stroke-width="30" stroke-linecap="round"></path>
+<path d="M716 520C750 450 850 370 1300 155" fill="none" stroke="{{m.route}}" stroke-width="16" stroke-linecap="round"></path>
+</sc-if>
+<g><rect x="960" y="435" width="140" height="26" rx="8" fill="{{m.lblBg}}" stroke="{{m.lblBd}}"></rect><text x="1030" y="451" font-size="14" font-weight="700" fill="{{m.label}}" text-anchor="middle">안성 IC</text></g>
+<g><rect x="1010" y="165" width="150" height="26" rx="8" fill="{{m.lblBg}}" stroke="{{m.lblBd}}"></rect><text x="1085" y="181" font-size="14" font-weight="700" fill="{{m.label}}" text-anchor="middle">경부고속도로</text></g>
+</sc-if>
+<sc-if value="{{isTunnel}}" hint-placeholder-val="{{ false }}">
+<rect x="-700" y="-700" width="2680" height="2064" fill="url(#blk)" opacity="0.5"></rect>
+<path d="M700 720C720 520 820 320 1300 180" fill="none" stroke="{{m.major}}" stroke-width="60" stroke-linecap="round"></path>
+<path d="M760 430C820 340 920 270 1080 230" fill="none" stroke="{{m.tunnel}}" stroke-width="70" stroke-linecap="round"></path>
+<path d="M720 505C740 420 820 320 1300 185" fill="none" stroke="{{m.route}}" stroke-width="14" stroke-linecap="round" stroke-dasharray="26 16" opacity="0.9"></path>
+<g><rect x="860" y="305" width="160" height="26" rx="8" fill="{{m.lblBg}}" stroke="{{m.lblBd}}"></rect><text x="940" y="321" font-size="14" font-weight="700" fill="{{m.label}}" text-anchor="middle">남산1호터널</text></g>
+</sc-if>
+<sc-if value="{{showCar}}" hint-placeholder-val="{{ true }}">
+<g transform="translate({{carX}} {{carY}}) scale({{carScale}})">
+<circle r="44" fill="{{m.route}}" opacity="0.18"></circle>
+<sc-if value="{{cs.arrow}}" hint-placeholder-val="{{ true }}"><circle r="27" fill="#FFFFFF" stroke="{{m.route}}" stroke-width="3"></circle><path d="M0 -15L12 12L0 5L-12 12Z" fill="{{carColor}}"></path></sc-if>
+<sc-if value="{{cs.dot}}" hint-placeholder-val="{{ false }}"><circle r="16" fill="{{carColor}}" stroke="#FFFFFF" stroke-width="5"></circle><path d="M0 -34L8 -22H-8Z" fill="{{carColor}}"></path></sc-if>
+<sc-if value="{{cs.sedan}}" hint-placeholder-val="{{ false }}"><rect x="-13" y="-24" width="26" height="48" rx="11" fill="{{carColor}}" stroke="#FFFFFF" stroke-width="3"></rect><rect x="-9" y="-14" width="18" height="10" rx="3" fill="#FFFFFF" opacity="0.85"></rect><rect x="-9" y="8" width="18" height="7" rx="3" fill="#FFFFFF" opacity="0.6"></rect></sc-if>
+<sc-if value="{{cs.suv}}" hint-placeholder-val="{{ false }}"><rect x="-15" y="-25" width="30" height="50" rx="7" fill="{{carColor}}" stroke="#FFFFFF" stroke-width="3"></rect><rect x="-11" y="-17" width="22" height="9" rx="2" fill="#FFFFFF" opacity="0.85"></rect><path d="M-8 -3V14M8 -3V14" stroke="#FFFFFF" stroke-width="2.5" opacity="0.7"></path></sc-if>
+<sc-if value="{{cs.emblem}}" hint-placeholder-val="{{ false }}"><circle r="27" fill="{{carColor}}" stroke="#FFFFFF" stroke-width="3"></circle><path d="M-6 -12h16l-2 3.5H-4.6l-.8 2H6.5l-1.7 3.4H-5.3l-.8 2H6.4l-2 4.1H-11z" fill="#FFFFFF"></path></sc-if>
+<sc-if value="{{cs.chevron}}" hint-placeholder-val="{{ false }}"><circle r="27" fill="#FFFFFF" stroke="{{m.route}}" stroke-width="3"></circle><path d="M-12 4L0 -8L12 4M-12 15L0 3L12 15" fill="none" stroke="{{carColor}}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></sc-if>
+</g>
+</sc-if>
+</g>
+</svg>
+<sc-if value="{{showAttr}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; right: {{attrRight}}px; bottom: 3px; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: {{m.attr}}; text-shadow: 0 0 3px {{m.halo}}, 0 0 3px {{m.halo}}; white-space: nowrap"><span style="padding: 1px 6px; border-radius: 4px; border: 1px solid {{m.attr}}; font-weight: 800; letter-spacing: 0.5px">{{attrBadge}}</span>{{attrText}}</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"variant":{"editor":"enum","options":["city","highway","tunnel"],"default":"city"},"route":{"editor":"boolean","default":true},"car":{"editor":"boolean","default":true},"carStyle":{"editor":"enum","options":["arrow","dot","sedan","suv","emblem","chevron"],"default":"arrow"},"carColor":{"editor":"color","default":""},"carScale":{"editor":"float","default":1},"routeColor":{"editor":"color","default":""},"theme":{"editor":"enum","options":["default","contrast","simple","warm","oem"],"default":"default"},"provider":{"editor":"enum","options":["naver","osm"],"default":"naver"},"attribution":{"editor":"boolean","default":true},"attrRight":{"editor":"int","default":24},"dx":{"editor":"int","default":0},"dy":{"editor":"int","default":0},"$preview":{"width":1280,"height":664}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const n = !!this.props.night;
+    const v = this.props.variant || 'city';
+    const m = n
+      ? { land: '#0F171F', block: '#141E27', bldg: '#1A2631', park: '#132A21', road: '#24313D', major: '#2C3B49', water: '#0D2840', shore: '#163A58', waterText: '#6E9CC4', pill: 'rgba(8,14,20,0.88)', route: '#2EE6A6', routeGlow: 'rgba(46,230,166,0.25)', car: '#0A9E6E', lane: '#4A5A68', tunnel: '#0A1016', bldgSide: '#121B23', tree: '#18372A', minorCase: '#1C2731', artCase: '#18222B', hwFill: '#5A4A24', hwCase: '#3A3018', label: '#B8C6D2', halo: '#0F171F', parkText: '#5FAF84', b3top: '#2A3846', b3side: '#1A242E', b3front: '#222E3A', attr: '#8C9CAA', lblBg: '#1A242E', lblBd: '#2C3A47' }
+      : { land: '#EDF1F4', block: '#E3E9EE', bldg: '#D5DDE4', park: '#CDEBD8', road: '#FFFFFF', major: '#F9FBFC', water: '#9FCBF0', shore: '#88BBE6', waterText: '#2E6FA6', pill: 'rgba(30,40,50,0.86)', route: '#19D195', routeGlow: 'rgba(25,209,149,0.28)', car: '#2563EB', lane: '#B9C4CE', tunnel: '#8794A1', bldgSide: '#C3CDD6', tree: '#B5DEC3', minorCase: '#D3DCE4', artCase: '#C3CDD6', hwFill: '#FCE7A6', hwCase: '#E0BF66', label: '#3C4A57', halo: '#FFFFFF', parkText: '#2F8A57', b3top: '#F4F7FA', b3side: '#C9D3DC', b3front: '#DDE4EA', attr: '#5B6B79', lblBg: '#FFFFFF', lblBd: '#CBD5DE' };
+    const th = this.props.theme || 'default';
+    if (th === 'contrast') Object.assign(m, n ? { land: '#000000', block: '#0B0F13', bldg: '#121820', road: '#4A5866', major: '#6A7988', water: '#00294D', shore: '#0A4A80' } : { land: '#FFFFFF', block: '#EDF1F5', bldg: '#DDE4EB', road: '#FFFFFF', major: '#FFFFFF', water: '#7DB8EC', shore: '#3E8FD8', lane: '#7F8C98' });
+    if (th === 'simple') Object.assign(m, n ? { block: '#0F171F', bldg: '#0F171F', park: '#111E19' } : { block: '#E9EEF2', bldg: '#E9EEF2', park: '#DDEFE3' });
+    if (th === 'warm') Object.assign(m, n ? { land: '#17130F', block: '#211B15', bldg: '#2A221A', park: '#18241A', road: '#3A3026', major: '#45392D', water: '#12283A' } : { land: '#F3EEE6', block: '#EAE2D6', bldg: '#DFD4C4', park: '#D8E8C8', road: '#FFFDF9', major: '#FFFFFF', water: '#A9D0EC', shore: '#93C0E2' });
+    if (th === 'oem') Object.assign(m, n
+      ? { land: '#0A0F14', block: '#0F161D', bldg: '#151E27', bldgSide: '#0C1218', park: '#0F1C17', road: '#1E2833', major: '#26323E', minorCase: '#141C24', artCase: '#121920', hwFill: '#2E3B49', hwCase: '#1A232D', water: '#0B1A28', shore: '#12283C', waterText: '#4E7090', label: '#9AA8B5', halo: '#0A0F14', b3top: '#24303C', b3side: '#111921', b3front: '#1B2530', parkText: '#4F8A6A', pill: 'rgba(20,28,36,0.92)', lane: '#3C4956' }
+      : { land: '#DDE3E9', block: '#D2D9E0', bldg: '#C3CCD5', bldgSide: '#AEB9C4', park: '#C7DFCF', road: '#FFFFFF', major: '#FFFFFF', minorCase: '#C2CBD4', artCase: '#A9B5C1', hwFill: '#E4ECF4', hwCase: '#7F90A2', water: '#9DC0DE', shore: '#7FA8CC', waterText: '#3F6688', label: '#36414C', halo: '#FFFFFF', b3top: '#F7F9FB', b3side: '#AEB9C4', b3front: '#D3DAE1', parkText: '#3F7A55', pill: 'rgba(32,40,48,0.92)', lane: '#94A3B2' });
+    if (this.props.routeColor) { m.route = this.props.routeColor; m.routeGlow = this.props.routeColor + '47'; }
+    const style = this.props.carStyle || 'arrow';
+    const cs = { arrow: style === 'arrow', dot: style === 'dot', sedan: style === 'sedan', suv: style === 'suv', emblem: style === 'emblem', chevron: style === 'chevron' };
+    const osm = this.props.provider === 'osm';
+    return {
+      minorPoi: th !== 'oem', m, cs, parkFill: m.park, showAttr: this.props.attribution !== false, attrRight: this.props.attrRight == null ? 24 : this.props.attrRight,
+      attrBadge: osm ? 'OSM' : 'NAVER', attrText: osm ? '© OpenStreetMap 기여자' : '© NAVER Corp.', isCity: v === 'city', isHighway: v === 'highway', isTunnel: v === 'tunnel',
+      showRoute: this.props.route !== false, dx: this.props.dx || 0, dy: this.props.dy || 0, showCar: this.props.car !== false,
+      carX: 720, carY: 505, carScale: this.props.carScale || 1, carColor: this.props.carColor || (style === 'arrow' || style === 'chevron' ? m.car : m.route === '#19D195' ? '#0FA57A' : m.route)
+    };
+  }
+}
+</script>
+</body>
+</html>
