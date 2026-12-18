@@ -109,8 +109,9 @@ class Router(val g: RoadGraph) {
         // 도로에서 조금 떨어진 곳(건물 안, 광장)도 가까운 도로로: 60m → 200m → 500m 넓혀 가며
         val a = snapWide(fromLat, fromLon, heading) ?: return null
         val b = snapWide(toLat, toLon) ?: return null
-        val edges = searchEdges(a, b) ?: return null
-        return toRoute(edges, a, b)
+        // 진행 방향을 모를 때(처음 출발)는 붙은 도로의 양방향을 다 해보고 빠른 쪽
+        val starts = if (heading < 0) listOfNotNull(a, reverseOf(a.edge).takeIf { it >= 0 }?.let { r -> a.copy(edge = r, along = g.lengthM(r) - a.along, edgeLen = g.lengthM(r)) }) else listOf(a)
+        return starts.mapNotNull { s0 -> searchEdges(s0, b)?.let { toRoute(it, s0, b) } }.minByOrNull { it.totalTimeS }
     }
 
     fun toRoute(edges: List<Int>, a: Snap, b: Snap): Route {
@@ -148,7 +149,9 @@ class Router(val g: RoadGraph) {
                 curStreet = if (j < edges.size) g.displayName(edges[j]) else name; k = j.coerceAtLeast(k + 1); continue
             }
             val alternatives = (g.firstEdge(v) until g.lastEdge(v)).filter { it != eout && g.target(it) != g.source(ein) }
-            val sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4)
+            var sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4)
+            // 고속도로 본선을 그대로 타고 가면(이름·등급 같음) 나들목마다 '왼쪽 길'이라고 하지 않음
+            if (abs(sign) == 7 && g.roadClass(eout) == g.roadClass(ein) && (name == curStreet || name.isBlank())) sign = 0
             val nameChanged = name.isNotBlank() && name != curStreet
             if (degree > 1 && (sign != 0 || nameChanged) || curSign == 6) {
                 if (sign != 0 || nameChanged || curSign == 6) {
