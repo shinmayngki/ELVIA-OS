@@ -39,34 +39,49 @@ G = {
 }
 
 # ---------- POI 카테고리 (글리프, 낮 색, 밤 색) ----------
-POI = {
-    "fuel": ("fuel", "#3D6CB0", "#3A64A4"),
-    "charging": ("charging", "#2F80A8", "#2B7399"),
-    "parking": ("parking", "#4A58A6", "#44509A"),
-    "hospital": ("hospital", "#C04F5C", "#A94753"),
-    "rest": ("rest", "#3D6CB0", "#3A64A4"),
-    "train": ("train", "#4A5670", "#46526C"),
-    "bus": ("bus", "#4A5670", "#46526C"),
-    "cafe": ("cafe", "#87684B", "#7A5F45"),
-    "food": ("food", "#87684B", "#7A5F45"),
-    "shop": ("shop", "#6A5AA3", "#615296"),
-    "bank": ("bank", "#4C6B8C", "#466381"),
-    "lodging": ("lodging", "#5A68A6", "#525F98"),
-    "school": ("school", "#557A5E", "#4D6F55"),
-    "police": ("police", "#3A4C78", "#3A4C78"),
-    "toilet": ("toilet", "#4A5670", "#46526C"),
-    "attraction": ("attraction", "#7666A6", "#6B5C98"),
+POI = {  # v2: 선명하지만 형광은 아닌 요즘 앱 톤 (살구·민트 제외)
+    "fuel": ("fuel", "#2F74E8", "#2A68D2"),
+    "charging": ("charging", "#1597C4", "#1388B0"),
+    "parking": ("parking", "#4A5BE6", "#4352CF"),
+    "hospital": ("hospital", "#E8455A", "#CF3E51"),
+    "rest": ("rest", "#2B8FE0", "#2781CA"),
+    "train": ("train", "#46546F", "#414E68"),
+    "bus": ("bus", "#2E9B66", "#298B5B"),
+    "cafe": ("cafe", "#9A6A3C", "#8A5F36"),
+    "food": ("food", "#E5762A", "#CE6A26"),
+    "shop": ("shop", "#8656E8", "#784DD1"),
+    "bank": ("bank", "#3567B4", "#305DA2"),
+    "lodging": ("lodging", "#6E4FD6", "#6347C0"),
+    "school": ("school", "#3B9254", "#35834B"),
+    "police": ("police", "#2E4885", "#2E4885"),
+    "toilet": ("toilet", "#5F6E86", "#566479"),
+    "attraction": ("attraction", "#D94F8E", "#C34780"),
 }
 
 
-def poi_svg(name, theme, size=26):
+def _shade(hexc, f):
+    """f>0 밝게, f<0 어둡게"""
+    r, g, b = (int(hexc[i:i + 2], 16) for i in (1, 3, 5))
+    t = 255 if f > 0 else 0
+    f = abs(f)
+    return "#%02X%02X%02X" % tuple(round(c + (t - c) * f) for c in (r, g, b))
+
+
+def poi_svg(name, theme, size=30):
+    """v2: 둥근 사각(스퀘어클) + 위아래 그라데이션 + 윗면 광택 + 바닥 그림자 + 흰 테두리"""
     glyph, day, night = POI[name]
-    bg = day if theme == "day" else night
-    ring = "#FFFFFF" if theme == "day" else "#0E1424"
-    s = size
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 26 26" style="--bg:{bg}">'
-            f'<circle cx="13" cy="13" r="12" fill="{ring}"/><circle cx="13" cy="13" r="10.6" fill="{bg}"/>'
-            f'<g transform="translate(5.8 5.8) scale(.6)" fill="#fff">{G[glyph]}</g></svg>')
+    base = day if theme == "day" else night
+    top, bot = _shade(base, .16), _shade(base, -.10)
+    rim = "#FFFFFF" if theme == "day" else "#E3EAF5"
+    uid = f"{name}-{theme}"
+    sq = "M15 2.2c6.6 0 9.2.4 10.6 1.8S27.4 8.4 27.4 15s-.4 9.2-1.8 10.6S21.6 27.4 15 27.4s-9.2-.4-10.6-1.8S2.6 21.6 2.6 15s.4-9.2 1.8-10.6S8.4 2.2 15 2.2z"
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 30 30" style="--bg:{bot}">'
+            f'<defs><linearGradient id="g{uid}" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bot}"/></linearGradient>'
+            f'<linearGradient id="h{uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+            f'<filter id="s{uid}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter></defs>'
+            f'<path d="{sq}" fill="#0A1428" opacity="{.22 if theme == "day" else .55}" filter="url(#s{uid})" transform="translate(0 1.2)"/>'
+            f'<path d="{sq}" fill="url(#g{uid})" stroke="{rim}" stroke-width="1.4"/>'
+            f'<g transform="translate(6.6 6.6) scale(.7)" fill="#fff" style="filter:drop-shadow(0 .6px .4px rgba(0,0,0,.35))">{G[glyph]}</g></svg>')
 
 
 def speed_ring_svg(theme, size=30):
@@ -151,5 +166,6 @@ def all_icons(theme):
             ("cam-other", cam_badge_svg("camera", theme))]
     out += [("shield-mw-2", shield_mw_svg(2, theme)), ("shield-mw-3", shield_mw_svg(3, theme)),
             ("shield-nr-2", shield_nr_svg(2, theme)), ("shield-nr-3", shield_nr_svg(3, theme))]
-    out += [(f"car-{k}", car_svg(k)) for k in ("chevron", "sedan", "suv")]
+    from vehicles import VEHICLES
+    out += [(k, fn()) for k, (_, fn) in VEHICLES.items()]
     return out

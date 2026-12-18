@@ -2,181 +2,216 @@
  "poi-fuel": {
   "x": 0,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-charging": {
-  "x": 28,
+  "x": 32,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-parking": {
-  "x": 56,
+  "x": 64,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-hospital": {
-  "x": 84,
+  "x": 96,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-rest": {
-  "x": 112,
+  "x": 128,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-train": {
-  "x": 140,
+  "x": 160,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-bus": {
-  "x": 168,
+  "x": 192,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-cafe": {
-  "x": 196,
+  "x": 224,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-food": {
-  "x": 224,
+  "x": 256,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-shop": {
-  "x": 252,
+  "x": 288,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-bank": {
-  "x": 280,
+  "x": 320,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-lodging": {
-  "x": 308,
+  "x": 352,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-school": {
-  "x": 336,
+  "x": 384,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-police": {
-  "x": 364,
+  "x": 416,
   "y": 0,
-  "width": 26,
-  "height": 26,
+  "width": 30,
+  "height": 30,
   "pixelRatio": 1
  },
  "poi-toilet": {
-  "x": 392,
-  "y": 0,
-  "width": 26,
-  "height": 26,
-  "pixelRatio": 1
- },
- "poi-attraction": {
-  "x": 420,
-  "y": 0,
-  "width": 26,
-  "height": 26,
-  "pixelRatio": 1
- },
- "cam-speed": {
   "x": 448,
   "y": 0,
   "width": 30,
   "height": 30,
   "pixelRatio": 1
  },
- "cam-signal": {
+ "poi-attraction": {
   "x": 480,
   "y": 0,
+  "width": 30,
+  "height": 30,
+  "pixelRatio": 1
+ },
+ "cam-speed": {
+  "x": 0,
+  "y": 32,
+  "width": 30,
+  "height": 30,
+  "pixelRatio": 1
+ },
+ "cam-signal": {
+  "x": 32,
+  "y": 32,
   "width": 24,
   "height": 24,
   "pixelRatio": 1
  },
  "cam-other": {
-  "x": 0,
+  "x": 58,
   "y": 32,
   "width": 24,
   "height": 24,
   "pixelRatio": 1
  },
  "shield-mw-2": {
-  "x": 26,
+  "x": 84,
   "y": 32,
   "width": 26,
   "height": 26,
   "pixelRatio": 1
  },
  "shield-mw-3": {
-  "x": 54,
+  "x": 112,
   "y": 32,
   "width": 33,
   "height": 26,
   "pixelRatio": 1
  },
  "shield-nr-2": {
-  "x": 89,
+  "x": 147,
   "y": 32,
   "width": 24,
   "height": 20,
   "pixelRatio": 1
  },
  "shield-nr-3": {
-  "x": 115,
+  "x": 173,
   "y": 32,
   "width": 31,
   "height": 20,
   "pixelRatio": 1
  },
- "car-chevron": {
-  "x": 148,
+ "car-puck-glow": {
+  "x": 206,
   "y": 32,
+  "width": 96,
+  "height": 96,
+  "pixelRatio": 1
+ },
+ "car-puck-crystal": {
+  "x": 304,
+  "y": 32,
+  "width": 96,
+  "height": 96,
+  "pixelRatio": 1
+ },
+ "car-puck-ring": {
+  "x": 402,
+  "y": 32,
+  "width": 96,
+  "height": 96,
+  "pixelRatio": 1
+ },
+ "car-puck-comet": {
+  "x": 0,
+  "y": 130,
   "width": 96,
   "height": 96,
   "pixelRatio": 1
  },
  "car-sedan": {
-  "x": 246,
-  "y": 32,
+  "x": 98,
+  "y": 130,
   "width": 96,
   "height": 96,
   "pixelRatio": 1
  },
  "car-suv": {
-  "x": 344,
-  "y": 32,
+  "x": 196,
+  "y": 130,
+  "width": 96,
+  "height": 96,
+  "pixelRatio": 1
+ },
+ "car-ev": {
+  "x": 294,
+  "y": 130,
+  "width": 96,
+  "height": 96,
+  "pixelRatio": 1
+ },
+ "car-coupe": {
+  "x": 392,
+  "y": 130,
   "width": 96,
   "height": 96,
   "pixelRatio": 1

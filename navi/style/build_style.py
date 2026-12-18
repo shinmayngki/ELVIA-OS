@@ -20,10 +20,12 @@ GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.
 THEMES = {
     "day": dict(
         bg="#E9EDF2", residential="#E3E8EE", commercial="#E0E4EC", industrial="#E1E3E8",
-        park="#D5E2D9", wood="#CCDDD2", grass="#D9E5DC", sand="#ECEAE2", school="#E5E3EC",
+        park="#CFE3D4", wood="#C3DACB", grass="#D7E7DA", sand="#ECEAE2", school="#E5E3EC",
         hospital="#EBE1E4", water="#A8C3DC", water_line="#8FB0D0", building="#DDE2E9",
         building_top="#EEF1F5", building_side="#D2D8E1", boundary="#9AA6B8",
-        rail="#B9C1CC", tunnel_alpha=0.55, building_alpha=0.9,
+        rail="#B9C1CC", tunnel_alpha=0.55, building_alpha=0.92,
+        bld_low="#D6DCE5", bld_mid="#E2E7EE", bld_high="#F1F4F9", shore="#8DB1D6", glow="#6F96D0", glow_alpha=0.0,
+        sky="#C9DCF3", horizon="#EEF3FA", fog="#E6ECF4", bridge_shadow="#9AA7BA",
         motorway="#8FAED4", motorway_case="#6F8FB8", trunk="#FFFFFF", trunk_case="#AEBACB",
         primary="#FFFFFF", primary_case="#B9C3D1", secondary="#FFFFFF", secondary_case="#C3CBD7",
         minor="#FFFFFF", minor_case="#CDD3DC", service="#F7F8FA",
@@ -33,10 +35,12 @@ THEMES = {
     ),
     "night": dict(
         bg="#0E1424", residential="#111829", commercial="#121A2C", industrial="#111726",
-        park="#102028", wood="#0F1E27", grass="#112029", sand="#16192A", school="#141A2E",
+        park="#0F222B", wood="#0D2029", grass="#11232C", sand="#16192A", school="#141A2E",
         hospital="#171A2D", water="#1A2B4C", water_line="#23396A", building="#1A2234",
         building_top="#26314A", building_side="#161D2E", boundary="#3D4B6E",
-        rail="#2A3450", tunnel_alpha=0.5, building_alpha=0.72,
+        rail="#2A3450", tunnel_alpha=0.5, building_alpha=0.82,
+        bld_low="#161D31", bld_mid="#1E2843", bld_high="#2C3A5E", shore="#2F4C84", glow="#4F82D8", glow_alpha=0.42,
+        sky="#070C1A", horizon="#1F2F5C", fog="#0E1424", bridge_shadow="#05080F",
         motorway="#3F6DB0", motorway_case="#2B4F86", trunk="#435276", trunk_case="#202A44",
         primary="#3B4A6D", primary_case="#1D2640", secondary="#2D3957", secondary_case="#1B233B",
         minor="#263150", minor_case="#182037", service="#1F2944",
@@ -144,6 +148,9 @@ def style(theme):
          "minzoom": 9, "paint": {"line-color": t["water_line"], "line-width": z(9, 0.5, 14, 2, 18, 6)}},
         {"id": "water", "type": "fill", "source": "omt", "source-layer": "water",
          "filter": ["!=", ["get", "brunnel"], "tunnel"], "paint": {"fill-color": t["water"]}},
+        {"id": "water-shore", "type": "line", "source": "omt", "source-layer": "water",
+         "minzoom": 10, "filter": ["!=", ["get", "brunnel"], "tunnel"],
+         "paint": {"line-color": t["shore"], "line-width": z(10, 0.6, 16, 1.8), "line-opacity": 0.8}},
         {"id": "aeroway", "type": "line", "source": "omt", "source-layer": "aeroway", "minzoom": 11,
          "filter": ["==", ["geometry-type"], "LineString"],
          "paint": {"line-color": t["minor_case"], "line-width": z(11, 1, 15, 12)}},
@@ -161,6 +168,14 @@ def style(theme):
          "filter": ["all", cls("rail"), brunnel("tunnel", True)],
          "paint": {"line-color": t["rail"], "line-width": z(14, 4, 18, 8), "line-dasharray": [0.15, 2.5]}},
     ]
+    # 밤: 고속도로·간선도로 빛 번짐 (낮에는 투명)
+    L += [{"id": f"glow-{c}", "type": "line", "source": "omt", "source-layer": "transportation", "minzoom": 6,
+           "filter": ["all", cls(c), brunnel("tunnel", True)],
+           "layout": {"line-join": "round", "line-cap": "round"},
+           "paint": {"line-color": t["motorway"] if c == "motorway" else t["glow"],
+                     "line-width": z(6, 3, 12, 10, 16, 34, 18, 60), "line-blur": z(6, 3, 12, 8, 16, 24, 18, 40),
+                     "line-opacity": t["glow_alpha"] * (1 if c == "motorway" else 0.45)}}
+          for c in ("trunk", "motorway")]
     L += road_layers(t, "road")
     L += [
         # 건물: 저배율 평면, 15 이상 입체(순정 내비식 3D)
@@ -170,11 +185,18 @@ def style(theme):
         {"id": "building-3d", "type": "fill-extrusion", "source": "omt", "source-layer": "building",
          "minzoom": 15, "paint": {
              "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6],
-                                      0, t["building_side"], 60, t["building_top"]],
+                                      0, t["bld_low"], 30, t["bld_mid"], 120, t["bld_high"]],
+             "fill-extrusion-vertical-gradient": True,
              "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
              "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
              "fill-extrusion-opacity": t["building_alpha"]}},
     ]
+    # 다리 그림자: 고가도로가 떠 있는 느낌
+    L += [{"id": "bridge-shadow", "type": "line", "source": "omt", "source-layer": "transportation", "minzoom": 13,
+           "filter": ["all", brunnel("bridge"), cls("motorway", "trunk", "primary", "secondary", "tertiary", "minor")],
+           "layout": {"line-join": "round"},
+           "paint": {"line-color": t["bridge_shadow"], "line-width": z(13, 4, 18, 34), "line-blur": z(13, 2, 18, 10),
+                     "line-translate": [0, 4], "line-opacity": 0.45}}]
     L += road_layers(t, "bridge")
     L += [
         {"id": "water-name", "type": "symbol", "source": "omt", "source-layer": "water_name", "minzoom": 9,
@@ -250,6 +272,9 @@ def style(theme):
                             "attribution": "© OpenStreetMap contributors"},
                     "cameras": {"type": "geojson", "data": CAMERAS,
                                 "attribution": "경찰청 단속카메라 표준데이터"}},
+        "sky": {"sky-color": t["sky"], "horizon-color": t["horizon"], "fog-color": t["fog"],
+                "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35,
+                "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 10, 1, 12, 0]},
         "light": {"anchor": "viewport", "intensity": 0.3 if theme == "day" else 0.2,
                   "color": "#FFFFFF" if theme == "day" else "#C8D3E8", "position": [1.2, 200, 40]},
         "layers": L,
