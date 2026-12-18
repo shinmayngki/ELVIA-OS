@@ -1,0 +1,47 @@
+name: ELVIA Navi enforcement cameras
+# 경찰청 '전국무인교통단속카메라표준데이터'를 받아 내비용으로 정리하고
+# Release(navi-cameras-YYYYMMDD)로 보관한다. 원본이 반기 갱신이라 매월 1일 확인.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 20 1 * *'   # 매월 2일 05:23 (한국시간)
+  push:
+    paths:
+      - 'navi/enforcement/**'
+      - '.github/workflows/navi-cameras.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  cameras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install headless browser
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium
+      - name: Download from data.go.kr
+        run: python navi/enforcement/fetch_cameras.py "$RUNNER_TEMP/cam"
+      - name: Build navi camera data
+        run: |
+          python navi/enforcement/build_cameras.py "$RUNNER_TEMP/cam"
+          cat "$RUNNER_TEMP/cam/report.txt"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/cam"
+          TAG="navi-cameras-$(date -u +%Y%m%d)"
+          FILES="kr-cameras.csv kr-cameras.geojson cameras_raw.csv report.txt"
+          [ -f datacard.md ] && FILES="$FILES datacard.md"
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 단속카메라 $(date -u +%Y-%m-%d)" \
+            --notes "출처: 경찰청·공공데이터포털 전국무인교통단속카메라표준데이터(15028200), 이용허락범위 제한 없음. 고정식만 포함(이동식 제외). 자동 생성." \
+            $FILES
