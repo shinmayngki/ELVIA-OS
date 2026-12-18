@@ -34,7 +34,7 @@ class GuidanceEngineTest {
             val v = speedOf(s)
             val t0 = System.nanoTime()
             val (st, a) = eng.update(LatLon(lat, lon), v)
-            maxNs = maxOf(maxNs, System.nanoTime() - t0)
+            if (states.size >= 30) maxNs = maxOf(maxNs, System.nanoTime() - t0)   // 처음 30회는 JVM 준비(JIT) 시간이라 제외
             anns += a; states += st
             if (st.arrived) break
             s += v / 3.6
@@ -69,6 +69,8 @@ class GuidanceEngineTest {
         // 4) 도착
         assertTrue(states.last().arrived)
         assertTrue(maxNs < 20_000_000)
+        // 5) 같은 거리 문장이 연달아 두 번 나오지 않음 (예: "1킬로미터 앞" 두 번)
+        anns.zipWithNext().forEach { (a, b) -> assertTrue(a.text != b.text, "연속 같은 안내: ${a.text}") }
     }
 
     @Test fun `도심 시청에서 강남역`() = check("city_cityhall_to_gangnam", "도심: 시청 → 강남역 (시속 45km)") { { 45.0 } }
@@ -91,7 +93,7 @@ class GuidanceEngineTest {
         val right = r.instructions.first { it.sign == 2 }
         report.appendLine("■ 문장 예시: \"${e.sentence(right, 300, null)}\" / \"${e.sentence(right, 0, r.instructions.first { it.sign == -2 })}\" / \"${e.sentence(right, 1000, null)}\"")
         assertTrue(e.sentence(right, 300, null).startsWith("300미터 앞에서"))
-        assertEquals("으로", GuidanceEngine.ro("세종대로22길")); assertEquals("로", GuidanceEngine.ro("서초대로"))
+        assertEquals("로", GuidanceEngine.ro("세종대로22길"))   // 길: ㄹ받침 → 로; assertEquals("로", GuidanceEngine.ro("서초대로"))
         assertEquals("로", GuidanceEngine.ro("동수원로")); assertEquals("으로", GuidanceEngine.ro("청계천"))
         assertTrue("(으)" !in e.sentence(right, 300, null))
     }

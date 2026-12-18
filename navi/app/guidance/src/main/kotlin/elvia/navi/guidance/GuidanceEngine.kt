@@ -72,8 +72,12 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
                     // 같은 회전의 더 먼 단계를 이미 지났으면 그 단계들도 말한 것으로 처리
                     stages.filter { it >= due }.forEach { spoken += "${next.fromIdx}:$it" }
                     // 단계 거리보다 한참 가까워진 뒤 처음 안내하게 되면(출발 직후 등) 실제 거리로 말함
-                    val sayM = if (due > 0 && dNext < due - 60) ((dNext + 25) / 50 * 50).coerceAtLeast(50) else due
-                    out += Announcement(sentence(next, sayM, then), due, dNext, next, key)
+                    val late = due > 0 && dNext < due - 60
+                    val sayM = if (late) ((dNext + 25) / 50 * 50).coerceAtLeast(50) else due
+                    // 늦게 시작했는데 바로 다음 단계(1km·500m·300m)가 300m 안에 곧 나오면, 지금은 말하지 않고 그 단계에서 한 번만 말함
+                    val lower = stages.filter { it in 1 until due }.maxOrNull()
+                    val soon = late && lower != null && dNext - lower < 300
+                    if (!soon) out += Announcement(sentence(next, sayM, then), due, dNext, next, key)
                 }
             }
         }
@@ -90,7 +94,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         }
         val head = when (stage) {
             0 -> "잠시 후 "
-            in 1000..Int.MAX_VALUE -> "${stage / 1000}킬로미터 앞에서 "
+            in 1000..Int.MAX_VALUE -> if (stage % 1000 == 0) "${stage / 1000}킬로미터 앞에서 " else "${stage / 1000}.${stage % 1000 / 100}킬로미터 앞에서 "
             else -> "${stage}미터 앞에서 "
         }
         val tail = then?.let { if (stage == 0 || stage <= 300) " 이어서 ${it.action}입니다." else "" } ?: ""
