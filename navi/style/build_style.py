@@ -269,9 +269,13 @@ def style(theme, mode="3d"):
         for l in L:
             if l["id"] == "building-flat":
                 l.pop("maxzoom", None)
-                l["paint"] = {"fill-color": t["bld_mid"] if theme == "day" else t["bld_low"],
-                              "fill-outline-color": t["building_side"], "fill-antialias": True}
-            if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게
+                l["paint"] = {"fill-color": "#D6DCE6" if theme == "day" else "#222B44",      # 바탕과 대비를 키움
+                              "fill-outline-color": "#C2CAD6" if theme == "day" else "#2F3A5A", "fill-antialias": True}
+            if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게, 가게도 더 많이
+                l["filter"] = ["all", ["!=", POI_ICON, ""],
+                               ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
+                                ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 30],
+                                 ["any", ["!", ["in", POI_ICON, ["literal", ["poi-bus", "poi-train"]]]], [">=", ["zoom"], 17.5]]]]]
                 l["layout"]["text-size"] = z(15, 12, 18, 15)
                 l["layout"]["icon-size"] = z(15, 0.9, 18, 1.15)
             if l["id"] == "road-name":
