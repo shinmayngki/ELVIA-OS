@@ -34,7 +34,9 @@ jobs:
           CAM=$(gh release list -R "$GITHUB_REPOSITORY" -L 50 --json tagName -q '.[].tagName' | grep '^navi-cameras-' | sort | tail -1)
           gh release download "$CAM" -R "$GITHUB_REPOSITORY" -p kr-cameras.csv
       - name: Run tests
-        run: gradle test --no-daemon 2>&1 | tee test.log
+        run: |
+          set -o pipefail
+          gradle test --no-daemon 2>&1 | tee test.log
       - name: Publish report
         if: always()
         env:

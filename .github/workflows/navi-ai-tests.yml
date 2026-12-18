@@ -28,7 +28,9 @@ jobs:
         with:
           gradle-version: '8.12'
       - name: Run tests
-        run: gradle test --no-daemon 2>&1 | tee test.log
+        run: |
+          set -o pipefail
+          gradle test --no-daemon 2>&1 | tee test.log
       - name: Publish report
         if: always()
         env:

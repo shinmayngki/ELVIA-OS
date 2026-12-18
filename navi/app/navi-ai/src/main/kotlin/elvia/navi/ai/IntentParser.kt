@@ -46,7 +46,7 @@ object IntentParser {
         }
 
         // 볼륨
-        if (has(t, "소리", "볼륨", "음량", "목소리")) {
+        if (has(t, "소리", "볼륨", "음량", "목소리", "경고음", "안내음")) {
             val target = if (has(t, "경고")) VolumeTarget.WARNING else VolumeTarget.GUIDANCE
             val level = Regex("(\\d+)\\s*(%|퍼센트|단계)?").find(t)?.groupValues?.get(1)?.toIntOrNull()
             val change = when { has(t, "키워", "크게", "올려", "높여") -> +1; has(t, "줄여", "작게", "낮춰", "내려") -> -1; else -> null }

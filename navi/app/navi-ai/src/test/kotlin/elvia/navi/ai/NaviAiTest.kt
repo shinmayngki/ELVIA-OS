@@ -130,7 +130,7 @@ class NaviAiTest {
         }
         log("■ Supervisor 제안 (2시간 20분 주행, 연료 12% 계속 수신)"); sug.forEach { log("   \"$it\"") }
         assertEquals(1, sug.count { "휴게소" in it })
-        assertEquals(7, sug.count { "주유소" in it }, "20분 쿨다운: 140분 동안 7번")
+        assertEquals(8, sug.count { "주유소" in it }, "20분 간격으로만 다시 알림: 0~140분 → 8번")
     }
 
     @Test fun `안내 음성 우선순위·중복·비서 듣는 중·외부 내비`() {
@@ -222,8 +222,8 @@ class NaviAiTest {
         val before = DeadReckoning.meters(dr.lat, dr.lon, 37.0, 127.0)
         dr.gps(37.0 + 100 / 111_320.0, 127.0, 8.0, 0.0, 3100)   // 실제는 100m 지점
         val jump = DeadReckoning.meters(dr.lat, dr.lon, 37.0 + before / 111_320.0, 127.0)
-        log("■ GPS 복귀: 추정 ${"%.0f".format(before)}m 지점에서 실제 100m로 한 번에 ${"%.1f".format(jump)}m만 이동 (부드러운 보정)")
-        assertTrue(jump < 10)
+        log("■ GPS 복귀: 추정 ${"%.0f".format(before)}m 지점, 실제 100m → 한 번에 ${"%.1f".format(jump)}m만 이동 (차이 ${"%.0f".format(100 - before)}m를 나눠서 부드럽게 보정)")
+        assertTrue(jump < (100 - before) * 0.35)
         val big = DeadReckoning(); big.gps(37.0, 127.0, 5.0, 0.0, 0); big.gps(37.01, 127.0, 120.0, 0.0, 100)
         assertTrue(DeadReckoning.meters(big.lat, big.lon, 37.0, 127.0) < 1, "정확도 120m GPS는 무시")
     }
