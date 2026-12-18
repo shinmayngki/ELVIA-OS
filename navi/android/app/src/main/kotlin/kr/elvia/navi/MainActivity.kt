@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }.onFailure { Log.w("ELVIA", "GPS unavailable: $it") }
     }
 
-    override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
+    override fun onRequestPermissionsResult(rc: Int, perms: Array<String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, perms, res)
         if (rc == 7 && res.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startGps()
     }
