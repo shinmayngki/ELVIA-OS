@@ -45,7 +45,7 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
             TurnCard(st, t, Modifier.offset(24.dp, 76.dp))
             SpeedCard(st, t, Modifier.offset(24.dp, 274.dp))
             EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 76.dp))
-            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(470.dp, (-100).dp))
+            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-100).dp))   // 사용자 요청: 왼쪽 끝 (확정 디자인은 가운데 left 470)
         }
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 196.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-100).dp))
