@@ -35,6 +35,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") }
         view.getMapAsync { m ->
             map = m
+            m.prefetchZoomDelta = 0      // 계속 움직이는 주행 화면에서 미리받기 타일이 취소·재요청되며 지도가 안 뜨는 문제 방지
             m.uiSettings.isAttributionEnabled = false; m.uiSettings.isLogoEnabled = false; m.uiSettings.isCompassEnabled = false
             var json = ctx.assets.open("styles/elvia-$themeKey.json").bufferedReader().readText()
             val route = JSONObject(json).optJSONObject("metadata")?.optJSONObject("elvia:route")
@@ -66,7 +67,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     val src = m.style?.getSourceAs<org.maplibre.android.style.sources.VectorSource>("omt")
                     val sf = runCatching { src?.querySourceFeatures(arrayOf("transportation"), null)?.size }.getOrNull()
                     Log.i("ELVIA", "MAPCHECK layers=${m.style?.layers?.size} omtTransportFeatures=$sf rendered features=$n zoom=${m.cameraPosition.zoom} classes=$layers")
-                }, 9000)
+                }, 25000)
                 onReady()
             }
         }
