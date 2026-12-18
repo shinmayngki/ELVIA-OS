@@ -24,18 +24,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Get latest Korea OSM
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd navi/routing
           bash ../latest_osm.sh kr.osm.pbf
-      - name: Get GraphHopper (latest release from Maven Central)
+      - name: Get GraphHopper (latest stable from Maven Central)
         run: |
           cd navi/routing
           V=$(curl -fsSL https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/maven-metadata.xml \
-              | grep -oP '(?<=<release>)[^<]+')
+              | grep -oP '(?<=<version>)[0-9]+\.[0-9]+(?=</version>)' | sort -V | tail -1)   # 정식 버전만
           echo "GraphHopper $V" | tee gh_version.txt
           curl -fsSL -o graphhopper-web.jar \
             "https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/$V/graphhopper-web-$V.jar"
