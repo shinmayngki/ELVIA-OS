@@ -25,7 +25,8 @@ run() {
   adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky|percentile" > "$OUT/${name}_gfx.txt" || true
   adb shell am force-stop $PKG
 }
-run static_day      4 8 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 0 --ez verbose true
+run static_day      2 8 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 0
+run city_realtime   6 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
 run city_day        6 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 5 --ez verbose true
 run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --ez night true  --ef speedup 5
 run residential_day 5 5 --es sim residential_suwon_school_to_station --es theme default --ez night false --ef speedup 5

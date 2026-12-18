@@ -47,7 +47,7 @@ class LocalTileServer(private val dir: File) {
             val n = (b - a + 1).coerceAtLeast(0)
             if (served++ < 40) Log.i("ELVIA", "TILEREQ $name $range -> $n")
             val head = if (range != null) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $a-$b/$len\r\n" else "HTTP/1.1 200 OK\r\n"
-            out.write("${head}Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: $n\r\nConnection: keep-alive\r\n\r\n".toByteArray())
+            out.write("${head}Content-Type: application/octet-stream\r\nCache-Control: public, max-age=31536000, immutable\r\nAccept-Ranges: bytes\r\nContent-Length: $n\r\nConnection: keep-alive\r\n\r\n".toByteArray())
             RandomAccessFile(f, "r").use { raf ->
                 raf.seek(a); val buf = ByteArray(65536); var left = n
                 while (left > 0) { val r = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (r <= 0) break; out.write(buf, 0, r); left -= r }
