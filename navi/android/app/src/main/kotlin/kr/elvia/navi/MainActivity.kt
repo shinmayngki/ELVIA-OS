@@ -63,10 +63,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         super.onCreate(b)
         MapLibre.getInstance(this)
         org.maplibre.android.log.Logger.setVerbosity(if (intent.getBooleanExtra("verbose", false)) org.maplibre.android.log.Logger.VERBOSE else org.maplibre.android.log.Logger.WARN)
+        // 상태바·내비게이션바(독)는 OS 것을 그대로 둔다 — 앱은 그 사이 지도 화면만
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
         themeName = intent.getStringExtra("theme") ?: "default"
         st.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 19 }
         st.mode3d = intent.getStringExtra("mode") == "3d"

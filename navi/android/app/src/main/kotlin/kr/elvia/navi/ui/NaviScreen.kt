@@ -37,24 +37,22 @@ import java.util.Locale
 @Composable
 fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
     val t = if (st.night) Palette.Night else Palette.Day
-    Box(Modifier.fillMaxSize().background(t.bg)) {
-        // 지도 (상단바 56 아래, 독 80 위)
-        AndroidView({ mapView }, Modifier.padding(top = 56.dp, bottom = 80.dp).fillMaxSize())
-        TopBar(t, Modifier.align(Alignment.TopStart))
+    // 상단 상태바·하단 독은 ELVIA OS(시스템)가 그린다 → 앱은 지도 화면만 (디자인 좌표에서 위 56, 아래 80 을 뺀 위치)
+    Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
+        AndroidView({ mapView }, Modifier.fillMaxSize())
         if (st.guiding) {
-            TurnCard(st, t, Modifier.offset(24.dp, 76.dp))
-            SpeedCard(st, t, Modifier.offset(24.dp, 274.dp))
-            CameraChip(st, t, Modifier.offset(24.dp, 366.dp))      // 사용자 요청: 속도 카드 아래 따로
-            EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 76.dp))
-            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-100).dp))   // 사용자 요청: 왼쪽 끝 (확정 디자인은 가운데 left 470)
+            TurnCard(st, t, Modifier.offset(24.dp, 20.dp))
+            SpeedCard(st, t, Modifier.offset(24.dp, 218.dp))
+            CameraChip(st, t, Modifier.offset(24.dp, 310.dp))
+            EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 20.dp))
+            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
         }
-        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 76.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-        MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 196.dp))
-        MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-100).dp))
-        Dock(t, Modifier.align(Alignment.BottomStart))
+        MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
+        MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
     }
 }
 
