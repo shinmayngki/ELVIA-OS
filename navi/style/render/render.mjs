@@ -20,6 +20,9 @@ const VIEWS = [
   ['10_suwon_school_zone', 127.0258, 37.2401, 16.2, 45, 0, 'suv'],
   ['11_yangjae_rest_area', 127.0420, 37.4600, 15.6, 0, 0],
   ['12_sejong_daero_cameras', 126.9768, 37.5660, 15.2, 0, 0],
+  // 실제 주행 화면 거리감: 내 차를 화면 아래쪽에 두고 앞쪽을 넓게 (padding)
+  ['13_drive_close_city', 126.97585, 37.56165, 17.4, 62, 8, 'chevron', 1],
+  ['14_drive_close_highway', 127.1063, 37.4005, 16.7, 62, 202, 'sedan', 1],
 ];
 
 const browser = await chromium.launch({
@@ -29,8 +32,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
 for (const theme of ['day', 'night']) {
-  for (const [name, lon, lat, zoom, pitch, bearing, car] of VIEWS) {
-    await page.goto(`${BASE}/view.html?style=elvia-${theme}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}`);
+  for (const [name, lon, lat, zoom, pitch, bearing, car, pad] of VIEWS) {
+    await page.goto(`${BASE}/view.html?style=elvia-${theme}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;
     await page.screenshot({ path: file });
