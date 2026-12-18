@@ -34,17 +34,18 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
       const slice = (s0, s1) => { const [p0, i0] = at(s0), [p1, i1] = at(s1); return [p0, ...c.slice(i0, i1), p1]; };
       const s = +q.get('s'), sm = cum[+q.get('man')];
       const day = !q.get('style').includes('night');
+      const RC = style.metadata['elvia:route'];   // 테마별 경로선 색 (블루/시그니처)
       const before = map.getLayer('road-name') ? 'road-name' : undefined;
       map.addSource('route-done', { type: 'geojson', data: { type: 'LineString', coordinates: slice(0, s) } });
       map.addSource('route-todo', { type: 'geojson', data: { type: 'LineString', coordinates: slice(s, cum[cum.length-1]) } });
       const w = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 4, 14, 9, 17, 20, 19, 34];
       const wc = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 6, 14, 12, 17, 26, 19, 42];
       map.addLayer({ id: 'route-done', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': day ? '#A9B4C6' : '#3A4660', 'line-width': w } }, before);
+        paint: { 'line-color': RC.done, 'line-width': w } }, before);
       map.addLayer({ id: 'route-case', type: 'line', source: 'route-todo', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': day ? '#1E4FB5' : '#0B1C46', 'line-width': wc } }, before);
+        paint: { 'line-color': RC.case, 'line-width': wc } }, before);
       map.addLayer({ id: 'route', type: 'line', source: 'route-todo', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': day ? '#3D7BFF' : '#4C8DFF', 'line-width': w } }, before);
+        paint: { 'line-color': RC.line, 'line-width': w } }, before);
       // 회전 지점 화살표: 회전 전 35m ~ 회전 후 30m, 끝에 화살촉
       const arr = slice(sm - 38, sm + 32), e1 = arr[arr.length-2], e2 = arr[arr.length-1];
       const kx = Math.cos(e2[1]*Math.PI/180), dx = (e2[0]-e1[0])*kx, dy = e2[1]-e1[1], L = Math.hypot(dx, dy) || 1e-9;
@@ -54,10 +55,10 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
       map.addSource('man', { type: 'geojson', data: { type: 'LineString', coordinates: arr } });
       map.addSource('man-head', { type: 'geojson', data: { type: 'Polygon', coordinates: [[left, tip, right, left]] } });
       map.addLayer({ id: 'man-case', type: 'line', source: 'man', layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#0E2A66', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 9, 18, 22] } }, before);
+        paint: { 'line-color': RC.arrow_case, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 9, 18, 22] } }, before);
       map.addLayer({ id: 'man', type: 'line', source: 'man', layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 5, 18, 14] } }, before);
-      map.addLayer({ id: 'man-head-case', type: 'line', source: 'man-head', paint: { 'line-color': '#0E2A66', 'line-width': 3 } }, before);
+      map.addLayer({ id: 'man-head-case', type: 'line', source: 'man-head', paint: { 'line-color': RC.arrow_case, 'line-width': 3 } }, before);
       map.addLayer({ id: 'man-head', type: 'fill', source: 'man-head', paint: { 'fill-color': '#FFFFFF' } }, before);
       // 길안내 중에는 남은 경로 35m 안의 단속카메라만 표시 (주변 카메라로 화면이 복잡해지지 않게)
       const cams = await (await fetch(location.origin + '/kr-cameras.geojson')).json();

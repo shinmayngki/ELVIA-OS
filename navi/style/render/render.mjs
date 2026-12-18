@@ -42,8 +42,10 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
-for (const theme of ['day', 'night']) {
+// 블루 테마는 전체, 시그니처 테마는 길안내·2D 화면만 (시간 절약)
+for (const theme of ['day', 'night', 'sig-day', 'sig-night']) {
   for (const [name, lon, lat, zoom, pitch, bearing, car, pad, mode, extra] of VIEWS) {
+    if (theme.startsWith('sig') && !/guide|2d|drive/.test(name)) continue;
     await page.goto(`${BASE}/view.html?style=elvia-${theme}${mode === '2d' ? '-2d' : ''}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}${extra ? '&' + extra : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;

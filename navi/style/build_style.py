@@ -49,6 +49,39 @@ THEMES = {
         water_label="#7F9FD0", poi_label="#93A2BF", shield="#22345A", shield_text="#BFD3F5",
         city_label="#E2E9F5",
     ),
+    # ── 시그니처 (처음 디자인: ELVIA Navigation Signature) ── 밝은 회백색 바탕, 흰 도로, 연두 공원, 하늘색 물, 초록 경로
+    "sig-day": dict(
+        bg="#EEF1F1", residential="#ECEFEF", commercial="#EAEDEE", industrial="#E8EBEC",
+        park="#CDEBD3", wood="#C1E4C9", grass="#D5EEDA", sand="#EFEDE6", school="#E9ECEA",
+        hospital="#EEE8E9", water="#AFD8F2", water_line="#93C6EA", building="#E1E5E7",
+        building_top="#F4F6F7", building_side="#D9DEE2", boundary="#A9B1B8",
+        rail="#C3C9CE", tunnel_alpha=0.55, building_alpha=0.9,
+        bld_low="#DEE2E5", bld_mid="#E6E9EC", bld_high="#F1F3F5", shore="#8FC3E7", glow="#6F96D0", glow_alpha=0.0,
+        sky="#DCEAF2", horizon="#F3F6F7", fog="#EEF1F1", bridge_shadow="#A7B0B8",
+        motorway="#FFFFFF", motorway_case="#C4CCD3", trunk="#FFFFFF", trunk_case="#CBD2D8",
+        primary="#FFFFFF", primary_case="#D0D6DB", secondary="#FFFFFF", secondary_case="#D5DADF",
+        minor="#FFFFFF", minor_case="#DCE0E4", service="#F8F9F9",
+        label="#2D3338", label_minor="#5D656C", halo="#F7F9F9", road_label="#4A5157",
+        water_label="#4A8CBE", poi_label="#5B646E", shield="#FFFFFF", shield_text="#2D4F86",
+        city_label="#1E2327", flat_bld="#DCE1E4", flat_bld_line="#CBD1D6",
+        route=dict(line="#2FC688", case="#14A06A", done="#B9C1C8", arrow_case="#0E5A3C"),
+    ),
+    "sig-night": dict(
+        bg="#11161D", residential="#131921", commercial="#141A23", industrial="#131820",
+        park="#132A22", wood="#112720", grass="#152C24", sand="#1A1C20", school="#161B22",
+        hospital="#1B1A1F", water="#163247", water_line="#1E4560", building="#1C222B",
+        building_top="#29313C", building_side="#171C24", boundary="#3D4652",
+        rail="#2B323C", tunnel_alpha=0.5, building_alpha=0.66,
+        bld_low="#161B23", bld_mid="#1C232D", bld_high="#26303C", shore="#25506E", glow="#2FC688", glow_alpha=0.0,
+        sky="#0A0E14", horizon="#1D2A33", fog="#11161D", bridge_shadow="#05070A",
+        motorway="#4A5566", motorway_case="#262D38", trunk="#3E4756", trunk_case="#1F252F",
+        primary="#363E4C", primary_case="#1C222B", secondary="#2D3440", secondary_case="#1A1F27",
+        minor="#272E39", minor_case="#181D24", service="#222832",
+        label="#D3DAE2", label_minor="#97A1AD", halo="#11161D", road_label="#B4BDC8",
+        water_label="#6FA9CF", poi_label="#9BA5B1", shield="#2A3442", shield_text="#CFE0F0",
+        city_label="#E8EDF2", flat_bld="#222A34", flat_bld_line="#2E3743",
+        route=dict(line="#36D394", case="#0B5A3C", done="#3A4452", arrow_case="#0B4A31"),
+    ),
 }
 
 NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]]
@@ -139,9 +172,15 @@ def road_layers(t, kind):
     return case + fill
 
 
+BLUE_ROUTE = {"day": dict(line="#3D7BFF", case="#1E4FB5", done="#A9B4C6", arrow_case="#0E2A66"),
+              "night": dict(line="#4C8DFF", case="#0B1C46", done="#3A4660", arrow_case="#0E2A66")}
+
+
 def style(theme, mode="3d"):
-    """mode: 3d(기울인 주행, 입체 건물) / 2d(위에서 내려다봄, 평면 건물·큰 글자)"""
+    """mode: 3d(기울인 주행, 입체 건물) / 2d(위에서 내려다봄, 평면 건물·큰 글자)
+    theme: day/night = 블루 테마, sig-day/sig-night = 시그니처 테마 (지도 설정에서 선택)"""
     t = THEMES[theme]
+    light = "night" not in theme                      # 낮/밤 (아이콘·조명용)
     L = [
         {"id": "background", "type": "background", "paint": {"background-color": t["bg"]}},
         {"id": "landuse-residential", "type": "fill", "source": "omt", "source-layer": "landuse",
@@ -298,8 +337,8 @@ def style(theme, mode="3d"):
         for l in L:
             if l["id"] == "building-flat":
                 l.pop("maxzoom", None)
-                l["paint"] = {"fill-color": "#D6DCE6" if theme == "day" else "#222B44",      # 바탕과 대비를 키움
-                              "fill-outline-color": "#C2CAD6" if theme == "day" else "#2F3A5A", "fill-antialias": True}
+                l["paint"] = {"fill-color": t.get("flat_bld", "#D6DCE6" if light else "#222B44"),      # 바탕과 대비를 키움
+                              "fill-outline-color": t.get("flat_bld_line", "#C2CAD6" if light else "#2F3A5A"), "fill-antialias": True}
             if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게, 가게도 더 많이
                 l["filter"] = ["all", ["!=", POI_ICON, ""], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
                                ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
@@ -316,10 +355,11 @@ def style(theme, mode="3d"):
                 l["layout"]["icon-size"] = z(15.6, 0.85, 18, 1.15)
     return {
         "version": 8,
-        "name": f"ELVIA {'Day' if theme == 'day' else 'Night'}",
-        "metadata": {"elvia:theme": theme, "attribution": "© OpenStreetMap contributors"},
+        "name": f"ELVIA {'Signature' if theme.startswith('sig') else 'Blue'} {'Day' if light else 'Night'}",
+        "metadata": {"elvia:theme": theme, "elvia:route": t.get("route", BLUE_ROUTE["day" if light else "night"]),
+                     "attribution": "© OpenStreetMap contributors"},
         "glyphs": GLYPHS,
-        "sprite": SPRITE.format(theme=theme),
+        "sprite": SPRITE.format(theme="day" if light else "night"),
         "sources": {"omt": {"type": "vector", "url": TILES,
                             "attribution": "© OpenStreetMap contributors"},
                     "stores": {"type": "vector", "url": STORES, "attribution": "소상공인시장진흥공단 상가정보"},
@@ -328,8 +368,8 @@ def style(theme, mode="3d"):
         "sky": {"sky-color": t["sky"], "horizon-color": t["horizon"], "fog-color": t["fog"],
                 "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35,
                 "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 10, 1, 12, 0]},
-        "light": {"anchor": "viewport", "intensity": 0.3 if theme == "day" else 0.2,
-                  "color": "#FFFFFF" if theme == "day" else "#C8D3E8", "position": [1.2, 200, 40]},
+        "light": {"anchor": "viewport", "intensity": 0.3 if light else 0.2,
+                  "color": "#FFFFFF" if light else "#C8D3E8", "position": [1.2, 200, 40]},
         "layers": L,
     }
 

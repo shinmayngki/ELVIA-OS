@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- ELVIA Navigation Signature 테마 길안내 화면 (처음 디자인 기준)
+     위: 상태바 / 지도 위: 흰 회전 안내 카드, 단속카메라 카드, 다가오는 안전 정보, 구간단속·속도, 도착 시간 / 아래: 독 메뉴
+     ?bg=&theme=day|night&arrow=right&dist=200&street=청계천로&then=&remain=9686&secs=632&speed=32&limit=50
+      &cam=50&camd=300&safe=과속 카메라|300 m|50;신호 단속|1.2 km|S&sec=안성 → 천안 구간|96|4.2|98&now=14:36 -->
+<style>
+:root{--card:#FFFFFF;--text:#1C2127;--sub:#66707B;--line:#E3E7EA;--green:#1FB97A;--green2:#18A86C;--pill:#E8F7F0;--bar:#FFFFFF;
+  --shadow:0 6px 22px rgba(20,30,40,.14);--red:#E5363F}
+body.night{--card:#1B2129;--text:#EEF2F5;--sub:#9AA4AF;--line:#2B333D;--green:#2FCB8B;--green2:#25B57A;--pill:#173A2C;--bar:#151A21;--shadow:0 6px 22px rgba(0,0,0,.5)}
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;overflow:hidden;font-family:'Noto Sans CJK KR','Noto Sans KR',sans-serif;position:relative;color:var(--text);background:#000}
+#map{position:absolute;left:0;top:34px;width:1280px;height:622px;object-fit:cover;object-position:center 60%}
+/* 상태바 */
+.status{position:absolute;left:0;top:0;right:0;height:34px;background:var(--bar);display:flex;align-items:center;padding:0 18px;gap:10px;border-bottom:1px solid var(--line);z-index:3}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-style:italic;font-size:15px;letter-spacing:-.2px}
+.logo i{width:18px;height:18px;border-radius:4px;background:linear-gradient(135deg,#34D399,#10A36B);display:grid;place-items:center;color:#fff;font-style:normal;font-size:12px}
+.tag{font-size:11px;font-weight:700;color:var(--green2);background:var(--pill);padding:2px 8px;border-radius:9px}
+.sicons{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:600;color:var(--text)}
+.sicons svg{width:15px;height:15px}
+/* 카드 공통 */
+.card{position:absolute;background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.tbt{left:16px;top:50px;min-width:300px;padding:12px 18px 12px 14px;display:flex;align-items:center;gap:14px}
+.tbt .ar{width:58px;height:58px}
+.tbt .d{font-size:38px;font-weight:800;letter-spacing:-1px;line-height:1}.tbt .d small{font-size:19px;margin-left:2px;font-weight:700}
+.tbt .s{font-size:15px;color:var(--sub);font-weight:600;margin-top:5px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.then{left:16px;top:138px;padding:7px 14px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--sub)}
+.then svg{width:22px;height:22px}
+.cam{left:345px;top:50px;width:290px;padding:12px 16px;display:flex;gap:14px;align-items:center;border:2px solid var(--red)}
+.ring{width:66px;height:66px;border-radius:50%;border:8px solid var(--red);background:#fff;display:grid;place-items:center;font:800 24px sans-serif;color:#141B22;flex:none}
+.cam .k{font-size:13px;font-weight:700;color:var(--red)}.cam .m{font-size:30px;font-weight:800;line-height:1.1}.cam .m small{font-size:16px}
+.cam .w{font-size:12.5px;color:var(--sub)}.cam .w b{color:var(--red)}
+.safe{right:16px;top:50px;width:300px;padding:12px 14px}
+.safe h4{font-size:12.5px;color:var(--sub);font-weight:700;margin-bottom:6px}
+.safe .r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;font-weight:600}
+.safe .r:first-of-type{border-top:0}
+.safe .ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:800 10px sans-serif;flex:none}
+.safe .ic.c{border:3px solid var(--red);color:#141B22;background:#fff}.safe .ic.s{background:#E9EDF0;color:#4A5560}
+body.night .safe .ic.s{background:#2A323C;color:#C9D1D9}
+.safe .v{margin-left:auto;font-weight:800}
+.sec{left:16px;bottom:78px;width:310px;padding:12px 16px}
+.sec .h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}.sec .h b{background:#1C2127;color:#fff;font-size:11px;padding:2px 6px;border-radius:5px}
+body.night .sec .h b{background:#EEF2F5;color:#1C2127}
+.sec .h span{margin-left:auto;color:var(--sub);font-size:11.5px;font-weight:600}
+.sec .g{display:flex;gap:22px;margin-top:8px;align-items:baseline}
+.sec .g div{font-size:11px;color:var(--sub)}.sec .g div b{display:block;font-size:22px;color:var(--text);font-weight:800}
+.sec .g div b small{font-size:12px;color:var(--sub)}
+.sec .p{height:6px;border-radius:3px;background:var(--line);margin-top:9px;overflow:hidden}.sec .p i{display:block;height:100%;width:70%;background:var(--green);border-radius:3px}
+.spd{left:16px;bottom:78px;padding:9px 16px;display:flex;align-items:center;gap:10px}
+.spd b{font-size:30px;font-weight:800}.spd small{font-size:13px;color:var(--sub)}
+.spd .lim{width:38px;height:38px;border-radius:50%;border:5px solid var(--red);background:#fff;display:grid;place-items:center;font:800 14px sans-serif;color:#141B22}
+.spd .t{font-size:13px;color:var(--sub);font-weight:600}
+.spd.over b{color:var(--red)}
+.eta{right:76px;bottom:78px;padding:10px 16px;display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--sub)}
+.eta b{font-size:22px;color:var(--text);font-weight:800}
+.menu{right:16px;bottom:78px;width:50px;height:50px;display:grid;place-items:center}
+.menu i{display:block;width:20px;height:2.6px;border-radius:2px;background:var(--text);margin:2.5px 0}
+/* 독 */
+.dock{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--bar);border-top:1px solid var(--line);display:flex;align-items:center;padding:0 18px;z-index:3}
+.dk{width:62px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--sub);font-weight:600}
+.dk svg{width:22px;height:22px;stroke:var(--text);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.navpill{margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--pill);color:var(--green2);font-weight:800;font-size:15px;padding:11px 30px;border-radius:12px;border:1.5px solid var(--green)}
+.navpill svg{width:16px;height:16px;fill:var(--green2)}
+.dk.ai .o{width:22px;height:22px;border-radius:50%;border:3px solid #4C8DF6;box-shadow:inset 0 0 0 2px #fff}
+body.night .dk.ai .o{box-shadow:inset 0 0 0 2px var(--bar)}
+</style></head><body>
+<img id="map">
+<div class="status"><div class="logo"><i>E</i>ELVIA Navigation</div><span class="tag">Signature</span>
+  <div class="sicons">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3 3 10.5l7.5 3L14 21z"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
+    <span>☁ 24°C</span><span id="clock"></span></div></div>
+
+<div class="card tbt"><div class="ar" id="arrow"></div><div><div class="d" id="dist"></div><div class="s" id="street"></div></div></div>
+<div class="card then" id="then"></div>
+<div class="card cam" id="cam"><div class="ring" id="camv"></div><div><div class="k">📷 과속 단속 카메라</div><div class="m" id="camd"></div><div class="w" id="camw"></div></div></div>
+<div class="card safe" id="safe"><h4>다가오는 안전 정보</h4></div>
+<div class="card sec" id="sec"></div>
+<div class="card spd" id="spd"></div>
+<div class="card eta" id="eta"></div>
+<div class="card menu"><div><i></i><i></i><i></i></div></div>
+
+<div class="dock">
+  <div class="dk"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>검색</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>경로</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>즐겨찾기</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>더보기</div>
+  <div class="navpill"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L14 21z"/></svg>내비게이션</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>미디어</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>전화</div>
+  <div class="dk ai"><div class="o"></div>ELVIA AI</div>
+  <div class="dk"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></svg>앱</div>
+</div>
+<script>
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+const night=q.get('theme')==='night'; if(night)document.body.classList.add('night');
+$('map').src=q.get('bg');
+const G=night?'#2FCB8B':'#1FB97A';
+const A={
+ right:'<path d="M30 92V52a14 14 0 0 1 14-14h28"/><path d="M64 24l18 14-18 14z" fill="C" stroke="none"/>',
+ left:'<path d="M74 92V52a14 14 0 0 0-14-14H32"/><path d="M40 24L22 38l18 14z" fill="C" stroke="none"/>',
+ 'keep-right':'<path d="M40 92V60c0-10 6-16 14-22l10-8"/><path d="M58 18l20 4-6 19z" fill="C" stroke="none"/><path d="M40 92V40" stroke-opacity=".3"/>',
+ 'keep-left':'<path d="M64 92V60c0-10-6-16-14-22l-10-8"/><path d="M46 18l-20 4 6 19z" fill="C" stroke="none"/><path d="M64 92V40" stroke-opacity=".3"/>',
+ straight:'<path d="M52 92V30"/><path d="M36 34l16-20 16 20z" fill="C" stroke="none"/>',
+ uturn:'<path d="M66 92V44a16 16 0 0 0-32 0v14"/><path d="M20 52l14 18 14-18z" fill="C" stroke="none"/>',
+ arrive:'<circle cx="52" cy="44" r="18"/><path d="M52 62v28"/>'};
+const icon=(k,c=G)=>`<svg viewBox="0 0 104 104" width="100%" height="100%" fill="none" stroke="${c}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">${(A[k]||A.straight).replaceAll('"C"','"'+c+'"')}</svg>`;
+const name={right:'우회전',left:'좌회전','keep-right':'오른쪽 길','keep-left':'왼쪽 길',straight:'직진',uturn:'유턴',arrive:'목적지'};
+const km=d=>d>=1000?(d/1000).toFixed(1)+'<small>km</small>':d+'<small>m</small>';
+const d=+q.get('dist'), ar=q.get('arrow');
+$('arrow').innerHTML=icon(ar);
+$('dist').innerHTML=km(d);
+$('street').textContent=(q.get('street')||'')+(q.get('street')?' '+name[ar]:name[ar]);
+const th=q.get('then');
+if(th)$('then').innerHTML=`이어서 <span style="width:22px;height:22px;display:inline-block">${icon(th,night?'#C9D1D9':'#4A5560')}</span> ${name[th]}`; else $('then').style.display='none';
+// 단속카메라 카드
+const sp=+q.get('speed'), lim=+q.get('limit');
+if(q.get('cam')){ $('camv').textContent=q.get('cam'); $('camd').innerHTML=km(+q.get('camd'));
+  $('camw').innerHTML=sp>+q.get('cam')?`현재 <b>${sp} km/h</b> · 속도를 줄이세요`:`현재 ${sp} km/h · 제한 속도 ${q.get('cam')}`;}
+else $('cam').style.display='none';
+// 다가오는 안전 정보: "이름|거리|아이콘;..." (아이콘: 숫자=제한속도 카메라, S=신호, 그 외 글자)
+if(q.get('safe')) q.get('safe').split(';').forEach(x=>{const [n,v,i]=x.split('|');
+  $('safe').insertAdjacentHTML('beforeend',`<div class="r"><span class="ic ${/^\d+$/.test(i)?'c':'s'}">${i==='S'?'신호':i}</span>${n}<span class="v">${v}</span></div>`)});
+else $('safe').style.display='none';
+// 구간단속 또는 현재 속도
+if(q.get('sec')){ const [t,avg,rem,ok]=q.get('sec').split('|'); $('spd').style.display='none';
+  $('sec').innerHTML=`<div class="h"><b>구간단속</b>${t}<span>제한 ${lim} km/h</span></div><div class="g"><div>구간 평균 속도<b>${avg}<small> km/h</small></b></div><div>남은 거리<b>${rem}<small> km</small></b></div><div>권장 속도<b>${ok}<small> km/h 이하</small></b></div></div><div class="p"><i></i></div>`;}
+else { $('sec').style.display='none';
+  $('spd').innerHTML=`<b>${sp}</b><small>km/h</small>${lim?`<span class="lim">${lim}</span>`:''}<span class="t">${lim&&sp>lim?'제한 속도를 넘었어요':'안전 속도로 주행 중'}</span>`;
+  if(lim&&sp>lim)$('spd').classList.add('over'); }
+// 도착 시간
+const rem=+q.get('remain'), secs=+q.get('secs'), [h,m]=(q.get('now')||'14:36').split(':').map(Number);
+const t=new Date(2026,0,1,h,m+Math.round(secs/60)), hh=t.getHours(), ap=hh<12?'오전':'오후', h12=hh%12||12;
+const mins=Math.round(secs/60), dur=mins>=60?`${Math.floor(mins/60)}시간 ${mins%60}분`:`${mins}분`;
+$('eta').innerHTML=`도착 <b>${ap} ${h12}:${String(t.getMinutes()).padStart(2,'0')}</b> ${dur} · ${(rem/1000).toFixed(1)} km`;
+$('clock').textContent=`${h<12?'오전':'오후'} ${h%12||12}:${String(m).padStart(2,'0')}`;
+</script></body></html>
