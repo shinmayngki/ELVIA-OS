@@ -24,6 +24,19 @@ KEEP = ["무인교통단속카메라관리번호", "시도명", "시군구명", 
         "도로노선방향", "설치장소", "위도", "경도", "단속구분", "제한속도",
         "단속구간위치구분", "과속단속구간길이", "보호구역구분", "설치연도", "데이터기준일자"]
 
+# 코드 설명은 포털 데이터카드에도 없음("코드값 해석 불가"). 아래는 표준의 제공범위 순서
+# (속도·신호·통행위반·불법주정차·기타)와 실제 분포로 추정한 값:
+#  4·3은 제한속도 0이 대부분, 2는 대부분 제한속도가 있음(다기능 신호+과속), 99에 구간단속 다수.
+TYPE = {"1": "속도", "2": "신호", "3": "통행위반", "4": "불법주정차", "99": "기타"}
+ZONE = {"2": "어린이보호구역", "1": "보호구역(기타)", "99": ""}   # 2=어린이: 30km/h 집중으로 확인
+
+def norm(c):
+    """'01'과 '1', '01+02'와 '1+2'처럼 기관마다 다른 표기를 통일."""
+    c = c.strip()
+    if c and all(p.isdigit() for p in c.split("+")):
+        return "+".join(str(int(p)) for p in c.split("+"))
+    return c
+
 def f(x):
     try: return float(str(x).strip())
     except ValueError: return None
@@ -43,10 +56,17 @@ for r in rows:
     seen.add(key)
     rec = {k: (r.get(k) or "").strip() for k in KEEP}
     rec["위도"], rec["경도"] = f"{lat:.7f}", f"{lon:.7f}"
+    for k in ("단속구분", "보호구역구분", "단속구간위치구분", "도로노선방향"):
+        rec[k] = norm(rec[k])
+    rec["단속종류"] = "+".join(TYPE.get(c, "기타") for c in rec["단속구분"].split("+")) if rec["단속구분"] else ""
+    rec["보호구역"] = ZONE.get(rec["보호구역구분"], "")
+    sp = f(rec["제한속도"])
+    rec["과속경고"] = "1" if sp and sp > 0 else "0"   # 제한속도가 있으면 속도 안내 대상
     out.append(rec)
 
+COLS = KEEP + ["단속종류", "보호구역", "과속경고"]
 with open(d / "kr-cameras.csv", "w", newline="", encoding="utf-8") as fp:
-    w = csv.DictWriter(fp, fieldnames=KEEP); w.writeheader(); w.writerows(out)
+    w = csv.DictWriter(fp, fieldnames=COLS); w.writeheader(); w.writerows(out)
 
 feats = [{"type": "Feature",
           "geometry": {"type": "Point", "coordinates": [float(r["경도"]), float(r["위도"])]},
