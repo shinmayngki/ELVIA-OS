@@ -1,0 +1,32 @@
+# ELVIA 내비 GraphHopper 설정 (한국 자동차 경로)
+graphhopper:
+  datareader.file: kr.osm.pbf
+  graph.location: graph-cache
+
+  profiles:
+    - name: car
+      turn_costs:
+        vehicle_types: [motorcar, motor_vehicle]
+        u_turn_costs: 60
+      custom_model_files: [car.json]
+
+  # CH: 휴대폰에서도 빠른 경로 계산용 사전 계산
+  profiles_ch:
+    - profile: car
+  profiles_lm: []
+
+  graph.encoded_values: car_access, car_average_speed, road_access, road_class, road_environment, max_speed, toll, surface
+  import.osm.ignored_highways: footway,cycleway,path,pedestrian,steps,bridleway,construction,proposed
+  prepare.min_network_size: 200
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  graph.dataaccess.default_type: RAM_STORE
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: localhost
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: localhost

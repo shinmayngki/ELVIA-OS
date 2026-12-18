@@ -1,0 +1,61 @@
+name: ELVIA Navi map tiles
+# 최신 navi-osm Release로 한국 오프라인 벡터 지도 타일(PMTiles, OpenMapTiles 규격)을 만들고
+# Release(navi-tiles-YYYYMMDD)로 보관. OSM 주간 갱신이 끝나면 자동 실행.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["ELVIA Navi OSM data"]
+    types: [completed]
+  push:
+    paths:
+      - 'navi/tiles/**'
+      - '.github/workflows/navi-tiles.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  tiles:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Get latest Korea OSM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work && cd work
+          bash ../navi/latest_osm.sh kr.osm.pbf
+      - name: Get Planetiler
+        run: |
+          cd work
+          curl -fsSL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
+          java -jar planetiler.jar --help 2>&1 | head -3 || true
+      - name: Build tiles (z0-14, 한국어 이름 포함)
+        run: |
+          cd work
+          java -Xmx10g -jar planetiler.jar \
+            --osm-path=kr.osm.pbf --download \
+            --languages=ko,en \
+            --maxzoom=14 \
+            --output=korea.pmtiles --force 2>&1 | tail -30
+      - name: Verify tiles
+        run: python3 navi/tiles/verify_pmtiles.py work/korea.pmtiles work/tiles_check.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          OSM=$(cat kr.osm.pbf.tag)
+          TAG="navi-tiles-$(date -u +%Y%m%d)"
+          sha256sum korea.pmtiles > SHA256SUMS.txt
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 지도 타일 $(date -u +%Y-%m-%d)" \
+            --notes "Planetiler OpenMapTiles 규격 벡터 타일, z0-14, name:ko 포함, 원본 $OSM. 지도 화면에 '© OpenStreetMap contributors' 표기 필수. 검증 결과는 tiles_check.txt" \
+            korea.pmtiles tiles_check.txt SHA256SUMS.txt

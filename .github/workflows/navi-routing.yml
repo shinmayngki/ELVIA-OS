@@ -1,0 +1,67 @@
+name: ELVIA Navi routing graph
+# 최신 navi-osm Release로 GraphHopper 자동차 경로 그래프를 만들고 실제 경로 시험 후
+# Release(navi-routing-YYYYMMDD)로 보관. OSM 주간 갱신이 끝나면 자동 실행.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["ELVIA Navi OSM data"]
+    types: [completed]
+  push:
+    paths:
+      - 'navi/routing/**'
+      - '.github/workflows/navi-routing.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  graph:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Get latest Korea OSM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd navi/routing
+          bash ../latest_osm.sh kr.osm.pbf
+      - name: Get GraphHopper (latest release from Maven Central)
+        run: |
+          cd navi/routing
+          V=$(curl -fsSL https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/maven-metadata.xml \
+              | grep -oP '(?<=<release>)[^<]+')
+          echo "GraphHopper $V" | tee gh_version.txt
+          curl -fsSL -o graphhopper-web.jar \
+            "https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/$V/graphhopper-web-$V.jar"
+      - name: Import graph
+        run: |
+          cd navi/routing
+          java -Xmx12g -jar graphhopper-web.jar import config.yml 2>&1 | tail -40
+          du -sh graph-cache
+      - name: Route smoke test
+        run: |
+          cd navi/routing
+          java -Xmx12g -jar graphhopper-web.jar server config.yml > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs localhost:8989/health && break; sleep 5; done
+          python3 smoke_test.py routing_test.txt
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd navi/routing
+          OSM=$(cat kr.osm.pbf.tag)
+          TAG="navi-routing-$(date -u +%Y%m%d)"
+          tar -cf - graph-cache | zstd -19 -T0 -o kr-graph-car.tar.zst
+          sha256sum kr-graph-car.tar.zst > SHA256SUMS.txt
+          ls -lh kr-graph-car.tar.zst
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 경로 그래프 $(date -u +%Y-%m-%d)" \
+            --notes "$(cat gh_version.txt), 원본 $OSM, 자동차(회전 제한·유턴 비용 반영, CH 사전계산). 데이터 © OpenStreetMap contributors (ODbL). 시험 결과는 routing_test.txt" \
+            kr-graph-car.tar.zst config.yml routing_test.txt gh_version.txt SHA256SUMS.txt
