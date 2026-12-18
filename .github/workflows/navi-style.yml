@@ -35,6 +35,7 @@ jobs:
           gh release download "$CAM" -R "$GITHUB_REPOSITORY" -p kr-cameras.geojson -D work/site
           ST=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-stores-' | sort | tail -1)
           gh release download "$ST" -R "$GITHUB_REPOSITORY" -p kr-stores.pmtiles -D work/site
+          mkdir -p work/site/routes && gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D work/site/routes
           cp navi/style/sprites/sprite-* work/site/
       - name: Install renderer
         run: |

@@ -30,6 +30,10 @@ const VIEWS = [
   ['17_2d_city', 126.97585, 37.56165, 17.3, 0, 8, 'arrow-glow', 1, '2d'],
   ['18_2d_residential', 127.02650, 37.23975, 17.0, 0, 298, 'sedan', 1, '2d'],
   ['19_2d_bg_city', 126.97585, 37.56165, 17.3, 0, 8, '', 1, '2d'],
+  // 길안내 화면: 실제 경로 + 다음 회전 전 지점 (navi-guidance-sample)
+  ['20_guide_city', 126.978066, 37.568186, 17.0, 60, 94, 'arrow-glow', 1, '3d', 'route=city_cityhall_to_gangnam&s=267&man=7'],
+  ['21_guide_residential', 127.031485, 37.244963, 16.8, 0, 24, 'sedan', 1, '2d', 'route=residential_suwon_school_to_station&s=815&man=8'],
+  ['22_guide_highway', 127.112974, 37.389757, 15.6, 60, 180, 'arrow-glow', 1, '3d', 'route=highway_pangyo_to_yeongtong&s=600&man=19'],
 ];
 
 const browser = await chromium.launch({
@@ -39,8 +43,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
 for (const theme of ['day', 'night']) {
-  for (const [name, lon, lat, zoom, pitch, bearing, car, pad, mode] of VIEWS) {
-    await page.goto(`${BASE}/view.html?style=elvia-${theme}${mode === '2d' ? '-2d' : ''}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}`);
+  for (const [name, lon, lat, zoom, pitch, bearing, car, pad, mode, extra] of VIEWS) {
+    await page.goto(`${BASE}/view.html?style=elvia-${theme}${mode === '2d' ? '-2d' : ''}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}${extra ? '&' + extra : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;
     await page.screenshot({ path: file });

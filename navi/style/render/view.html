@@ -21,7 +21,45 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
     fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
   });
   if (q.get('pad')) map.setPadding({ top: 340, bottom: 0, left: 0, right: 0 });  // 내 차를 화면 아래쪽에
-  map.on('load', () => {
+  map.on('load', async () => {
+    const rname = q.get('route');
+    if (rname) {  // 길안내: 경로선(지나온 부분 회색) + 회전 지점 화살표
+      const r = await (await fetch('routes/' + rname + '.json')).json();
+      const c = r.coordinates, cum = [0];
+      const m = (a, b) => Math.hypot((b[1]-a[1])*111320, (b[0]-a[0])*111320*Math.cos(a[1]*Math.PI/180));
+      for (let i = 1; i < c.length; i++) cum.push(cum[i-1] + m(c[i-1], c[i]));
+      const at = (s) => { let i = cum.findIndex(v => v >= s); if (i < 1) i = s <= 0 ? 1 : c.length - 1;
+        const f = Math.max(0, Math.min(1, (s - cum[i-1]) / Math.max(cum[i] - cum[i-1], 1e-6)));
+        return [[c[i-1][0] + (c[i][0]-c[i-1][0])*f, c[i-1][1] + (c[i][1]-c[i-1][1])*f], i]; };
+      const slice = (s0, s1) => { const [p0, i0] = at(s0), [p1, i1] = at(s1); return [p0, ...c.slice(i0, i1), p1]; };
+      const s = +q.get('s'), sm = cum[+q.get('man')];
+      const day = !q.get('style').includes('night');
+      const before = map.getLayer('road-name') ? 'road-name' : undefined;
+      map.addSource('route-done', { type: 'geojson', data: { type: 'LineString', coordinates: slice(0, s) } });
+      map.addSource('route-todo', { type: 'geojson', data: { type: 'LineString', coordinates: slice(s, cum[cum.length-1]) } });
+      const w = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 4, 14, 9, 17, 20, 19, 34];
+      const wc = ['interpolate', ['exponential', 1.5], ['zoom'], 10, 6, 14, 12, 17, 26, 19, 42];
+      map.addLayer({ id: 'route-done', type: 'line', source: 'route-done', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': day ? '#A9B4C6' : '#3A4660', 'line-width': w } }, before);
+      map.addLayer({ id: 'route-case', type: 'line', source: 'route-todo', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': day ? '#1E4FB5' : '#0B1C46', 'line-width': wc } }, before);
+      map.addLayer({ id: 'route', type: 'line', source: 'route-todo', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': day ? '#3D7BFF' : '#4C8DFF', 'line-width': w } }, before);
+      // 회전 지점 화살표: 회전 전 35m ~ 회전 후 30m, 끝에 화살촉
+      const arr = slice(sm - 38, sm + 32), e1 = arr[arr.length-2], e2 = arr[arr.length-1];
+      const kx = Math.cos(e2[1]*Math.PI/180), dx = (e2[0]-e1[0])*kx, dy = e2[1]-e1[1], L = Math.hypot(dx, dy) || 1e-9;
+      const ux = dx/L, uy = dy/L, hl = 13/111320, hw = 10/111320;
+      const tip = [e2[0] + ux*hl/kx, e2[1] + uy*hl];
+      const left = [e2[0] - uy*hw/kx, e2[1] + ux*hw], right = [e2[0] + uy*hw/kx, e2[1] - ux*hw];
+      map.addSource('man', { type: 'geojson', data: { type: 'LineString', coordinates: arr } });
+      map.addSource('man-head', { type: 'geojson', data: { type: 'Polygon', coordinates: [[left, tip, right, left]] } });
+      map.addLayer({ id: 'man-case', type: 'line', source: 'man', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#0E2A66', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 9, 18, 22] } }, before);
+      map.addLayer({ id: 'man', type: 'line', source: 'man', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 5, 18, 14] } }, before);
+      map.addLayer({ id: 'man-head-case', type: 'line', source: 'man-head', paint: { 'line-color': '#0E2A66', 'line-width': 3 } }, before);
+      map.addLayer({ id: 'man-head', type: 'fill', source: 'man-head', paint: { 'fill-color': '#FFFFFF' } }, before);
+    }
     const car = q.get('car');
     if (car) {  // 주행 시점: 화면 중앙에 내 차 아이콘 (지면에 눕혀 진행 방향으로 회전)
       map.addSource('me', { type: 'geojson', data: { type: 'Point', coordinates: [+q.get('lon'), +q.get('lat')] } });
