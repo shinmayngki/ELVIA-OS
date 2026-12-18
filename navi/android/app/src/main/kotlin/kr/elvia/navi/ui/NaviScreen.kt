@@ -92,7 +92,8 @@ private fun clock(): String {
 @Composable
 fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
     val shape = RoundedCornerShape(22.dp)
-    Column(m.width(440.dp).card(t, shape).padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)) {
+    // 글자 길이에 맞춰 늘고 줄어듦 (최소 240, 최대 560)
+    Column(m.widthIn(min = 240.dp, max = 560.dp).width(IntrinsicSize.Max).card(t, shape).padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val (ic, flip) = Ic.turn(st.sign)
             Ico(ic, 76.dp, t.a, flip)
