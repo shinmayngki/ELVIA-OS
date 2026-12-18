@@ -18,6 +18,8 @@ async function walk(node, sc){            // node의 자식들을 처리해 새 
     if(tag==='sc-if'){ if(valOf(ch.getAttribute('value'),sc)) out.push(...await walk(ch, sc)); continue; }
     if(tag==='sc-for'){ const list=valOf(ch.getAttribute('list'),sc)||[]; const as=ch.getAttribute('as')||'item';
       let i=0; for(const it of list){ out.push(...await walk(ch, {...sc, [as]: it, index: i, [as+'Index']: i})); i++; } continue; }
+    if(tag==='dc-import' && ch.getAttribute('name')==='Map' && window.MAPBG){   // 실제 지도 렌더로 바꿔 끼우기
+      const img=document.createElement('img'); img.src=window.MAPBG; img.style.cssText='display:block;width:100%;height:100%;object-fit:cover;object-position:'+(window.MAPPOS||'center 70%'); out.push(img); continue; }
     if(tag==='dc-import'){ const p={}; for(const a of ch.attributes){ if(a.name==='name'||a.name.startsWith('hint')) continue; p[a.name]=valOf(a.value,sc); }
       const t=document.createElement('template'); t.innerHTML=await render(ch.getAttribute('name'), p); out.push(...t.content.childNodes); continue; }
     const el=ch.cloneNode(false);
@@ -41,5 +43,10 @@ async function render(name, props){
   const box=document.createElement('div'); nodes.forEach(n=>box.appendChild(n));
   return helmet + box.innerHTML;
 }
-window.go=async(name)=>{ document.getElementById('root').innerHTML=await render(name,{}); await document.fonts.ready; return true; };
+window.go=async(name, o={})=>{ window.MAPBG=o.mapbg||null; window.MAPPOS=o.mappos;
+  let h=await render(name, o.props||{});
+  for(const [a,b] of (o.rep||[])) h=h.split(a).join(b);          // 문구·아이콘 바꾸기 (실제 경로 값)
+  document.getElementById('root').innerHTML=h; await document.fonts.ready;
+  await Promise.all([...document.images].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;})));
+  return true; };
 </script></body></html>
