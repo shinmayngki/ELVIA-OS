@@ -34,7 +34,8 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
     private val spoken = HashSet<String>()
 
     private val turnStarts: List<Pair<Instruction, Double>> =
-        route.instructions.drop(1).map { it to route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
+        route.instructions.drop(1).filter { it.sign != 0 }        // 방향이 안 바뀌는 '직진'은 안내하지 않음
+            .map { it to route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
 
     fun update(pos: LatLon, speedKmh: Double): Pair<GuidanceState, List<Announcement>> {
         val (s, off, snapped) = snap(pos)
@@ -70,7 +71,9 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
                 if (key !in spoken && !skip1k) {
                     // 같은 회전의 더 먼 단계를 이미 지났으면 그 단계들도 말한 것으로 처리
                     stages.filter { it >= due }.forEach { spoken += "${next.fromIdx}:$it" }
-                    out += Announcement(sentence(next, due, then), due, dNext, next, key)
+                    // 단계 거리보다 한참 가까워진 뒤 처음 안내하게 되면(출발 직후 등) 실제 거리로 말함
+                    val sayM = if (due > 0 && dNext < due - 60) ((dNext + 25) / 50 * 50).coerceAtLeast(50) else due
+                    out += Announcement(sentence(next, sayM, then), due, dNext, next, key)
                 }
             }
         }
@@ -83,7 +86,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         val act = when (ins.sign) {
             4 -> "목적지입니다"; 5 -> "경유지입니다"
             -7, 7 -> (street?.let { "${it} 방향 " } ?: "") + "${ins.action}로 가세요"
-            else -> (street?.let { "${it}(으)로 " } ?: "") + "${ins.action}입니다"
+            else -> (street?.let { "${it}${ro(it)} " } ?: "") + "${ins.action}입니다"
         }
         val head = when (stage) {
             0 -> "잠시 후 "
@@ -118,6 +121,13 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
     }
 
     companion object {
+        /** 받침에 맞는 조사: 받침 없거나 ㄹ받침 → "로", 그 외 받침 → "으로" (숫자·영문은 읽는 소리 기준) */
+        fun ro(word: String): String {
+            val c = word.trim().lastOrNull() ?: return "로"
+            if (c in '가'..'힣') { val jong = (c - '가') % 28; return if (jong == 0 || jong == 8) "로" else "으로" }
+            if (c.isDigit()) return if (c in "136780") "으로" else "로"   // 일·삼·육·칠·팔·영 → 받침
+            return if (c.lowercaseChar() in "lmnr") "으로" else "로"
+        }
         fun arrowFor(sign: Int): String = when (sign) {
             -98, -8, 8 -> "uturn"; -7 -> "keep-left"; 7 -> "keep-right"; -3 -> "sharp-left"; -2 -> "left"; -1 -> "slight-left"
             1 -> "slight-right"; 2 -> "right"; 3 -> "sharp-right"; 4 -> "arrive"; 6 -> "roundabout"; else -> "straight"

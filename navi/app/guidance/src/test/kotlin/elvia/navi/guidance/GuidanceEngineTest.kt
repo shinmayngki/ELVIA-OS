@@ -58,7 +58,7 @@ class GuidanceEngineTest {
         // 1) 같은 안내 두 번 없음
         assertEquals(anns.size, anns.map { it.key }.toSet().size, "중복 안내")
         // 2) 모든 회전(직진 제외)에 '잠시 후' 안내가 있음 — 아주 짧게 이어지는 회전은 '이어서'로 합쳐질 수 있음
-        val turns = r.instructions.drop(1).filter { it.isTurn && it.sign != 4 }
+        val turns = r.instructions.drop(1).filter { it.isTurn && it.sign != 4 }   // 직진(0) 제외
         val nowSaid = anns.filter { it.stageM == 0 }.map { it.instruction.fromIdx }.toSet()
         val chained = anns.flatMap { a -> listOfNotNull(r.instructions.firstOrNull { it.fromIdx > a.instruction.fromIdx && "이어서" in a.text }) }.map { it.fromIdx }.toSet()
         val missing = turns.filter { it.fromIdx !in nowSaid && it.fromIdx !in chained }
@@ -91,5 +91,8 @@ class GuidanceEngineTest {
         val right = r.instructions.first { it.sign == 2 }
         report.appendLine("■ 문장 예시: \"${e.sentence(right, 300, null)}\" / \"${e.sentence(right, 0, r.instructions.first { it.sign == -2 })}\" / \"${e.sentence(right, 1000, null)}\"")
         assertTrue(e.sentence(right, 300, null).startsWith("300미터 앞에서"))
+        assertEquals("으로", GuidanceEngine.ro("세종대로22길")); assertEquals("로", GuidanceEngine.ro("서초대로"))
+        assertEquals("로", GuidanceEngine.ro("동수원로")); assertEquals("으로", GuidanceEngine.ro("청계천"))
+        assertTrue("(으)" !in e.sentence(right, 300, null))
     }
 }
