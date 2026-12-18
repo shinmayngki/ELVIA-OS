@@ -1,0 +1,210 @@
+package elvia.navi.routing
+
+import elvia.navi.guidance.Instruction
+import elvia.navi.guidance.LatLon
+import elvia.navi.guidance.Route
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+
+/** 도로 위 한 점: 방향 간선 e 위, 출발 노드에서 along 미터 */
+data class Snap(val edge: Int, val along: Double, val edgeLen: Double, val dist: Double, val lat: Double, val lon: Double, val bearing: Double)
+
+/**
+ * 기기 안 경로 계산 (인터넷 없이).
+ * - 방향 간선 단위 A* → 회전 제한(금지/only)과 유턴 금지를 정확히 지킴
+ * - 비용: 이동 시간(초) + 회전 비용 (좌회전 8초, 우회전 3초, 유턴 금지)
+ * - 출발점은 진행 방향과 맞는 도로로 붙임 (반대 차로로 잘못 붙지 않게)
+ */
+class Router(val g: RoadGraph) {
+    private val dist = FloatArray(g.edgeCount); private val prev = IntArray(g.edgeCount); private val stamp = IntArray(g.edgeCount)
+    private var gen = 0
+    var lastSettled = 0; private set
+
+    /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
+    fun snap(lat: Double, lon: Double, heading: Double = -1.0, maxDist: Double = 60.0): Snap? {
+        var best: Snap? = null; var bestScore = Double.MAX_VALUE
+        for (e0 in g.edgesNear(lat, lon)) for (e in listOf(e0, reverseOf(e0))) {
+            if (e < 0) continue
+            val src = g.source(e); val geo = g.geometry(e, src)
+            var acc = 0.0
+            for (i in 0 until geo.size - 1) {
+                val a = geo[i]; val b = geo[i + 1]
+                val kx = 111_320.0 * cos(Math.toRadians(a[0])); val ky = 111_320.0
+                val bx = (b[1] - a[1]) * kx; val by = (b[0] - a[0]) * ky; val px = (lon - a[1]) * kx; val py = (lat - a[0]) * ky
+                val l2 = bx * bx + by * by; val t = if (l2 > 0) ((px * bx + py * by) / l2).coerceIn(0.0, 1.0) else 0.0
+                val d = Math.hypot(px - bx * t, py - by * t); val segLen = Math.sqrt(l2)
+                if (d <= maxDist) {
+                    val brg = (Math.toDegrees(atan2(bx, by)) + 360) % 360
+                    val diff = if (heading < 0) 0.0 else abs(((brg - heading + 540) % 360) - 180)
+                    val score = d + (if (diff > 100) 1000.0 else diff * 0.3)
+                    if (score < bestScore) { bestScore = score; best = Snap(e, acc + segLen * t, g.lengthM(e), d, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, brg) }
+                }
+                acc += segLen
+            }
+        }
+        return best
+    }
+
+    /** 같은 도로의 반대 방향 간선 (일방통행이면 -1) */
+    fun reverseOf(e: Int): Int {
+        val s = g.source(e); val t = g.target(e); val w = g.wayId(e); val len = g.lengthM(e)
+        for (r in g.firstEdge(t) until g.lastEdge(t)) if (g.target(r) == s && g.wayId(r) == w && abs(g.lengthM(r) - len) < 0.5) return r
+        return -1
+    }
+
+    private fun cost(e: Int) = (g.lengthM(e) / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat()
+    private fun bearingOut(e: Int): Double { val geo = g.geometry(e); val a = geo[0]; val b = geo[1]; return brg(a, b) }
+    private fun bearingIn(e: Int): Double { val geo = g.geometry(e); val a = geo[geo.size - 2]; val b = geo[geo.size - 1]; return brg(a, b) }
+    private fun brg(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
+    private fun turnDelta(ein: Int, eout: Int): Double = ((bearingOut(eout) - bearingIn(ein) + 540) % 360) - 180
+
+    private fun turnCost(ein: Int, eout: Int): Float {
+        val d = turnDelta(ein, eout)
+        return when { abs(d) < 30 -> 0f; d > 0 -> 3f; else -> 8f }   // 오른쪽 + / 왼쪽 -
+    }
+
+    /** from → to 경로 (간선 목록). 못 찾으면 null */
+    fun searchEdges(from: Snap, to: Snap, maxSettled: Int = 4_000_000): List<Int>? {
+        if (from.edge == to.edge && to.along >= from.along) return listOf(from.edge)
+        gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); gen = 1 }
+        val tLat = g.lat(g.source(to.edge)); val tLon = g.lon(g.source(to.edge))
+        val vmax = 110 / 3.6
+        val heap = Heap(1 shl 16)
+        val startCost = ((from.edgeLen - from.along) / (g.speedKmh(from.edge).coerceAtLeast(5) / 3.6)).toFloat()
+        dist[from.edge] = startCost; prev[from.edge] = -1; stamp[from.edge] = gen
+        heap.push(from.edge, startCost)
+        var settled = 0
+        while (heap.size > 0) {
+            val e = heap.popId(); val de = dist[e]
+            if (++settled > maxSettled) break
+            val v = g.target(e)
+            if (v == g.source(to.edge)) {           // 도착 간선 시작점에 도착
+                val path = ArrayList<Int>(); var x = e; while (x >= 0) { path += x; x = prev[x] }
+                path.reverse(); path += to.edge; lastSettled = settled; return path
+            }
+            val onlyNext = g.only[e]; val ban = g.banned[e]; val back = g.source(e)
+            for (f in g.firstEdge(v) until g.lastEdge(v)) {
+                if (onlyNext != null && f != onlyNext) continue
+                if (ban != null && ban.contains(f)) continue
+                if (g.target(f) == back && g.wayId(f) == g.wayId(e) && g.lastEdge(v) - g.firstEdge(v) > 1) continue   // 유턴 금지 (막다른 길 제외)
+                val nd = de + cost(f) + turnCost(e, f)
+                if (stamp[f] != gen || nd < dist[f]) {
+                    dist[f] = nd; prev[f] = e; stamp[f] = gen
+                    val t = g.target(f)
+                    val h = (RoadGraph.meters(g.lat(t), g.lon(t), tLat, tLon) / vmax).toFloat()
+                    heap.push(f, nd + h)
+                }
+            }
+        }
+        lastSettled = settled; return null
+    }
+
+    /** 위치 → 위치 경로를 길안내용 Route 로 */
+    fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0): Route? {
+        val a = snap(fromLat, fromLon, heading) ?: return null
+        val b = snap(toLat, toLon) ?: return null
+        val edges = searchEdges(a, b) ?: return null
+        return toRoute(edges, a, b)
+    }
+
+    fun toRoute(edges: List<Int>, a: Snap, b: Snap): Route {
+        val coords = ArrayList<LatLon>(); val edgeStartIdx = IntArray(edges.size)
+        val maxSpeed = ArrayList<Triple<Int, Int, Int?>>(); val streets = ArrayList<Triple<Int, Int, String>>()
+        for ((k, e) in edges.withIndex()) {
+            val geo = g.geometry(e)
+            var pts = geo.map { LatLon(it[0], it[1]) }
+            // 첫 간선은 출발점부터, 마지막 간선은 도착점까지 자르기
+            if (k == 0) pts = cut(pts, a.along, Double.MAX_VALUE, LatLon(a.lat, a.lon), null)
+            if (k == edges.size - 1) pts = cut(pts, if (k == 0) 0.0 else 0.0, if (k == 0) b.along - a.along else b.along, null, LatLon(b.lat, b.lon))
+            val start = if (coords.isEmpty()) 0 else coords.size - 1
+            if (coords.isNotEmpty()) pts = pts.drop(1)
+            edgeStartIdx[k] = start; coords += pts
+            val end = coords.size - 1
+            maxSpeed += Triple(start, end, g.speedKmh(e)); streets += Triple(start, end, g.displayName(e))
+        }
+        val ins = ArrayList<Instruction>()
+        var curStart = 0; var curSign = 0; var curStreet = g.displayName(edges[0]); var curExit: Int? = null
+        fun close(endIdx: Int) {
+            val d = segLen(coords, curStart, endIdx)
+            val t = (d / ((maxSpeed.firstOrNull { curStart >= it.first && curStart < it.second }?.third ?: 40) / 3.6)).roundToInt()
+            ins += Instruction(curSign, text(curSign, curStreet, curExit), curStreet, d.roundToInt(), t, curStart, endIdx, curExit)
+        }
+        var k = 1
+        while (k < edges.size) {
+            val ein = edges[k - 1]; val eout = edges[k]; val v = g.source(eout)
+            val degree = g.lastEdge(v) - g.firstEdge(v)
+            val delta = turnDelta(ein, eout)
+            val name = g.displayName(eout)
+            if (g.isRoundabout(eout) && !g.isRoundabout(ein)) {          // 회전교차로: 나가는 출구 수 세기
+                var exits = 0; var j = k
+                while (j < edges.size && g.isRoundabout(edges[j])) { val n = g.target(edges[j]); if (g.lastEdge(n) - g.firstEdge(n) > 1) exits++; j++ }
+                close(edgeStartIdx[k]); curStart = edgeStartIdx[k]; curSign = 6; curExit = exits.coerceAtLeast(1)
+                curStreet = if (j < edges.size) g.displayName(edges[j]) else name; k = j.coerceAtLeast(k + 1); continue
+            }
+            val alternatives = (g.firstEdge(v) until g.lastEdge(v)).filter { it != eout && g.target(it) != g.source(ein) }
+            val sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4)
+            val nameChanged = name.isNotBlank() && name != curStreet
+            if (degree > 1 && (sign != 0 || nameChanged) || curSign == 6) {
+                if (sign != 0 || nameChanged || curSign == 6) {
+                    close(edgeStartIdx[k]); curStart = edgeStartIdx[k]; curSign = sign; curStreet = name; curExit = null
+                }
+            }
+            k++
+        }
+        close(coords.size - 1)
+        ins += Instruction(4, "도착", "", 0, 0, coords.size - 1, coords.size - 1)
+        return Route(coords, ins, maxSpeed, streets)
+    }
+
+    /** 회전 각도 → GraphHopper 방식 부호 (+ 오른쪽 / - 왼쪽) */
+    private fun signFor(delta: Double, others: List<Double>, major: Boolean): Int {
+        val a = abs(delta)
+        if (a < 25) {
+            // 갈림길에서 비슷한 방향 길이 또 있으면 '오른쪽/왼쪽 길 유지'
+            val close = others.filter { abs(it) < 50 }
+            if (close.isNotEmpty() && major) return if (close.all { it < delta }) 7 else if (close.all { it > delta }) -7 else 0
+            return 0
+        }
+        val s = when { a < 60 -> 1; a < 135 -> 2; else -> 3 }
+        return if (delta > 0) s else -s
+    }
+
+    private fun text(sign: Int, street: String, exit: Int?): String {
+        val act = Instruction(sign, "", street, 0, 0, 0, 0, exit).action
+        return if (street.isBlank()) act else "$street 방면 $act"
+    }
+
+    private fun segLen(c: List<LatLon>, a: Int, b: Int): Double { var d = 0.0; for (i in a until b) d += Route.dist(c[i], c[i + 1]); return d }
+
+    /** 점 목록을 [from, to] 미터 구간으로 자름 */
+    private fun cut(pts: List<LatLon>, from: Double, to: Double, startPt: LatLon?, endPt: LatLon?): List<LatLon> {
+        val out = ArrayList<LatLon>(); var acc = 0.0
+        if (startPt != null) out += startPt
+        for (i in 0 until pts.size - 1) {
+            val l = Route.dist(pts[i], pts[i + 1]); val s0 = acc; val s1 = acc + l
+            if (s1 > from && s0 < to) { if (s1 <= to) out += pts[i + 1] else break }
+            acc = s1
+        }
+        if (endPt != null) out += endPt
+        if (out.size < 2) return listOf(startPt ?: pts.first(), endPt ?: pts.last())
+        return out
+    }
+
+    /** 최소 힙 (간선번호, 우선순위) */
+    private class Heap(cap: Int) {
+        var ids = IntArray(cap); var keys = FloatArray(cap); var size = 0
+        fun push(id: Int, k: Float) {
+            if (size == ids.size) { ids = ids.copyOf(size * 2); keys = keys.copyOf(size * 2) }
+            var i = size++; while (i > 0) { val p = (i - 1) / 2; if (keys[p] <= k) break; ids[i] = ids[p]; keys[i] = keys[p]; i = p }
+            ids[i] = id; keys[i] = k
+        }
+        fun popId(): Int {
+            val top = ids[0]; size--; if (size == 0) return top
+            val id = ids[size]; val k = keys[size]; var i = 0
+            while (true) { var c = 2 * i + 1; if (c >= size) break; if (c + 1 < size && keys[c + 1] < keys[c]) c++; if (keys[c] >= k) break; ids[i] = ids[c]; keys[i] = keys[c]; i = c }
+            ids[i] = id; keys[i] = k; return top
+        }
+    }
+}

@@ -1,0 +1,72 @@
+name: ELVIA Navi road graph
+# 기기 안 경로 계산(재탐색)용 한국 도로망 파일(.elvg)을 OSM 에서 만들고,
+# 실제 경로로 경로 계산·재탐색·길안내를 시험한다. 결과는 Release(navi-graph-YYYYMMDD).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/routing/graph/**'
+      - 'navi/app/routing/**'
+      - '.github/workflows/navi-graph.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.12' }
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+          pip install --quiet osmium
+      - name: OSM roads + turn restrictions
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p work && cd work
+          T=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-osm-' | sort | tail -1)
+          gh release download "$T" -R "$GITHUB_REPOSITORY" -p 'south-korea-latest.osm.pbf' || gh release download "$T" -R "$GITHUB_REPOSITORY" -p '*korea*.pbf'
+          ls -la
+          SRC=$(ls *.pbf | head -1)
+          osmium tags-filter -O -o kr-rr.osm.pbf "$SRC" \
+            w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road \
+            r/type=restriction
+          osmium extract -O -b 126.70,37.05,127.35,37.75 kr-rr.osm.pbf -o capital-rr.osm.pbf --set-bounds -s complete_ways
+          ls -la *.pbf
+      - name: Build graphs (capital region for tests, then nationwide)
+        run: |
+          set -o pipefail; cd work
+          python3 ../navi/routing/graph/build_graph.py capital-rr.osm.pbf capital.elvg 2>&1 | tee graph.log
+          /usr/bin/time -v python3 ../navi/routing/graph/build_graph.py kr-rr.osm.pbf kr-roads.elvg 2>&1 | tee -a graph.log | grep -v "^\s" ; grep -E "Maximum resident|Elapsed" graph.log || true
+      - name: Routing tests (capital graph)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -o pipefail
+          mkdir -p work/routes && gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D work/routes
+          cd navi/app/routing && gradle test -Dgraph=$GITHUB_WORKSPACE/work/capital.elvg -Droutes=$GITHUB_WORKSPACE/work/routes 2>&1 | tee test.log
+          cp build/routing-report.txt $GITHUB_WORKSPACE/work/routing-report-capital.txt
+      - name: Long route test (nationwide graph)
+        run: |
+          set -o pipefail
+          cd navi/app/routing && gradle test --tests '*longRoute*' --tests '*cityRoute*' -Dgraph=$GITHUB_WORKSPACE/work/kr-roads.elvg -Droutes=$GITHUB_WORKSPACE/work/routes 2>&1 | tee test-kr.log
+          cp build/routing-report.txt $GITHUB_WORKSPACE/work/routing-report-korea.txt
+      - name: Publish
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd work
+          TAG=navi-graph-$(date -u +%Y%m%d)
+          gh release view $TAG -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create $TAG -R "$GITHUB_REPOSITORY" --title "ELVIA 기기 안 경로 계산용 도로망 $(date -u +%Y-%m-%d)" --notes "build_graph.py: 도로·일방통행·제한속도·회전제한, 격자 색인"
+          for f in kr-roads.elvg capital.elvg graph.log routing-report-capital.txt routing-report-korea.txt; do [ -f $f ] && gh release upload $TAG -R "$GITHUB_REPOSITORY" --clobber $f; done
+      - name: Upload logs on failure
+        if: failure()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for f in work/graph.log navi/app/routing/test.log navi/app/routing/test-kr.log; do [ -f $f ] && cp $f graph__$(basename $f); done
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber graph__* || true
