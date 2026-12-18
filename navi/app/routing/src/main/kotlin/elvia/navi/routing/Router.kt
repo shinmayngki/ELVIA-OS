@@ -47,6 +47,9 @@ class Router(val g: RoadGraph) {
         return best
     }
 
+    fun snapWide(lat: Double, lon: Double, heading: Double = -1.0): Snap? =
+        snap(lat, lon, heading, 60.0) ?: snap(lat, lon, heading, 200.0) ?: snap(lat, lon, -1.0, 500.0)
+
     /** 같은 도로의 반대 방향 간선 (일방통행이면 -1) */
     fun reverseOf(e: Int): Int {
         val s = g.source(e); val t = g.target(e); val w = g.wayId(e); val len = g.lengthM(e)
@@ -103,8 +106,9 @@ class Router(val g: RoadGraph) {
 
     /** 위치 → 위치 경로를 길안내용 Route 로 */
     fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0): Route? {
-        val a = snap(fromLat, fromLon, heading) ?: return null
-        val b = snap(toLat, toLon) ?: return null
+        // 도로에서 조금 떨어진 곳(건물 안, 광장)도 가까운 도로로: 60m → 200m → 500m 넓혀 가며
+        val a = snapWide(fromLat, fromLon, heading) ?: return null
+        val b = snapWide(toLat, toLon) ?: return null
         val edges = searchEdges(a, b) ?: return null
         return toRoute(edges, a, b)
     }
