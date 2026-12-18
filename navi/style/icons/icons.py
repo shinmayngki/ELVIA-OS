@@ -166,6 +166,5 @@ def all_icons(theme):
             ("cam-other", cam_badge_svg("camera", theme))]
     out += [("shield-mw-2", shield_mw_svg(2, theme)), ("shield-mw-3", shield_mw_svg(3, theme)),
             ("shield-nr-2", shield_nr_svg(2, theme)), ("shield-nr-3", shield_nr_svg(3, theme))]
-    from vehicles import VEHICLES
-    out += [(k, fn()) for k, (_, fn) in VEHICLES.items()]
+    # 내 차 아이콘은 raster/ 폴더의 PNG를 build_sprite.py가 따로 넣는다 (GPT 참고 디자인 원본)
     return out

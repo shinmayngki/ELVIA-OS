@@ -160,60 +160,53 @@
   "height": 40,
   "pixelRatio": 2
  },
- "car-puck-glow": {
+ "car-sedan": {
   "x": 412,
   "y": 64,
-  "width": 192,
-  "height": 192,
-  "pixelRatio": 2
- },
- "car-puck-crystal": {
-  "x": 608,
-  "y": 64,
-  "width": 192,
-  "height": 192,
-  "pixelRatio": 2
- },
- "car-puck-ring": {
-  "x": 804,
-  "y": 64,
-  "width": 192,
-  "height": 192,
-  "pixelRatio": 2
- },
- "car-puck-comet": {
-  "x": 0,
-  "y": 260,
-  "width": 192,
-  "height": 192,
-  "pixelRatio": 2
- },
- "car-sedan": {
-  "x": 196,
-  "y": 260,
-  "width": 192,
-  "height": 192,
+  "width": 144,
+  "height": 144,
   "pixelRatio": 2
  },
  "car-suv": {
-  "x": 392,
-  "y": 260,
-  "width": 192,
-  "height": 192,
+  "x": 560,
+  "y": 64,
+  "width": 144,
+  "height": 144,
   "pixelRatio": 2
  },
- "car-ev": {
-  "x": 588,
-  "y": 260,
-  "width": 192,
-  "height": 192,
+ "car-mpv": {
+  "x": 708,
+  "y": 64,
+  "width": 152,
+  "height": 152,
   "pixelRatio": 2
  },
- "car-coupe": {
-  "x": 784,
-  "y": 260,
-  "width": 192,
-  "height": 192,
+ "car-sports": {
+  "x": 864,
+  "y": 64,
+  "width": 144,
+  "height": 144,
+  "pixelRatio": 2
+ },
+ "car-arrow-glow": {
+  "x": 0,
+  "y": 220,
+  "width": 128,
+  "height": 128,
+  "pixelRatio": 2
+ },
+ "car-arrow-beam": {
+  "x": 132,
+  "y": 220,
+  "width": 128,
+  "height": 128,
+  "pixelRatio": 2
+ },
+ "car-arrow-ring": {
+  "x": 264,
+  "y": 220,
+  "width": 120,
+  "height": 120,
   "pixelRatio": 2
  }
 }

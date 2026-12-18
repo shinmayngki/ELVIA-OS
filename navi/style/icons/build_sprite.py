@@ -19,8 +19,12 @@ LABEL = {"poi-fuel": "주유소", "poi-charging": "충전소", "poi-parking": "�
          "poi-police": "경찰", "poi-toilet": "화장실", "poi-attraction": "명소", "cam-speed": "과속카메라",
          "cam-signal": "신호단속", "cam-other": "기타단속", "shield-mw-2": "고속도로", "shield-mw-3": "고속도로(3자리)",
          "shield-nr-2": "국도", "shield-nr-3": "국도(3자리)", }
-from vehicles import VEHICLES as _V  # noqa: E402
-LABEL.update({k: lab for k, (lab, _) in _V.items()})
+RASTER = {  # 이름: (표시 라벨, 1x 크기px) — 원본은 icons/raster/*.png
+    "car-sedan": ("내 차: 세단", 72), "car-suv": ("내 차: SUV", 72), "car-mpv": ("내 차: 승합차", 76),
+    "car-sports": ("내 차: 스포츠카", 72), "car-arrow-glow": ("화살표: 원형 글로우", 64),
+    "car-arrow-beam": ("화살표: 방향 표시", 64), "car-arrow-ring": ("화살표: 원형 링", 60)}
+LABEL.update({k: v[0] for k, v in RASTER.items()})
+RDIR = Path(__file__).parent / "raster"
 
 
 def sample(n):
@@ -55,6 +59,12 @@ with sync_playwright() as p:
         for ratio in (1, 2):
             page = browser.new_page(device_scale_factor=ratio)
             imgs = [(n, render(page, s, ratio)) for n, s in icons]
+            for n, (_, px) in RASTER.items():
+                src = Image.open(RDIR / f"{n}.png").convert("RGBA")
+                if theme == "night" and not n.startswith("car-arrow"):   # 밤: 차체를 살짝 어둡게
+                    from PIL import ImageEnhance
+                    a_ = src.split()[3]; src = ImageEnhance.Brightness(src.convert("RGB")).enhance(0.84).convert("RGBA"); src.putalpha(a_)
+                imgs.append((n, src.resize((px * ratio, px * ratio), Image.LANCZOS)))
             page.close()
             # 한 줄에 최대 512px(1x)로 채워 넣기
             maxw, x, y, rowh, pos = 512 * ratio, 0, 0, 0, {}
@@ -76,7 +86,9 @@ with sync_playwright() as p:
         cells = "".join(
             f'<div class="c"><div class="i" style="zoom:{1.15 if n.startswith("car") else 3}">'
             f'<div style="position:relative;display:inline-block">{s}{sample(n)}</div></div><div class="t">{LABEL[n]}</div></div>'
-            for n, s in icons)
+            for n, s in icons) + "".join(
+            f'<div class="c"><div class="i"><img src="data:image/png;base64,{__import__("base64").b64encode((RDIR / f"{n}.png").read_bytes()).decode()}" style="height:110px"></div><div class="t">{LABEL[n]}</div></div>'
+            for n in RASTER)
         html = (f'<html><body style="margin:0;background:{bg};font-family:\'Noto Sans CJK KR\',sans-serif">'
                 f'<div style="padding:28px 32px 8px;color:{fg};font-size:26px;font-weight:700">ELVIA 내비 아이콘 · {"낮" if theme == "day" else "밤"}</div>'
                 f'<style>.g{{display:grid;grid-template-columns:repeat(6,200px);gap:8px;padding:16px 32px 32px}}'
