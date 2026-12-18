@@ -33,6 +33,8 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p korea.pmtiles -D work/site
           CAM=$(gh release list -R "$GITHUB_REPOSITORY" -L 50 --json tagName -q '.[].tagName' | grep '^navi-cameras-' | sort | tail -1)
           gh release download "$CAM" -R "$GITHUB_REPOSITORY" -p kr-cameras.geojson -D work/site
+          ST=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-stores-' | sort | tail -1)
+          gh release download "$ST" -R "$GITHUB_REPOSITORY" -p kr-stores.pmtiles -D work/site
           cp navi/style/sprites/sprite-* work/site/
       - name: Install renderer
         run: |

@@ -14,7 +14,8 @@ from pathlib import Path
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent)
 TILES = sys.argv[2] if len(sys.argv) > 2 else "pmtiles://korea.pmtiles"
 SPRITE = "asset://sprite-{theme}"          # 앱에서는 내장 자산, 미리보기에서는 서버 주소로 교체
-CAMERAS = "asset://kr-cameras.geojson"      # navi-cameras Release 결과물
+CAMERAS = "asset://kr-cameras.geojson"
+STORES = "pmtiles://kr-stores.pmtiles"      # navi-stores Release (소상공인 상가정보)      # navi-cameras Release 결과물
 GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf"  # 앱 배포 시 내장 예정
 
 THEMES = {
@@ -65,6 +66,9 @@ POI_ICON = ["case",
              ["restaurant", "fast_food"], "poi-food", ["grocery", "shop"], "poi-shop",
              "bank", "poi-bank", "lodging", "poi-lodging", ["school", "college"], "poi-school",
              "police", "poi-police", "toilets", "poi-toilet", "attraction", "poi-attraction", ""]]
+
+
+STORE_ICONS = ["poi-cafe", "poi-food", "poi-shop", "poi-hospital", "poi-lodging"]   # 상가정보가 담당
 
 
 def z(*stops, base=1.4):
@@ -226,9 +230,17 @@ def style(theme, mode="3d"):
            "paint": {"text-color": "#FFFFFF"}}
           for kind, klass, minz, off, spacing in (("mw", "motorway", 7, [0, 0.18], 450),
                                                   ("nr", "trunk", 9, [0, 0.05], 550))],
+        # 상가정보 가게 (카페·음식점·편의점·병원·약국·숙박): 프랜차이즈(rank 낮음) 먼저
+        {"id": "store-poi", "type": "symbol", "source": "stores", "source-layer": "stores", "minzoom": 16.3,
+         "filter": ["all", ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]], ["<=", ["get", "rank"], 4]],
+         "layout": {"icon-image": ["get", "icon"], "icon-size": z(16, 0.8, 18, 1.0),
+                    "text-field": ["get", "name"], "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
+                    "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
+                    "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
+         "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
         # POI: 운전에 중요한 곳(주유·충전·주차·휴게소)은 15부터, 나머지는 16부터
         {"id": "poi", "type": "symbol", "source": "omt", "source-layer": "poi", "minzoom": 15,
-         "filter": ["all", ["!=", POI_ICON, ""],
+         "filter": ["all", ["!=", POI_ICON, ""], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
                     ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
                      ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 8],
                       ["any", ["!", ["in", POI_ICON, ["literal", ["poi-parking", "poi-bus", "poi-train"]]]],
@@ -272,7 +284,7 @@ def style(theme, mode="3d"):
                 l["paint"] = {"fill-color": "#D6DCE6" if theme == "day" else "#222B44",      # 바탕과 대비를 키움
                               "fill-outline-color": "#C2CAD6" if theme == "day" else "#2F3A5A", "fill-antialias": True}
             if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게, 가게도 더 많이
-                l["filter"] = ["all", ["!=", POI_ICON, ""],
+                l["filter"] = ["all", ["!=", POI_ICON, ""], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
                                ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
                                 ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 30],
                                  ["any", ["!", ["in", POI_ICON, ["literal", ["poi-bus", "poi-train"]]]], [">=", ["zoom"], 17.5]]]]]
@@ -280,6 +292,11 @@ def style(theme, mode="3d"):
                 l["layout"]["icon-size"] = z(15, 0.9, 18, 1.15)
             if l["id"] == "road-name":
                 l["layout"]["text-size"] = z(13, 11.5, 17, 15, 18, 16)
+            if l["id"] == "store-poi":
+                l["minzoom"] = 15.6
+                l["filter"] = ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]]
+                l["layout"]["text-size"] = z(15.6, 12, 18, 15)
+                l["layout"]["icon-size"] = z(15.6, 0.85, 18, 1.15)
     return {
         "version": 8,
         "name": f"ELVIA {'Day' if theme == 'day' else 'Night'}",
@@ -288,6 +305,7 @@ def style(theme, mode="3d"):
         "sprite": SPRITE.format(theme=theme),
         "sources": {"omt": {"type": "vector", "url": TILES,
                             "attribution": "© OpenStreetMap contributors"},
+                    "stores": {"type": "vector", "url": STORES, "attribution": "소상공인시장진흥공단 상가정보"},
                     "cameras": {"type": "geojson", "data": CAMERAS,
                                 "attribution": "경찰청 단속카메라 표준데이터"}},
         "sky": {"sky-color": t["sky"], "horizon-color": t["horizon"], "fog-color": t["fog"],

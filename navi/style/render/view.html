@@ -12,6 +12,7 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
   style.sources.omt.url = 'pmtiles://' + location.origin + '/korea.pmtiles';
   style.sprite = location.origin + '/' + style.sprite.replace('asset://', '');
   style.sources.cameras.data = location.origin + '/kr-cameras.geojson';
+  if (style.sources.stores) style.sources.stores.url = 'pmtiles://' + location.origin + '/kr-stores.pmtiles';
   const map = new maplibregl.Map({
     container: 'map', style, center: [+q.get('lon'), +q.get('lat')], zoom: +q.get('z'),
     pitch: +q.get('p'), bearing: +q.get('b'), maxPitch: 70,
