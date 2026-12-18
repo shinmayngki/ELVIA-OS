@@ -1,0 +1,50 @@
+package elvia.navi.camera
+
+/**
+ * 속도별 단속카메라 안내 설정 (사용자가 설정 화면에서 바꿀 수 있는 값).
+ *
+ * 기본값: 시속 40km 미만은 100m 앞, 40~80km는 300m 앞, 80km 이상은 500m 앞에서 처음 안내.
+ * 처음 안내 뒤에는 더 가까운 단계(300m, 100m)를 차례로 한 번씩 더 알려 준다.
+ */
+data class CameraAlertSettings(
+    /** 속도 구간. 낮은 속도부터 순서대로, 마지막 구간은 그 이상 전부. */
+    val bands: List<SpeedBand> = listOf(
+        SpeedBand(name = "저속", belowKmh = 40.0, firstAlertMeters = 100),
+        SpeedBand(name = "보통", belowKmh = 80.0, firstAlertMeters = 300),
+        SpeedBand(name = "고속", belowKmh = Double.POSITIVE_INFINITY, firstAlertMeters = 500),
+    ),
+    /** 단계 안내 거리. 처음 안내 거리보다 가까운 것만 이어서 안내한다. */
+    val stepMeters: List<Int> = listOf(1000, 700, 500, 300, 100),
+    /** false면 처음 한 번만 안내 */
+    val stepAnnouncements: Boolean = true,
+    /** 제한속도를 넘었을 때만 소리 경고 (false면 매 안내마다 소리) */
+    val soundOnlyWhenSpeeding: Boolean = false,
+    /** 제한속도 초과로 볼 여유값 (km/h). 예: 3이면 50 구간에서 54부터 초과 */
+    val speedingToleranceKmh: Double = 3.0,
+    /** 안내할 카메라 종류 */
+    val announceSpeed: Boolean = true,
+    val announceSignal: Boolean = true,
+    val announceSchoolZone: Boolean = true,
+    /** 다른 내비 앱이 길안내 중이면 ELVIA 카메라 안내를 끈다 (중복 방지) */
+    val muteWhileExternalNaviGuiding: Boolean = true,
+) {
+    init {
+        require(bands.isNotEmpty()) { "속도 구간이 하나 이상 필요해요" }
+        require(bands.zipWithNext().all { (a, b) -> a.belowKmh < b.belowKmh }) { "속도 구간은 낮은 속도부터 순서대로" }
+        require(bands.all { it.firstAlertMeters in 50..2000 }) { "안내 거리는 50~2000m" }
+    }
+
+    fun bandFor(speedKmh: Double): SpeedBand = bands.first { speedKmh < it.belowKmh }
+
+    /** 처음 안내 거리부터 시작하는 단계 목록, 예: 500 -> [500, 300, 100] */
+    fun stagesFrom(firstMeters: Int): List<Int> =
+        if (!stepAnnouncements) listOf(firstMeters)
+        else (listOf(firstMeters) + stepMeters.filter { it < firstMeters }).distinct().sortedDescending()
+
+    companion object {
+        /** 설정 화면에서 고를 수 있는 거리 */
+        val DISTANCE_CHOICES = listOf(100, 200, 300, 500, 700, 1000)
+    }
+}
+
+data class SpeedBand(val name: String, val belowKmh: Double, val firstAlertMeters: Int)
