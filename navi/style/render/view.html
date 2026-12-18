@@ -26,7 +26,9 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
       map.addSource('me', { type: 'geojson', data: { type: 'Point', coordinates: [+q.get('lon'), +q.get('lat')] } });
       map.addLayer({ id: 'me', type: 'symbol', source: 'me', layout: {
         'icon-image': 'car-' + car, 'icon-size': 1.5, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-        'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-rotate': +q.get('b') } });  // 위에서 본 차를 지면에 눕힘
+        'icon-rotation-alignment': +q.get('p') > 50 ? 'viewport' : 'map',
+        'icon-pitch-alignment': +q.get('p') > 50 ? 'viewport' : 'map',   // 2D·약한 기울기: 지면에 눕힘 / 3D 주행: 화면 기준으로 크게
+        'icon-rotate': +q.get('p') > 50 ? 0 : +q.get('b') } });
     }
     map.once('idle', () => setTimeout(() => { window.__done = true; }, 1200));
   });
