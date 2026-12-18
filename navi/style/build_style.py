@@ -13,6 +13,8 @@ from pathlib import Path
 
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent)
 TILES = sys.argv[2] if len(sys.argv) > 2 else "pmtiles://korea.pmtiles"
+SPRITE = "asset://sprite-{theme}"          # 앱에서는 내장 자산, 미리보기에서는 서버 주소로 교체
+CAMERAS = "asset://kr-cameras.geojson"      # navi-cameras Release 결과물
 GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf"  # 앱 배포 시 내장 예정
 
 THEMES = {
@@ -47,6 +49,18 @@ THEMES = {
 NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]]
 FONT = ["Noto Sans Regular"]
 FONT_B = ["Noto Sans Medium"]
+
+
+# OpenMapTiles POI -> ELVIA 아이콘 이름 ("" 이면 표시 안 함)
+POI_ICON = ["case",
+            ["==", ["get", "subclass"], "charging_station"], "poi-charging",
+            ["in", ["get", "subclass"], ["literal", ["services", "rest_area"]]], "poi-rest",
+            ["match", ["get", "class"],
+             "fuel", "poi-fuel", "parking", "poi-parking", "hospital", "poi-hospital",
+             "railway", "poi-train", "bus", "poi-bus", "cafe", "poi-cafe",
+             ["restaurant", "fast_food"], "poi-food", ["grocery", "shop"], "poi-shop",
+             "bank", "poi-bank", "lodging", "poi-lodging", ["school", "college"], "poi-school",
+             "police", "poi-police", "toilets", "poi-toilet", "attraction", "poi-attraction", ""]]
 
 
 def z(*stops, base=1.4):
@@ -177,20 +191,27 @@ def style(theme):
                     "text-size": z(12, 10.5, 16, 13.5, 18, 15), "text-max-angle": 30,
                     "symbol-spacing": 420, "text-padding": 12},
          "paint": {"text-color": t["road_label"], "text-halo-color": t["halo"], "text-halo-width": 1.6}},
-        # 고속도로 번호 (아이콘 없이 박스형 텍스트 - 이후 ELVIA 실드 아이콘으로 교체 예정)
-        {"id": "road-shield", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
-         "minzoom": 8, "filter": ["all", cls("motorway", "trunk"), ["has", "ref"], ["<=", ["get", "ref_length"], 4]],
-         "layout": {"text-field": ["get", "ref"], "text-font": FONT_B, "text-size": 11,
-                    "symbol-placement": "line", "symbol-spacing": 500, "text-rotation-alignment": "viewport",
-                    "text-padding": 20},
-         "paint": {"text-color": t["shield_text"], "text-halo-color": t["shield"], "text-halo-width": 3}},
-        {"id": "poi", "type": "symbol", "source": "omt", "source-layer": "poi", "minzoom": 16,
-         "filter": ["all", ["<=", ["get", "rank"], 10],
-                    cls("fuel", "parking", "hospital", "railway", "bus", "shop", "grocery", "cafe",
-                        "restaurant", "fast_food", "bank", "town_hall", "school", "college", "lodging",
-                        "attraction", "charging_station")],
-         "layout": {"text-field": NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
-                    "text-padding": 16},
+        # 고속도로·국도 번호 방패 (AH 아시안하이웨이 번호와 겹침 번호는 제외)
+        *[{"id": f"road-shield-{kind}", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
+           "minzoom": minz, "filter": ["all", cls(klass), ["has", "ref"], ["<=", ["get", "ref_length"], 3],
+                                       ["!", ["in", "AH", ["get", "ref"]]], ["!", ["in", ";", ["get", "ref"]]]],
+           "layout": {"icon-image": ["case", ["<=", ["get", "ref_length"], 2], f"shield-{kind}-2", f"shield-{kind}-3"],
+                      "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport",
+                      "text-field": ["get", "ref"], "text-font": FONT_B, "text-size": 11.5,
+                      "text-offset": off, "symbol-placement": "line", "symbol-spacing": spacing,
+                      "icon-padding": 30},
+           "paint": {"text-color": "#FFFFFF"}}
+          for kind, klass, minz, off, spacing in (("mw", "motorway", 7, [0, 0.18], 450),
+                                                  ("nr", "trunk", 9, [0, 0.05], 550))],
+        # POI: 운전에 중요한 곳(주유·충전·주차·휴게소)은 15부터, 나머지는 16부터
+        {"id": "poi", "type": "symbol", "source": "omt", "source-layer": "poi", "minzoom": 15,
+         "filter": ["all", ["!=", POI_ICON, ""],
+                    ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-parking", "poi-rest"]]],
+                     ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 12]]]],
+         "layout": {"icon-image": POI_ICON, "icon-size": z(15, 0.8, 18, 1.0),
+                    "text-field": NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
+                    "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
+                    "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
          "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
         {"id": "place-minor", "type": "symbol", "source": "omt", "source-layer": "place", "minzoom": 12,
          "filter": cls("suburb", "quarter", "village"),
@@ -206,14 +227,28 @@ def style(theme):
          "layout": {"text-field": NAME, "text-font": FONT_B, "text-size": z(5, 12, 10, 18, 13, 20),
                     "symbol-sort-key": ["get", "rank"]},
          "paint": {"text-color": t["city_label"], "text-halo-color": t["halo"], "text-halo-width": 2}},
+        # 단속카메라 (경찰청 표준데이터): 과속은 제한속도 숫자, 신호는 배지
+        {"id": "camera-signal", "type": "symbol", "source": "cameras", "minzoom": 15,
+         "filter": ["all", ["==", ["get", "과속경고"], "0"], ["in", "신호", ["get", "단속종류"]]],
+         "layout": {"icon-image": "cam-signal", "icon-size": z(15, 0.85, 18, 1.0), "icon-padding": 4}},
+        {"id": "camera-speed", "type": "symbol", "source": "cameras", "minzoom": 13,
+         "filter": ["==", ["get", "과속경고"], "1"],
+         "layout": {"icon-image": "cam-speed", "icon-size": z(13, 0.75, 16, 0.95, 18, 1.05),
+                    "text-field": ["get", "제한속도"], "text-font": FONT_B,
+                    "text-size": z(13, 9.5, 16, 12, 18, 13), "text-allow-overlap": True,
+                    "icon-allow-overlap": False, "icon-padding": 4, "symbol-sort-key": ["-", 0, ["to-number", ["get", "제한속도"]]]},
+         "paint": {"text-color": "#1A2233"}},
     ]
     return {
         "version": 8,
         "name": f"ELVIA {'Day' if theme == 'day' else 'Night'}",
         "metadata": {"elvia:theme": theme, "attribution": "© OpenStreetMap contributors"},
         "glyphs": GLYPHS,
+        "sprite": SPRITE.format(theme=theme),
         "sources": {"omt": {"type": "vector", "url": TILES,
-                            "attribution": "© OpenStreetMap contributors"}},
+                            "attribution": "© OpenStreetMap contributors"},
+                    "cameras": {"type": "geojson", "data": CAMERAS,
+                                "attribution": "경찰청 단속카메라 표준데이터"}},
         "light": {"anchor": "viewport", "intensity": 0.3 if theme == "day" else 0.2,
                   "color": "#FFFFFF" if theme == "day" else "#C8D3E8", "position": [1.2, 200, 40]},
         "layers": L,

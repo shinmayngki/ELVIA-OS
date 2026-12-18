@@ -31,6 +31,9 @@ jobs:
           TAG=$(gh release list -R "$GITHUB_REPOSITORY" -L 50 --json tagName -q '.[].tagName' | grep '^navi-tiles-' | sort | tail -1)
           echo "tiles: $TAG"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p korea.pmtiles -D work/site
+          CAM=$(gh release list -R "$GITHUB_REPOSITORY" -L 50 --json tagName -q '.[].tagName' | grep '^navi-cameras-' | sort | tail -1)
+          gh release download "$CAM" -R "$GITHUB_REPOSITORY" -p kr-cameras.geojson -D work/site
+          cp navi/style/sprites/sprite-* work/site/
       - name: Install renderer
         run: |
           cd work
@@ -53,6 +56,7 @@ jobs:
         run: |
           cd work
           cp site/elvia-day.json site/elvia-night.json previews/
+          cp ../navi/style/sprites/catalog-*.png previews/
           gh release view navi-style-preview -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create navi-style-preview -R "$GITHUB_REPOSITORY" --prerelease \
               --title "ELVIA 지도 스타일 미리보기" --notes "build_style.py 변경 시 자동 갱신"

@@ -11,13 +11,15 @@ const VIEWS = [
   ['01_korea', 128.0, 36.0, 6.7, 0, 0],
   ['02_seoul_city', 126.9850, 37.5560, 12.4, 0, 0],
   ['03_gwanghwamun', 126.9770, 37.5715, 15.6, 0, 0],
-  ['04_gangnam_drive', 127.0276, 37.4979, 16.4, 58, 25],
+  ['04_gangnam_drive', 127.0276, 37.4979, 16.4, 58, 25, 'chevron'],
   ['05_hangang_olympic_rd', 127.0050, 37.5180, 14.2, 0, 0],
   ['06_pangyo_jc', 127.1060, 37.4030, 13.2, 0, 0],
-  ['07_gyeongbu_drive', 127.1035, 37.3960, 15.8, 60, 200],
+  ['07_gyeongbu_drive', 127.1035, 37.3960, 15.8, 60, 200, 'sedan'],
   ['08_busan_haeundae', 129.1590, 35.1630, 14.6, 0, 0],
   ['09_incheon_airport', 126.4450, 37.4600, 12.2, 0, 0],
-  ['10_suwon_school_zone', 127.0258, 37.2401, 16.2, 45, 0],
+  ['10_suwon_school_zone', 127.0258, 37.2401, 16.2, 45, 0, 'suv'],
+  ['11_yangjae_rest_area', 127.0420, 37.4600, 15.6, 0, 0],
+  ['12_sejong_daero_cameras', 126.9768, 37.5660, 15.2, 0, 0],
 ];
 
 const browser = await chromium.launch({
@@ -27,8 +29,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
 for (const theme of ['day', 'night']) {
-  for (const [name, lon, lat, zoom, pitch, bearing] of VIEWS) {
-    await page.goto(`${BASE}/view.html?style=elvia-${theme}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}`);
+  for (const [name, lon, lat, zoom, pitch, bearing, car] of VIEWS) {
+    await page.goto(`${BASE}/view.html?style=elvia-${theme}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;
     await page.screenshot({ path: file });

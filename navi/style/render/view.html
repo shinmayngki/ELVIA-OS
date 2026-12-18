@@ -10,12 +10,23 @@ const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
 fetch(q.get('style')).then(r => r.json()).then(style => {
   style.sources.omt.url = 'pmtiles://' + location.origin + '/korea.pmtiles';
+  style.sprite = location.origin + '/' + style.sprite.replace('asset://', '');
+  style.sources.cameras.data = location.origin + '/kr-cameras.geojson';
   const map = new maplibregl.Map({
     container: 'map', style, center: [+q.get('lon'), +q.get('lat')], zoom: +q.get('z'),
     pitch: +q.get('p'), bearing: +q.get('b'), maxPitch: 70,
     localIdeographFontFamily: "'Noto Sans CJK KR', 'Noto Sans KR', sans-serif",
     attributionControl: { compact: false }, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true },
   });
-  map.once('idle', () => setTimeout(() => { window.__done = true; }, 800));
+  map.on('load', () => {
+    const car = q.get('car');
+    if (car) {  // 주행 시점: 화면 중앙에 내 차 아이콘 (지면에 눕혀 진행 방향으로 회전)
+      map.addSource('me', { type: 'geojson', data: { type: 'Point', coordinates: [+q.get('lon'), +q.get('lat')] } });
+      map.addLayer({ id: 'me', type: 'symbol', source: 'me', layout: {
+        'icon-image': 'car-' + car, 'icon-size': 1.15, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-rotate': +q.get('b') } });
+    }
+    map.once('idle', () => setTimeout(() => { window.__done = true; }, 1200));
+  });
 });
 </script></body></html>
