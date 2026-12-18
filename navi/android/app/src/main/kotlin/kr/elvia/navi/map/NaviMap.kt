@@ -23,7 +23,7 @@ import org.maplibre.geojson.Point
 import java.io.File
 
 /** ELVIA 지도: 오프라인 타일 + 테마 스타일 + 경로선 + 내 차 */
-class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: File) {
+class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: File, private val tiles: kr.elvia.navi.data.LocalTileServer? = null) {
     var map: MapLibreMap? = null; private set
     private var style: Style? = null
     var zoom = 16.6
@@ -38,8 +38,9 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             m.uiSettings.isAttributionEnabled = false; m.uiSettings.isLogoEnabled = false; m.uiSettings.isCompassEnabled = false
             var json = ctx.assets.open("styles/elvia-$themeKey.json").bufferedReader().readText()
             val route = JSONObject(json).optJSONObject("metadata")?.optJSONObject("elvia:route")
-            json = json.replace("pmtiles://korea.pmtiles", "pmtiles://file://${File(dataDir, "korea.pmtiles").absolutePath}")
-                .replace("pmtiles://kr-stores.pmtiles", "pmtiles://file://${File(dataDir, "kr-stores.pmtiles").absolutePath}")
+            // 지도 파일: 앱 안의 작은 서버(부분 읽기)로, 서버가 없으면 파일 직접
+            fun pm(n: String) = tiles?.let { "pmtiles://" + it.url(n) } ?: "pmtiles://file://${File(dataDir, n).absolutePath}"
+            json = json.replace("pmtiles://korea.pmtiles", pm("korea.pmtiles")).replace("pmtiles://kr-stores.pmtiles", pm("kr-stores.pmtiles"))
                 .replace("asset://kr-cameras.geojson", "file://${File(dataDir, "kr-cameras.geojson").absolutePath}")
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s

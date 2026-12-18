@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var navi: NaviMap
     private var tts: TextToSpeech? = null
     private lateinit var fx: SoundFx
+    private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
     private var lastSpeedWarn = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
@@ -67,7 +68,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
 
         mapView = MapView(this); mapView.onCreate(b)
-        navi = NaviMap(this, mapView, dataDir)
+        tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
+        navi = NaviMap(this, mapView, dataDir, tileServer)
         setContent { NaviScreen(st, mapView, this) }
         fx = SoundFx(this)
         tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) {
@@ -189,6 +191,6 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onPause() { mapView.onPause(); super.onPause() }
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
-    override fun onDestroy() { tts?.shutdown(); fx.release(); mapView.onDestroy(); super.onDestroy() }
+    override fun onDestroy() { tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }
