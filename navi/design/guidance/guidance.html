@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- ELVIA 길안내 화면 시안: 지도 렌더 위에 회전 안내 패널·남은 거리·하단바를 얹는다.
+     ?bg=&theme=day|night&arrow=right|left|keep-right|keep-left|...&dist=200&street=청계천로&then=left
+     &remain=9686&secs=632&speed=43&limit=50&addr=서울 중구 무교동&now=00:10 -->
+<style>
+:root{--card:rgba(255,255,255,.92);--text:#1F2A3B;--sub:#5A6880;--line:rgba(60,80,110,.14);--chip:#EEF2F8;--accent:#2F64C4;--shadow:0 10px 30px rgba(30,45,75,.25)}
+body.night{--card:rgba(20,28,48,.9);--text:#E8EEF8;--sub:#9AA8C3;--line:rgba(170,190,230,.14);--chip:#1E2842;--accent:#5C8FE6;--shadow:0 10px 30px rgba(0,0,0,.55)}
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;overflow:hidden;font-family:'Noto Sans CJK KR','Noto Sans KR',sans-serif;position:relative;color:var(--text)}
+#map{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tbt{position:absolute;left:22px;top:22px;width:360px;border-radius:26px;overflow:hidden;box-shadow:var(--shadow)}
+.tbt .main{background:linear-gradient(150deg,#3C78E6,#1F4DAE);color:#fff;padding:18px 22px 16px;display:grid;grid-template-columns:104px 1fr;gap:4px 16px;align-items:center}
+body.night .tbt .main{background:linear-gradient(150deg,#2F62C8,#173B8C)}
+.arrow{grid-row:span 3;width:104px;height:104px;display:grid;place-items:center}
+.dist{font-size:58px;font-weight:800;letter-spacing:-1.5px;line-height:1}
+.dist small{font-size:26px;margin-left:3px;font-weight:700}
+.street{font-size:21px;font-weight:700;opacity:.96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:7px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:#fff;border-radius:4px}
+.then{background:#163C8A;color:#DCE7FF;display:flex;align-items:center;gap:10px;padding:10px 22px;font-size:17px;font-weight:600}
+body.night .then{background:#0F2A66}
+.then svg{width:30px;height:30px}
+.side{position:absolute;right:20px;top:22px;display:flex;flex-direction:column;gap:12px}
+.side div{width:58px;height:58px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;border:1px solid var(--line);color:var(--text)}
+.side svg{width:26px;height:26px}
+.side .mic{background:linear-gradient(145deg,#5C8FE6,#2F64C4);border:0;box-shadow:0 0 0 5px rgba(92,143,230,.25),var(--shadow)}
+.speed{position:absolute;left:24px;bottom:100px;width:116px;height:116px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--line)}
+.speed b{font-size:44px;font-weight:800;line-height:1}.speed span{font-size:13px;color:var(--sub)}
+.limit{position:absolute;left:114px;bottom:180px;width:48px;height:48px;border-radius:50%;background:#fff;border:6px solid #D7434C;display:grid;place-items:center;font:800 16px sans-serif;color:#141B2A;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+.bottom{position:absolute;left:16px;right:16px;bottom:14px;height:70px;background:var(--card);border-radius:20px;box-shadow:var(--shadow);display:flex;align-items:center;padding:0 10px;border:1px solid var(--line)}
+.end{background:var(--accent);color:#fff;font-weight:700;font-size:17px;padding:12px 22px;border-radius:14px}
+.trip{flex:1;display:flex;justify-content:center;align-items:baseline;gap:26px}
+.trip .eta{font-size:30px;font-weight:800;letter-spacing:-.5px}.trip .eta small{font-size:15px;color:var(--sub);font-weight:600;margin-left:6px}
+.trip .v{font-size:20px;font-weight:700}.trip .v small{font-size:14px;color:var(--sub);margin-left:4px;font-weight:500}
+.addr{position:absolute;left:50%;transform:translateX(-50%);top:22px;background:var(--card);padding:9px 18px;border-radius:14px;font-size:16px;font-weight:600;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center}
+.burger i{display:block;width:24px;height:3px;border-radius:2px;background:var(--text);margin:4px 13px}
+</style></head><body>
+<img id="map">
+<div class="tbt"><div class="main">
+  <div class="arrow" id="arrow"></div>
+  <div class="dist" id="dist"></div>
+  <div class="street" id="street"></div>
+  <div class="bar"><i id="barf"></i></div>
+</div><div class="then" id="then"></div></div>
+<div class="addr" id="addrbox"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.5 3L14 21z" fill="var(--accent)"/></svg><span id="addr"></span></div>
+<div class="side">
+  <div class="mic"><svg viewBox="0 0 24 24" stroke="#fff" fill="none" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></div>
+  <div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg></div>
+  <div><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3.5 20h12M7 8h5M14 9h2a1.6 1.6 0 0 1 1.6 1.6V16a1.2 1.2 0 0 0 2.4 0V8l-2.5-2.5"/></svg></div>
+</div>
+<div class="speed"><b id="sp"></b><span>km/h</span></div><div class="limit" id="lim"></div>
+<div class="bottom"><div class="end">안내 종료</div>
+  <div class="trip"><span class="eta" id="eta"></span><span class="v" id="rd"></span><span class="v" id="rt"></span></div>
+  <div class="burger"><i></i><i></i><i></i></div></div>
+<script>
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+if(q.get('theme')==='night')document.body.classList.add('night');
+$('map').src=q.get('bg');
+// 회전 화살표 아이콘 (굵은 흰 선 + 화살촉)
+const A={
+ right:'<path d="M30 92V52a14 14 0 0 1 14-14h28" /><path d="M64 24l18 14-18 14z" fill="#fff" stroke="none"/>',
+ left:'<path d="M74 92V52a14 14 0 0 0-14-14H32" /><path d="M40 24L22 38l18 14z" fill="#fff" stroke="none"/>',
+ 'keep-right':'<path d="M40 92V60c0-10 6-16 14-22l10-8" /><path d="M58 18l20 4-6 19z" fill="#fff" stroke="none"/><path d="M40 92V40" stroke-opacity=".35"/>',
+ 'keep-left':'<path d="M64 92V60c0-10-6-16-14-22l-10-8" /><path d="M46 18l-20 4 6 19z" fill="#fff" stroke="none"/><path d="M64 92V40" stroke-opacity=".35"/>',
+ straight:'<path d="M52 92V30" /><path d="M36 34l16-20 16 20z" fill="#fff" stroke="none"/>',
+ uturn:'<path d="M66 92V44a16 16 0 0 0-32 0v14" /><path d="M20 52l14 18 14-18z" fill="#fff" stroke="none"/>',
+ arrive:'<circle cx="52" cy="44" r="18"/><path d="M52 62v28" />'};
+const icon=k=>`<svg viewBox="0 0 104 104" width="100%" height="100%" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">${A[k]||A.straight}</svg>`;
+const name={right:'우회전',left:'좌회전','keep-right':'오른쪽 길','keep-left':'왼쪽 길',straight:'직진',uturn:'유턴',arrive:'목적지'};
+const d=+q.get('dist');
+$('arrow').innerHTML=icon(q.get('arrow'));
+$('dist').innerHTML=d>=1000?(d/1000).toFixed(1)+'<small>km</small>':d+'<small>m</small>';
+$('street').textContent=q.get('street')||name[q.get('arrow')];
+$('barf').style.width=Math.max(6,Math.min(100,100-d/3))+'%';
+const th=q.get('then');
+if(th){$('then').innerHTML=`<span>이어서</span><span style="width:30px;height:30px">${icon(th).replace('stroke-width="12"','stroke-width="14"')}</span><span>${name[th]}</span>`}else $('then').style.display='none';
+$('sp').textContent=q.get('speed'); $('lim').textContent=q.get('limit'); if(!q.get('limit'))$('lim').style.display='none';
+const rem=+q.get('remain'), secs=+q.get('secs'), [h,m]=(q.get('now')||'00:10').split(':').map(Number);
+const t=new Date(2026,0,1,h,m+Math.round(secs/60));
+$('eta').innerHTML=`${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}<small>도착</small>`;
+$('rd').innerHTML=(rem/1000).toFixed(1)+'<small>km</small>'; $('rt').innerHTML=Math.round(secs/60)+'<small>분</small>';
+$('addr').textContent=q.get('addr')||''; if(!q.get('addr'))$('addrbox').style.display='none';
+</script></body></html>
