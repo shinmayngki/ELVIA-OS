@@ -118,7 +118,8 @@ def road_layers(t, kind):
     return case + fill
 
 
-def style(theme):
+def style(theme, mode="3d"):
+    """mode: 3d(기울인 주행, 입체 건물) / 2d(위에서 내려다봄, 평면 건물·큰 글자)"""
     t = THEMES[theme]
     L = [
         {"id": "background", "type": "background", "paint": {"background-color": t["bg"]}},
@@ -263,6 +264,18 @@ def style(theme):
                     "icon-allow-overlap": False, "icon-padding": 4, "symbol-sort-key": ["-", 0, ["to-number", ["get", "제한속도"]]]},
          "paint": {"text-color": "#1A2233"}},
     ]
+    if mode == "2d":
+        L = [l for l in L if l["id"] != "building-3d"]
+        for l in L:
+            if l["id"] == "building-flat":
+                l.pop("maxzoom", None)
+                l["paint"] = {"fill-color": t["bld_mid"] if theme == "day" else t["bld_low"],
+                              "fill-outline-color": t["building_side"], "fill-antialias": True}
+            if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게
+                l["layout"]["text-size"] = z(15, 12, 18, 15)
+                l["layout"]["icon-size"] = z(15, 0.9, 18, 1.15)
+            if l["id"] == "road-name":
+                l["layout"]["text-size"] = z(13, 11.5, 17, 15, 18, 16)
     return {
         "version": 8,
         "name": f"ELVIA {'Day' if theme == 'day' else 'Night'}",
@@ -285,6 +298,7 @@ def style(theme):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for th in THEMES:
-        s = style(th)
-        (OUT / f"elvia-{th}.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"elvia-{th}.json: {len(s['layers'])} layers")
+        for mode, sfx in (("3d", ""), ("2d", "-2d")):
+            s = style(th, mode)
+            (OUT / f"elvia-{th}{sfx}.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"elvia-{th}{sfx}.json: {len(s['layers'])} layers")

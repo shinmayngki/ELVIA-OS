@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd work
-          cp site/elvia-day.json site/elvia-night.json previews/
+          cp site/elvia-*.json previews/
           cp ../navi/style/sprites/catalog-*.png previews/
           gh release view navi-style-preview -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create navi-style-preview -R "$GITHUB_REPOSITORY" --prerelease \

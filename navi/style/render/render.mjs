@@ -26,6 +26,10 @@ const VIEWS = [
   // 차량 아이콘 시안 합성용 (차 없이)
   ['15_bg_city', 126.97585, 37.56165, 17.4, 62, 8, '', 1],
   ['16_bg_highway', 127.1035, 37.3960, 16.6, 62, 200, '', 1],
+  // 2D 진행 방향 모드 (위에서 내려다봄, 평면 건물, 내 차 화면 아래쪽)
+  ['17_2d_city', 126.97585, 37.56165, 17.3, 0, 8, 'arrow-glow', 1, '2d'],
+  ['18_2d_residential', 127.0258, 37.2395, 17.0, 0, 0, 'sedan', 1, '2d'],
+  ['19_2d_bg_city', 126.97585, 37.56165, 17.3, 0, 8, '', 1, '2d'],
 ];
 
 const browser = await chromium.launch({
@@ -35,8 +39,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 page.on('console', m => { if (m.type() === 'error') console.log('page error:', m.text()); });
 
 for (const theme of ['day', 'night']) {
-  for (const [name, lon, lat, zoom, pitch, bearing, car, pad] of VIEWS) {
-    await page.goto(`${BASE}/view.html?style=elvia-${theme}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}`);
+  for (const [name, lon, lat, zoom, pitch, bearing, car, pad, mode] of VIEWS) {
+    await page.goto(`${BASE}/view.html?style=elvia-${theme}${mode === '2d' ? '-2d' : ''}.json&lon=${lon}&lat=${lat}&z=${zoom}&p=${pitch}&b=${bearing}${car ? '&car=' + car : ''}${pad ? '&pad=1' : ''}`);
     await page.waitForFunction('window.__done === true', null, { timeout: 180000 });
     const file = `${OUT}/${theme}_${name}.png`;
     await page.screenshot({ path: file });
