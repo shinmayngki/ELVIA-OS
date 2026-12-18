@@ -32,6 +32,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var lastTarget: LatLng? = null
 
     fun load(themeKey: String, onReady: () -> Unit) {
+        view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") }
         view.getMapAsync { m ->
             map = m
             m.uiSettings.isAttributionEnabled = false; m.uiSettings.isLogoEnabled = false; m.uiSettings.isCompassEnabled = false
@@ -59,7 +60,9 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
                 view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (테스트 로그)
                     val n = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())).size
-                    Log.i("ELVIA", "MAPCHECK rendered features=$n zoom=${m.cameraPosition.zoom}")
+                    val layers = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()))
+                        .mapNotNull { runCatching { it.getStringProperty("class") }.getOrNull() }.groupingBy { it }.eachCount()
+                    Log.i("ELVIA", "MAPCHECK rendered features=$n zoom=${m.cameraPosition.zoom} classes=$layers omtLoaded=${s.getSource("omt")?.let { (it as? org.maplibre.android.style.sources.VectorSource)?.isLoaded }}")
                 }, 9000)
                 onReady()
             }
