@@ -1,0 +1,41 @@
+name: ELVIA Navi AI tests
+# 속도별 단속카메라 안내 로직을 가상 주행 + 실제 전국 카메라 데이터로 시험하고
+# 결과(sim-report.txt)를 Release(navi-ai-test)에 올린다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/app/navi-ai/**'
+      - '.github/workflows/navi-ai-tests.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: navi/app/navi-ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Run tests
+        run: gradle test --no-daemon 2>&1 | tee test.log
+      - name: Publish report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navi-ai-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-ai-test -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "ELVIA 내비 AI 시험 결과" --notes "명령 해석·판단·터널 위치추정 시험"
+          cp build/ai-report.txt sim-report.txt 2>/dev/null || echo "no report" > sim-report.txt
+          gh release upload navi-ai-test -R "$GITHUB_REPOSITORY" --clobber sim-report.txt test.log
