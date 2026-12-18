@@ -20,6 +20,7 @@ run() {
   sleep 8
   for i in $(seq 1 $shots); do adb exec-out screencap -p > "$OUT/${name}_$i.png"; sleep $gap; done
   adb logcat -d -v time ELVIA:I MapLibre:V Mbgl:V AndroidRuntime:E '*:S' > "$OUT/${name}.log"
+  P=$(adb shell pidof $PKG | tr -d '\r'); [ -n "$P" ] && adb logcat -d -v time --pid=$P > "$OUT/${name}_full.log"
   adb shell dumpsys meminfo $PKG | grep -E "TOTAL|Native Heap|Graphics" > "$OUT/${name}_mem.txt" || true
   adb shell dumpsys gfxinfo $PKG | grep -E "Total frames|Janky|percentile" > "$OUT/${name}_gfx.txt" || true
   adb shell am force-stop $PKG

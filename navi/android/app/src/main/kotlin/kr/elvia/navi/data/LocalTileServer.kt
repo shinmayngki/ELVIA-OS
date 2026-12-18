@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 class LocalTileServer(private val dir: File) {
     private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = server.localPort
+    @Volatile private var served = 0
     fun url(name: String) = "http://127.0.0.1:$port/$name"
 
     fun start(): LocalTileServer {
@@ -44,6 +45,7 @@ class LocalTileServer(private val dir: File) {
             var a = 0L; var b = len - 1
             range?.removePrefix("bytes=")?.split("-")?.let { p -> a = p[0].toLongOrNull() ?: 0; b = p.getOrNull(1)?.toLongOrNull()?.coerceAtMost(len - 1) ?: (len - 1) }
             val n = (b - a + 1).coerceAtLeast(0)
+            if (served++ < 40) Log.i("ELVIA", "TILEREQ $name $range -> $n")
             val head = if (range != null) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $a-$b/$len\r\n" else "HTTP/1.1 200 OK\r\n"
             out.write("${head}Content-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: $n\r\nConnection: keep-alive\r\n\r\n".toByteArray())
             RandomAccessFile(f, "r").use { raf ->
