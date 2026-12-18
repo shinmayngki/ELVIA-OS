@@ -1,0 +1,64 @@
+name: ELVIA Navi stores
+# 소상공인시장진흥공단 상가(상권)정보(공공데이터, 이용허락범위 제한 없음)를 받아
+# 내비용 가게 레이어(PMTiles)로 만들고 Release(navi-stores-YYYYMMDD)로 보관. 원본이 분기 갱신이라 매월 확인.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 19 5 * *'   # 매월 6일 04:41 (한국시간)
+  push:
+    paths:
+      - 'navi/stores/**'
+      - '.github/workflows/navi-stores.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  stores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install headless browser and tippecanoe
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium >/dev/null
+          sudo apt-get install -y -qq libsqlite3-dev zlib1g-dev >/dev/null
+          git clone -q --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -s -C /tmp/tippecanoe -j4 >/dev/null 2>&1 && sudo make -s -C /tmp/tippecanoe install >/dev/null
+          tippecanoe --version
+      - name: Download from data.go.kr
+        run: python navi/stores/fetch_stores.py work 2>&1 | tee work_fetch.log
+      - name: Build store list
+        run: |
+          set -o pipefail
+          python navi/stores/build_stores.py work/stores_raw.zip work 2>&1 | tee work/build.log
+      - name: Build tiles
+        run: |
+          cd work
+          tippecanoe -o kr-stores.pmtiles -l stores -Z12 -z16 \
+            --drop-densest-as-needed --extend-zooms-if-still-dropping \
+            -y name -y icon -y rank -y kind --force stores.geojsonl
+          ls -lh kr-stores.pmtiles
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          TAG="navi-stores-$(date -u +%Y%m%d)"
+          sha256sum kr-stores.pmtiles > SHA256SUMS.txt
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 가게 레이어 $(date -u +%Y-%m-%d)" \
+            --notes "출처: 소상공인시장진흥공단 상가(상권)정보 (공공데이터포털 15083033, 이용허락범위 제한 없음) - $(head -1 source_name.txt). 자동 생성." \
+            kr-stores.pmtiles report.txt source_name.txt SHA256SUMS.txt
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in work_fetch.log work/build.log; do [ -f "$f" ] && cp "$f" "stores__$(basename $f)"; done
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber stores__* || true
