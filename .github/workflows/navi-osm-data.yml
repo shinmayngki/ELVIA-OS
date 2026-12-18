@@ -1,0 +1,38 @@
+name: ELVIA Navi OSM data
+# 한국 OSM 원본을 GitHub 서버에서 내려받아 내비용 데이터로 추출하고
+# 결과를 Release(navi-osm-YYYYMMDD)로 보관한다. 매주 월요일 자동 갱신.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * 0'   # 매주 월요일 04:17 (한국시간)
+  push:
+    paths:
+      - 'navi/osm/**'
+      - '.github/workflows/navi-osm-data.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and extract Korea OSM
+        run: bash navi/osm/elvia_osm_fetch.sh "$RUNNER_TEMP/osm"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/osm"
+          TAG="navi-osm-$(date -u +%Y%m%d)"
+          sha256sum *.osm.pbf > SHA256SUMS.txt
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 OSM 데이터 $(date -u +%Y-%m-%d)" \
+            --notes "출처: © OpenStreetMap contributors (ODbL), Geofabrik south-korea 추출본. 자동 생성." \
+            south-korea-latest.osm.pbf kr-roads.osm.pbf kr-poi.osm.pbf \
+            kr-address.osm.pbf kr-enforcement.osm.pbf fileinfo.txt SHA256SUMS.txt
