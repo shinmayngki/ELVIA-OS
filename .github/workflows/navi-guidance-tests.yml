@@ -1,0 +1,47 @@
+name: ELVIA Navi guidance tests
+# 속도별 단속카메라 안내 로직을 가상 주행 + 실제 전국 카메라 데이터로 시험하고
+# 결과(sim-report.txt)를 Release(navi-guidance-test)에 올린다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/app/guidance/**'
+      - '.github/workflows/navi-guidance-tests.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: navi/app/guidance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Get sample routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mkdir -p routes && gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D routes
+      - name: Run tests
+        run: |
+          set -o pipefail
+          gradle test --no-daemon 2>&1 | tee test.log
+      - name: Publish report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navi-guidance-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-guidance-test -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "ELVIA 길안내 시험 결과" --notes "명령 해석·판단·터널 위치추정 시험"
+          cp build/guidance-report.txt sim-report.txt 2>/dev/null || echo "no report" > sim-report.txt
+          gh release upload navi-guidance-test -R "$GITHUB_REPOSITORY" --clobber sim-report.txt test.log
