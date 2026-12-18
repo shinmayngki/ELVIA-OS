@@ -47,6 +47,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var detourDone = false
     private var lastOtherCheck = 0L
     private var lastOther = false
+    private lateinit var keys: kr.elvia.navi.data.ApiKeys
+    private lateinit var naver: kr.elvia.navi.data.NaverMaps
+    private lateinit var places: elvia.navi.ai.PlaceStore
+    private var lastFix: Simulator.SimFix? = null           // 실제 GPS 마지막 위치
+    private var simulate = true                               // 가상 주행 여부 (GPS 없으면 가상)
+    private var lastAddrAt = 0L
     private var lastSpeedWarn = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
@@ -75,7 +81,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer)
+        keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys)
+        places = elvia.navi.ai.PlaceStore(java.io.File(filesDir, "places.txt"))
+        st.hasKeys = keys.hasNaver; st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
         setContent { NaviScreen(st, mapView, this) }
+        startGps()
         fx = SoundFx(this)
         tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) {
             tts?.language = Locale.KOREAN
@@ -97,6 +107,13 @@ class MainActivity : ComponentActivity(), NaviActions {
                 applyMode()
                 navi.load(styleKey()) {
                     if (r != null) startGuidance(r, intent.getFloatExtra("speedup", 4f).toDouble())
+                    else {
+                        navi.showIdle(here())
+                        // 테스트: --es dest "위도,경도" → 검색 결과를 고른 것처럼 경로 계산 후 안내
+                        intent.getStringExtra("dest")?.split(",")?.mapNotNull { it.trim().toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { d ->
+                            pick(kr.elvia.navi.data.SearchResult(intent.getStringExtra("destName") ?: "목적지", "", d[0], d[1]))
+                        }
+                    }
                 }
             }
         }.start()
@@ -107,9 +124,11 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     private fun startGuidance(r: Route, speedup: Double) {
         dest = r.coords.last(); detourAt = intent.getFloatExtra("detour", 0f).toDouble()
-        route = r; guidance = GuidanceEngine(r); sim = Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()); st.guiding = true
+        route = r; guidance = GuidanceEngine(r); st.guiding = true; st.arrived = false
+        sim = if (simulate) Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()) else null
         Log.i("ELVIA", "guidance start: ${r.length.roundToInt()} m, ${r.instructions.size} instructions")
         navi.setRoute(emptyList(), r.coords)
+        if (sim == null) return          // 실제 GPS 로 안내 (onLocation 이 tick 호출)
         ui.post(object : Runnable {
             var last = System.nanoTime()
             override fun run() {
@@ -182,6 +201,82 @@ class MainActivity : ComponentActivity(), NaviActions {
             Log.i("ELVIA", "STATE s=${gs.progressM.roundToInt()} v=${st.speed} next=${st.sign}/${st.distText}${st.distUnit} ${st.street} cam=${st.cameraChip} eta=${st.eta} ${st.remain}") }
     }
 
+    /** 지금 위치: 실제 GPS, 없으면(가상 기기) 서울시청 */
+    private fun here(): LatLon = lastFix?.pos ?: LatLon(37.5663, 126.9779)
+
+    private fun startGps() {
+        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7); return
+        }
+        runCatching {
+            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, { loc ->
+                val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), (loc.speed * 3.6).toDouble(), loc.bearing.toDouble(), loc.time, 0)
+                lastFix = f
+                if (st.guiding && sim == null) tick(f) else if (!st.guiding) navi.showIdle(f.pos, f.headingDeg)
+                updateAddress(f.pos)
+            }, android.os.Looper.getMainLooper())
+            Log.i("ELVIA", "GPS on")
+        }.onFailure { Log.w("ELVIA", "GPS unavailable: $it") }
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(rc, perms, res)
+        if (rc == 7 && res.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startGps()
+    }
+
+    /** 현재 위치 주소 (네이버 Reverse Geocoding, 30초마다) */
+    private fun updateAddress(p: LatLon) {
+        val now = System.currentTimeMillis(); if (!keys.hasNaver || now - lastAddrAt < 30_000) return
+        lastAddrAt = now
+        Thread { naver.reverse(p.lat, p.lon)?.let { a -> ui.post { st.currentAddr = a } } }.start()
+    }
+
+    // 검색 화면
+    override fun search(q: String) {
+        val query = q.trim(); if (query.isEmpty()) return
+        st.searchBusy = true; st.searchMsg = ""
+        Thread {
+            val p = here()
+            val res = naver.geocode(query, p.lat, p.lon)
+            ui.post {
+                st.searchBusy = false; st.results = res
+                st.searchMsg = when {
+                    !keys.hasNaver -> "주소 검색은 네이버 지도 키가 있어야 해요. 아래 '키 설정'에서 넣어 주세요."
+                    res.isEmpty() && naver.lastError != null -> "검색하지 못했어요 (${naver.lastError}). 인터넷과 키를 확인해 주세요."
+                    res.isEmpty() -> "결과가 없어요. 도로명이나 지번 주소로 검색해 주세요."
+                    else -> ""
+                }
+                Log.i("ELVIA", "SEARCH '$query' -> ${res.size} (${naver.lastError})")
+            }
+        }.start()
+    }
+
+    override fun pick(r: kr.elvia.navi.data.SearchResult) {
+        val rr = rerouter ?: run { st.searchMsg = "기기 안 도로망이 없어 경로를 계산할 수 없어요."; return }
+        st.searching = false; st.rerouting = true
+        val from = here(); val hd = lastFix?.headingDeg ?: -1.0
+        Thread {
+            val t = System.currentTimeMillis(); val route = runCatching { rr.router.route(from.lat, from.lon, r.lat, r.lon, hd) }.getOrNull()
+            val ms = System.currentTimeMillis() - t
+            ui.post {
+                st.rerouting = false
+                if (route == null) { speak("경로를 찾지 못했어요."); Log.w("ELVIA", "ROUTE failed to ${r.name}"); return@post }
+                Log.i("ELVIA", "ROUTE to ${r.name}: ${route.length.roundToInt()} m in $ms ms")
+                places.addRecent(elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address), System.currentTimeMillis(),
+                    Calendar.getInstance().get(Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+                st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
+                simulate = lastFix == null || intent.getBooleanExtra("simdrive", false)
+                speak("${r.name}까지 안내를 시작합니다.")
+                startGuidance(route, intent.getFloatExtra("speedup", 1f).toDouble())
+            }
+        }.start()
+    }
+
+    override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = "" } }
+    override fun saveKeys(id: String, secret: String) { keys.naverId = id; keys.naverSecret = secret; st.hasKeys = keys.hasNaver; st.showKeys = false; Log.i("ELVIA", "naver keys saved: ${keys.hasNaver}") }
+    override fun showKeys(show: Boolean) { st.showKeys = show }
+
     private fun idxOf(r: Route, d: Double): Int {
         var lo = 0; var hi = r.cum.size - 1
         while (lo < hi) { val m = (lo + hi + 1) / 2; if (r.cum[m] <= d) lo = m else hi = m - 1 }
@@ -233,7 +328,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0) }
     override fun north() {}
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
-    override fun endGuidance() { st.guiding = false; sim = null; tts?.stop() }
+    override fun endGuidance() { st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); navi.showIdle(here()) }
     override fun mic() { fx.play("mic_open") }
 
     override fun onStart() { super.onStart(); mapView.onStart() }

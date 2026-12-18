@@ -28,6 +28,8 @@ run() {
 }
 run static_day      2 8 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 0
 run city_realtime   6 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
+run home_idle       2 6 --es theme default --ez night false
+run dest_route      4 6 --es theme default --ez night false --es dest 37.4979,127.0276 --es destName 강남역 --ez simdrive true --ef speedup 3
 run detour_city     8 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 2 --ef detour 600
 run city_day        6 5 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 5 --ez verbose true
 run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --ez night true  --ef speedup 5

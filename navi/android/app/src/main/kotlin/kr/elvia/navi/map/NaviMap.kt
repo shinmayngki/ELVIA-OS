@@ -76,9 +76,13 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     fun setRoute(done: List<LatLon>, todo: List<LatLon>) {
         val s = style ?: return
         fun ls(p: List<LatLon>) = Feature.fromGeometry(LineString.fromLngLats(p.map { Point.fromLngLat(it.lon, it.lat) }))
-        if (done.size >= 2) s.getSourceAs<GeoJsonSource>("route-done")?.setGeoJson(ls(done))
-        if (todo.size >= 2) s.getSourceAs<GeoJsonSource>("route")?.setGeoJson(ls(todo))
+        val empty = org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList())
+        s.getSourceAs<GeoJsonSource>("route-done")?.let { if (done.size >= 2) it.setGeoJson(ls(done)) else it.setGeoJson(empty) }
+        s.getSourceAs<GeoJsonSource>("route")?.let { if (todo.size >= 2) it.setGeoJson(ls(todo)) else it.setGeoJson(empty) }
     }
+
+    /** 안내 전: 내 위치를 가운데쯤, 북쪽 위로 */
+    fun showIdle(pos: LatLon, heading: Double = 0.0) = follow(pos, if (heading.isNaN()) 0.0 else heading)
 
     /** 내 차 위치·방향으로 지도를 따라가게 (디자인처럼 차는 화면 아래쪽 약간 오른쪽) */
     fun follow(pos: LatLon, bearing: Double) {

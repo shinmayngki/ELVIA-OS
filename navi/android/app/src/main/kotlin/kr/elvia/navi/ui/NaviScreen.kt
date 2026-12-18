@@ -51,12 +51,18 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
+        if (!st.guiding) HomePanel(st, t, actions, Modifier.offset(24.dp, 20.dp))
+        if (st.showKeys) KeyDialog(t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
     }
 }
 
-interface NaviActions { fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic() }
+interface NaviActions {
+    fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic()
+    fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
+    fun saveKeys(id: String, secret: String); fun showKeys(show: Boolean)
+}
 
 private fun Modifier.card(t: Palette, shape: Shape) =
     this.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(t.p).border(1.dp, t.ln, shape)
@@ -229,6 +235,89 @@ fun Dock(t: Palette, m: Modifier) {
                     contentAlignment = Alignment.Center) { Box(Modifier.size(16.dp).clip(CircleShape).background(t.bar)) }
             }, "ELVIA AI", 130.dp)
             R({ Ico(Ic.apps, 24.dp, t.tx) }, "앱", 90.dp)
+        }
+    }
+}
+
+
+/** 확정 디자인 '02 홈' : 검색창 + 집·회사·즐겨찾기 + 최근 목적지 / 검색 중이면 결과 목록 */
+@Composable
+fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    var q by remember { mutableStateOf("") }
+    Column(m.width(420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
+            androidx.compose.foundation.text.BasicTextField(q, { q = it; if (!st.searching) a.openSearch(true) }, Modifier.weight(1f),
+                singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 19.sp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { a.search(q) }),
+                decorationBox = { inner -> Box { if (q.isEmpty()) Text("어디로 갈까요? (주소)", color = t.sb, fontSize = 19.sp); inner() } })
+            if (st.searching) Text("닫기", color = t.sb, fontSize = 15.sp, modifier = Modifier.clickable { q = ""; a.openSearch(false) }.padding(10.dp))
+            Box(Modifier.size(46.dp).clip(CircleShape).background(t.asoft).clickable { if (q.isNotBlank()) a.search(q) else a.mic() }, contentAlignment = Alignment.Center) {
+                Ico(if (q.isNotBlank()) Ic.search else Ic.mic, 22.dp, t.at)
+            }
+        }
+        if (st.currentAddr.isNotBlank() && !st.searching)
+            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 14.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth().card(t, RoundedCornerShape(22.dp)).padding(14.dp)) {
+            if (st.searching) {
+                if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
+                if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
+                st.results.take(6).forEach { r -> PlaceRow(r, t, Ic.pin) { a.pick(r) } }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(Ic.home to "집", Ic.route to "회사", Ic.star to "즐겨찾기").forEach { (ic, label) ->
+                        Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Ico(ic, 20.dp, t.tx); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(8.dp))
+                Text("최근 목적지", color = t.sb, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소를 넣어 보세요.", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(6.dp))
+                st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소 검색)", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { a.showKeys(true) }.padding(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(r: kr.elvia.navi.data.SearchResult, t: Palette, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(t.ch), contentAlignment = Alignment.Center) { Ico(icon, 20.dp, t.sb) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(r.name, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        r.distanceM?.let { Text(if (it >= 1000) "%.1f km".format(it / 1000) else "${it.toInt()} m", color = t.sb, fontSize = 15.sp) }
+    }
+}
+
+/** 네이버 클라우드 Maps 키 입력 (기기 안에만 암호화 저장) */
+@Composable
+fun KeyDialog(t: Palette, a: NaviActions) {
+    var id by remember { mutableStateOf("") }; var sec by remember { mutableStateOf("") }
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showKeys(false) }, contentAlignment = Alignment.Center) {
+        Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("네이버 지도 키", color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Text("네이버 클라우드 콘솔 > Maps > Application 의 Client ID와 Client Secret을 넣어 주세요. 주소 검색·현재 위치 주소에만 쓰고, 이 기기 안에만 암호화해서 저장해요.", color = t.sb, fontSize = 14.sp)
+            @Composable fun F(v: String, on: (String) -> Unit, hint: String, secret: Boolean) =
+                androidx.compose.foundation.text.BasicTextField(v, on, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.ch).padding(14.dp),
+                    singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 17.sp),
+                    visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                    decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = t.sb, fontSize = 17.sp); inner() } })
+            F(id, { id = it }, "Client ID", false)
+            F(sec, { sec = it }, "Client Secret", true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("취소", color = t.tx, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
+                Text("저장", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if (id.isNotBlank() && sec.isNotBlank()) a.saveKeys(id, sec) }.padding(horizontal = 22.dp, vertical = 12.dp))
+            }
         }
     }
 }

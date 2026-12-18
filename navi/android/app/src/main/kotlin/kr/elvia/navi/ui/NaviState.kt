@@ -26,4 +26,13 @@ class NaviState {
     var mode3d by mutableStateOf(false)
     var lastSpeech by mutableStateOf("")
     var rerouting by mutableStateOf(false)
+    // 검색·목적지
+    var searching by mutableStateOf(false)
+    var searchBusy by mutableStateOf(false)
+    var results by mutableStateOf<List<kr.elvia.navi.data.SearchResult>>(emptyList())
+    var recents by mutableStateOf<List<kr.elvia.navi.data.SearchResult>>(emptyList())
+    var searchMsg by mutableStateOf("")
+    var currentAddr by mutableStateOf("")
+    var hasKeys by mutableStateOf(false)
+    var showKeys by mutableStateOf(false)
 }
