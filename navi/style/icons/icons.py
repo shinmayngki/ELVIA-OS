@@ -114,7 +114,7 @@ def shield_nr_svg(digits, theme):
 
 
 # ---------- 내 차 아이콘 (위에서 본 모습, 위쪽이 진행 방향) ----------
-def car_svg(kind, size=56):
+def car_svg(kind, size=96):
     glow = ('<defs><radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5C9BFF" stop-opacity=".55"/>'
             '<stop offset="1" stop-color="#5C9BFF" stop-opacity="0"/></radialGradient>'
             '<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C9D6EC"/></linearGradient></defs>'

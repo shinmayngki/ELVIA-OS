@@ -163,22 +163,22 @@
  "car-chevron": {
   "x": 148,
   "y": 32,
-  "width": 56,
-  "height": 56,
+  "width": 96,
+  "height": 96,
   "pixelRatio": 1
  },
  "car-sedan": {
-  "x": 206,
+  "x": 246,
   "y": 32,
-  "width": 56,
-  "height": 56,
+  "width": 96,
+  "height": 96,
   "pixelRatio": 1
  },
  "car-suv": {
-  "x": 264,
+  "x": 344,
   "y": 32,
-  "width": 56,
-  "height": 56,
+  "width": 96,
+  "height": 96,
   "pixelRatio": 1
  }
 }

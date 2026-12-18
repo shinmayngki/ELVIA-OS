@@ -23,7 +23,7 @@ fetch(q.get('style')).then(r => r.json()).then(style => {
     if (car) {  // 주행 시점: 화면 중앙에 내 차 아이콘 (지면에 눕혀 진행 방향으로 회전)
       map.addSource('me', { type: 'geojson', data: { type: 'Point', coordinates: [+q.get('lon'), +q.get('lat')] } });
       map.addLayer({ id: 'me', type: 'symbol', source: 'me', layout: {
-        'icon-image': 'car-' + car, 'icon-size': 1.15, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        'icon-image': 'car-' + car, 'icon-size': 1.0, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
         'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-rotate': +q.get('b') } });
     }
     map.once('idle', () => setTimeout(() => { window.__done = true; }, 1200));
