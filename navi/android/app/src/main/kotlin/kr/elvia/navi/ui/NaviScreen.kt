@@ -44,6 +44,7 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.guiding) {
             TurnCard(st, t, Modifier.offset(24.dp, 76.dp))
             SpeedCard(st, t, Modifier.offset(24.dp, 274.dp))
+            CameraChip(st, t, Modifier.offset(24.dp, 366.dp))      // 사용자 요청: 속도 카드 아래 따로
             EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 76.dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-100).dp))   // 사용자 요청: 왼쪽 끝 (확정 디자인은 가운데 left 470)
         }
@@ -135,15 +136,18 @@ fun SpeedCard(st: NaviState, t: Palette, m: Modifier) {
                 Text("$it", color = Color(0xFF14202B), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
-        st.cameraChip?.let {
-            Spacer(Modifier.width(14.dp))
-            Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (st.cameraAlert) t.r else t.ch).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                val c = if (st.cameraAlert) Color.White else t.tx
-                Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp))
-                Text(it, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+    }
+}
+
+@Composable
+fun CameraChip(st: NaviState, t: Palette, m: Modifier) {
+    val text = st.cameraChip ?: return
+    val shape = RoundedCornerShape(16.dp)
+    val c = if (st.cameraAlert) Color.White else t.tx
+    Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape)
+        .background(if (st.cameraAlert) t.r else t.p).border(1.dp, if (st.cameraAlert) t.r else t.ln, shape)
+        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(text, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 

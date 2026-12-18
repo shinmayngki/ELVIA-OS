@@ -69,7 +69,7 @@ with sync_playwright() as p:
                        ("오후 3:12", eta), ("36분 · 27.4 km", f"{round(secs / 60)}분 · {rem / 1000:.1f} km"),
                        ('font-size: 44px; font-weight: 800; line-height: 1">72<', f'font-size: 44px; font-weight: 800; line-height: 1">{spd}<'),
                        ('font-size: 22px; font-weight: 800">80</div>', f'font-size: 22px; font-weight: 800">{lim}</div>'),
-                       ("left: 24px; top: 370px; display: flex", "left: 24px; top: 370px; display: none"),   # 차선 정보는 데이터 확보 후
+                       ("left: 24px; top: 428px; display: flex", "left: 24px; top: 428px; display: none"),   # 차선 정보는 데이터 확보 후
                        ("width: 38%; height: 6px", f"width: {max(6, min(96, 100 - (cum[man] - s) / 3)):.0f}%; height: 6px")]
                 if nxt and nxt["sign"] != 4:
                     a, u = fmt(cum[nxt["interval"][0]] - cum[man]); rep += [("450 m", f"{a} {u}"), ("한강대교 북단", nxt["street"] or nxt["text"])]
