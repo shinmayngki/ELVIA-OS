@@ -32,6 +32,12 @@ jobs:
           cp navi/style/sprites/sprite-* $A/
           gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D $A/routes
           ls $A $A/styles | head -50
+      - name: Inspect MapLibre PMTiles reader (diagnostics)
+        continue-on-error: true
+        run: |
+          curl -sSL https://raw.githubusercontent.com/maplibre/maplibre-native/android-v13.6.1/platform/default/src/mln/storage/pmtiles_file_source.cpp -o pm.cpp || \
+          curl -sSL https://raw.githubusercontent.com/maplibre/maplibre-native/main/platform/default/src/mln/storage/pmtiles_file_source.cpp -o pm.cpp
+          wc -l pm.cpp; grep -n 'file://\|decompress\|maxzoom\|minzoom\|Log::\|vector_layers\|"tiles"\|scheme\|bounds\|Range\|dataRange' pm.cpp | head -80
       - name: Build APK
         run: set -o pipefail; cd navi/android && gradle assembleDebug --stacktrace 2>&1 | tee build.log
       - name: Map data for the test region (Seoul–Pangyo–Suwon)
