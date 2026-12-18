@@ -1,0 +1,54 @@
+name: ELVIA Navi guidance samples
+# 최신 경로 그래프(navi-routing)로 길안내 시험용 실제 경로 3개를 계산해 Release(navi-guidance-sample)에 올린다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/guidance/**'
+      - '.github/workflows/navi-guidance.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Get graph and GraphHopper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          cd navi/routing
+          TAG=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-routing-' | sort | tail -1)
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p kr-graph-car.tar.zst -p gh_version.txt
+          zstd -dc kr-graph-car.tar.zst | tar -xf -
+          V=$(awk '{print $2}' gh_version.txt)
+          curl -fsSL -o graphhopper-web.jar "https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/$V/graphhopper-web-$V.jar"
+      - name: Compute sample routes
+        run: |
+          set -o pipefail
+          cd navi/routing
+          java -Xmx8g -jar graphhopper-web.jar server config.yml > server.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs localhost:8989/health && break; sleep 4; done
+          python3 ../guidance/routes.py ../../work/routes 2>&1 | tee ../../work_routes.log
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navi-guidance-sample -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-guidance-sample -R "$GITHUB_REPOSITORY" --prerelease --title "ELVIA 길안내 시험 경로" --notes "GraphHopper 실제 경로 샘플 (데이터 © OpenStreetMap contributors)"
+          gh release upload navi-guidance-sample -R "$GITHUB_REPOSITORY" --clobber work/routes/*.json work_routes.log
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp navi/routing/server.log guidance__server.log 2>/dev/null; cp work_routes.log guidance__routes.log 2>/dev/null
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber guidance__* || true
