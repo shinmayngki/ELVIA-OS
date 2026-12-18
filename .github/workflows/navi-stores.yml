@@ -41,7 +41,7 @@ jobs:
           cd work
           tippecanoe -o kr-stores.pmtiles -l stores -Z12 -z16 \
             --drop-densest-as-needed --extend-zooms-if-still-dropping \
-            -y name -y icon -y rank -y kind --force stores.geojsonl
+            -y name -y full -y icon -y rank -y kind --force stores.geojsonl
           ls -lh kr-stores.pmtiles
       - name: Publish release
         env:

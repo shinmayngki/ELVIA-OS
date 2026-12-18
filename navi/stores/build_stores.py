@@ -80,21 +80,22 @@ with zipfile.ZipFile(zpath) as z, open(out / "stores.geojsonl", "w", encoding="u
                 stats["bad_coord"] += 1; continue
             if not (33 <= lat <= 38.7 and 124.5 <= lon <= 132):
                 stats["bad_coord"] += 1; continue
-            name = r[ix["name"]].strip()
+            name = r[ix["name"]].strip()                      # 지도에는 상호명만 (짧게)
+            full = name
             if ix["branch"] is not None and r[ix["branch"]].strip():
-                name = f'{name} {r[ix["branch"]].strip()}'
+                full = f'{name} {r[ix["branch"]].strip()}'        # 검색·상세용
             c = classify(r[ix["big"]], r[ix["mid"]], r[ix["small"]], name)
             if not c:
                 stats["skipped_category"] += 1; continue
             icon, rank = c
             if any(b in name for b in BRANDS):
                 rank -= 2
-            key = (name, round(lat, 4), round(lon, 4))
+            key = (full, round(lat, 4), round(lon, 4))
             if key in seen:
                 stats["dup"] += 1; continue
             seen.add(key)
             fo.write(json.dumps({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
-                                 "properties": {"name": name, "icon": icon, "rank": rank,
+                                 "properties": {"name": name, "full": full, "icon": icon, "rank": rank,
                                                 "kind": r[ix["small"]] if ix["small"] is not None else ""}},
                                 ensure_ascii=False) + "\n")
             n_out += 1; by_icon[icon] += 1
