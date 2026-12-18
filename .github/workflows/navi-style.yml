@@ -1,0 +1,67 @@
+name: ELVIA Navi map style
+# ELVIA 지도 스타일(낮·밤)을 생성하고 실제 한국 타일 위에 그려 미리보기 이미지를
+# Release(navi-style-preview)로 보관한다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'navi/style/**'
+      - '.github/workflows/navi-style.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Korean fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk >/dev/null
+      - name: Build styles
+        run: python3 navi/style/build_style.py work/site
+      - name: Get latest tiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release list -R "$GITHUB_REPOSITORY" -L 50 --json tagName -q '.[].tagName' | grep '^navi-tiles-' | sort | tail -1)
+          echo "tiles: $TAG"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p korea.pmtiles -D work/site
+      - name: Install renderer
+        run: |
+          cd work
+          npm init -y >/dev/null
+          npm i -s maplibre-gl@5 pmtiles@4 http-server playwright@1
+          npx playwright install --with-deps chromium >/dev/null
+          cp node_modules/maplibre-gl/dist/maplibre-gl.js node_modules/maplibre-gl/dist/maplibre-gl.css site/
+          cp node_modules/pmtiles/dist/pmtiles.js site/ 2>/dev/null || cp "$(ls node_modules/pmtiles/dist/*.js | head -1)" site/pmtiles.js
+          cp ../navi/style/render/view.html site/
+      - name: Render previews
+        run: |
+          cd work
+          npx http-server site -p 8080 -s --cors &
+          sleep 3
+          cp ../navi/style/render/render.mjs .
+          node render.mjs http://localhost:8080 previews 2>&1 | tee render.log
+      - name: Publish previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          cp site/elvia-day.json site/elvia-night.json previews/
+          gh release view navi-style-preview -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create navi-style-preview -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "ELVIA 지도 스타일 미리보기" --notes "build_style.py 변경 시 자동 갱신"
+          gh release upload navi-style-preview -R "$GITHUB_REPOSITORY" --clobber previews/*
+      - name: Upload logs on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work 2>/dev/null || exit 0
+          for f in *.log; do [ -f "$f" ] && cp "$f" "style__$f"; done
+          gh release upload navi-ci-logs -R "$GITHUB_REPOSITORY" --clobber style__* || true
