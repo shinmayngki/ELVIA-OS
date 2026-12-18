@@ -68,6 +68,7 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
+          profile: Nexus 10
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           disable-animations: true
           working-directory: work

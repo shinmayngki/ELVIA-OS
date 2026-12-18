@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         themeName = intent.getStringExtra("theme") ?: "default"
         st.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 19 }
         st.mode3d = intent.getStringExtra("mode") == "3d"
-        val dataDir = getExternalFilesDir(null)!!
+        // 지도 데이터 위치: 앱 내부 폴더 우선, 없으면 외부 앱 폴더
+        val dataDir = listOfNotNull(filesDir, getExternalFilesDir(null)).firstOrNull { java.io.File(it, "korea.pmtiles").exists() } ?: filesDir
         Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
 
         mapView = MapView(this); mapView.onCreate(b)

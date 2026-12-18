@@ -3,15 +3,16 @@
 set -x
 OUT=${OUT:-shots}; mkdir -p "$OUT"
 adb shell wm size 1280x800
+adb shell wm size
 adb shell wm density 160
 adb shell settings put system screen_off_timeout 1800000
 adb install -r -g app.apk || exit 1
 PKG=kr.elvia.navi
 adb shell am start -W -n $PKG/.MainActivity; sleep 4; adb shell am force-stop $PKG   # 앱 폴더 만들기
-D=/sdcard/Android/data/$PKG/files
-adb shell mkdir -p $D
-for f in data/*; do adb push "$f" $D/ >/dev/null; done
-adb shell ls -la $D
+# 지도 데이터 → 앱 내부 폴더 (/data/local/tmp 거쳐 run-as 로 복사)
+for f in data/*; do adb push "$f" /data/local/tmp/ >/dev/null; done
+adb shell chmod 644 /data/local/tmp/korea.pmtiles /data/local/tmp/kr-stores.pmtiles /data/local/tmp/kr-cameras.geojson
+adb shell run-as $PKG sh -c "'mkdir -p files && cp /data/local/tmp/korea.pmtiles /data/local/tmp/kr-stores.pmtiles /data/local/tmp/kr-cameras.geojson files/ && ls -la files'"
 run() {
   name=$1; shots=$2; gap=$3; shift 3
   adb logcat -c
