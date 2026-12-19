@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navi_launch_surface">#FF061B22</color>
+    <!-- 앱 켤 때: 어두운 에메랄드 바탕 (안드로이드 10·11은 바탕색만, 12 이상은 아이콘까지) -->
+    <style name="NaviLaunch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/navi_launch_surface</item>
+        <item name="android:statusBarColor">@color/navi_launch_surface</item>
+        <item name="android:navigationBarColor">@color/navi_launch_surface</item>
+    </style>
+</resources>

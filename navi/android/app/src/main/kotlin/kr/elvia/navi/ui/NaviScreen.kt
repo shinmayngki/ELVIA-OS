@@ -72,10 +72,12 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (st.showSettings) SettingsPanel(st, t, actions)
-        if (st.showKeys) KeyDialog(t, actions)
-        if (st.needData.isNotBlank()) DataPanel(st, t, actions)
+        if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
+        if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
+        if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
+        androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
 }
 
@@ -86,6 +88,8 @@ interface NaviActions {
     /** 빠른 메뉴: fuel / parking / route / via */
     fun quick(kind: String); fun closePanels(); fun pickNearby(r: kr.elvia.navi.data.SearchResult); fun pickRouteOption(i: Int)
     fun showSettings(show: Boolean); fun setting(key: String, value: String); fun settingValue(key: String): String
+    /** 처음 실행 안내: next / permissions / keys / finish */
+    fun onboard(action: String)
 }
 
 private fun Modifier.card(t: Palette, shape: Shape) =

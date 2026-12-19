@@ -34,6 +34,12 @@ class NaviState {
     var searchMsg by mutableStateOf("")
     var currentAddr by mutableStateOf("")
     var hasKeys by mutableStateOf(false)
+    var boot by mutableStateOf(false)              // 부팅 화면 (준비 중)
+    var bootDone by mutableStateOf(0)              // 단계 완료 비트: 0 시스템, 1 GPS, 2 지도, 3 경로 엔진, 4 준비 완료
+    var bootProgress by mutableStateOf(0f)
+    var bootMsg by mutableStateOf("")
+    var onboardStep by mutableStateOf(-1)          // 처음 실행 안내 단계 (0~3), -1 이면 안 보임
+    var locationOk by mutableStateOf(false)
     var showKeys by mutableStateOf(false)
     // 첫 실행 지도 데이터 받기
     var needData by mutableStateOf("")

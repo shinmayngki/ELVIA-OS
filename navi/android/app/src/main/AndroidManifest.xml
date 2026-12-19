@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <application android:label="ELVIA Navigation" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+    <application android:label="ELVIA Navigation" android:theme="@style/NaviLaunch"
+        android:icon="@mipmap/navi_launcher" android:roundIcon="@mipmap/navi_launcher_round"
         android:hardwareAccelerated="true" android:networkSecurityConfig="@xml/network_security_config" android:largeHeap="true">
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">

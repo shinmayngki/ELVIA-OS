@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="NaviLaunch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/navi_launch_surface</item>
+        <item name="android:statusBarColor">@color/navi_launch_surface</item>
+        <item name="android:navigationBarColor">@color/navi_launch_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/navi_launch_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/navi_launcher</item>
+    </style>
+</resources>

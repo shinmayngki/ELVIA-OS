@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var lastNotify = ""; private var optionRoutes: List<kr.elvia.navi.data.OnlineRoute> = emptyList()
 
     override fun onCreate(b: Bundle?) {
+        setTheme(android.R.style.Theme_Material_Light_NoActionBar)   // 시작 화면(NaviLaunch)이 끝나면 원래 테마로
         super.onCreate(b)
         MapLibre.getInstance(this)
         org.maplibre.android.log.Logger.setVerbosity(if (intent.getBooleanExtra("verbose", false)) org.maplibre.android.log.Logger.VERBOSE else org.maplibre.android.log.Logger.WARN)
@@ -101,11 +102,16 @@ class MainActivity : ComponentActivity(), NaviActions {
         val md = kr.elvia.navi.data.MapData(filesDir)
         if (!java.io.File(dataDir, "korea.pmtiles").exists()) { st.needData = md.missing().joinToString(" · ") { it.label }; Log.i("ELVIA", "map data missing: ${st.needData}") }
         places = elvia.navi.ai.PlaceStore(java.io.File(filesDir, "places.txt"))
+        // 처음 실행 안내: 기록이 없고 지도 데이터도 없는(새로 설치한) 기기에서만
+        val firstRun = !onboardPrefs().getBoolean("done", false) && !java.io.File(dataDir, "korea.pmtiles").exists()
+        if (firstRun) st.onboardStep = 0
+        else if (st.needData.isBlank()) { st.boot = true; bootStarted = System.currentTimeMillis(); ui.post(bootTick) }   // 지도 데이터가 있을 때만 부팅 화면
+        st.locationOk = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         st.hasKeys = keys.hasNaver; st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
         setContent { NaviScreen(st, mapView, this) }
-        startGps()
+        if (!firstRun || st.locationOk) startGps()   // 처음이면 안내 화면에서 설명한 뒤에 묻는다
         fx = SoundFx(this); fx.enabled = prefs.effects; fx.warnVolume = prefs.warnVolume
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (!firstRun && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
         ui.postDelayed(gpsWatch, 1000)
         // 기기 정보 (FYT 헤드유닛 등 시험용): 해상도·밀도·안드로이드·칩셋
@@ -308,6 +314,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onRequestPermissionsResult(rc: Int, perms: Array<String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, perms, res)
         if (rc == 7 && res.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startGps()
+        if (rc == 9) {   // 처음 실행 안내에서 한꺼번에 물은 권한
+            st.locationOk = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (st.locationOk) startGps()
+            if (st.onboardStep == 1) st.onboardStep = 2
+        }
     }
 
     /** 현재 위치 주소 (네이버 Reverse Geocoding, 30초마다) */
@@ -377,6 +388,59 @@ class MainActivity : ComponentActivity(), NaviActions {
         Log.i("ELVIA", "naver keys saved: maps=${keys.hasNaver} search=${keys.hasSearch}")
     }
     override fun showKeys(show: Boolean) { st.showKeys = show }
+
+    // 부팅 화면: 실제 준비 상태를 150ms마다 읽어 단계·진행률 표시. GPS는 실내에서 안 잡힐 수 있어 3초 지나면 넘어감. 최대 10초.
+    private var bootStarted = 0L
+    private val bootTick = object : Runnable {
+        override fun run() {
+            if (!st.boot) return
+            val el = System.currentTimeMillis() - bootStarted
+            var m = 1
+            val gps = lastFix != null
+            if (gps || el > 3000 || !st.locationOk) m = m or 2
+            if (mapReady) m = m or 4
+            if (dataReady) m = m or 8
+            val all = m == 15
+            if (all) m = m or 16
+            st.bootDone = m
+            st.bootMsg = when {
+                m and 4 == 0 -> "지도와 위치 정보를 불러오는 중…"
+                m and 8 == 0 -> "경로 엔진과 단속카메라 정보를 준비하는 중…"
+                m and 2 == 0 -> "GPS 신호를 찾는 중…"
+                else -> "준비가 끝났어요."
+            }
+            val done = Integer.bitCount(m) / 5f
+            val creep = (el / 10_000f).coerceAtMost(0.15f)          // 오래 걸려도 막대가 멈춰 보이지 않게
+            st.bootProgress = maxOf(st.bootProgress, if (all) 1f else (done + creep).coerceAtMost(0.95f))
+            if (all || el > 10_000) {
+                if (!all) Log.w("ELVIA", "boot screen timeout (steps=$m)")
+                ui.postDelayed({ st.boot = false }, if (all) 450L else 0L)
+                Log.i("ELVIA", "STARTUP boot screen ${el} ms steps=$m gps=$gps")
+                return
+            }
+            ui.postDelayed(this, 150)
+        }
+    }
+
+    private fun onboardPrefs() = getSharedPreferences("navi_onboard", MODE_PRIVATE)
+
+    override fun onboard(action: String) {
+        when (action) {
+            "next" -> st.onboardStep = (st.onboardStep + 1).coerceAtMost(3)
+            "permissions" -> {
+                val want = arrayListOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                if (android.os.Build.VERSION.SDK_INT >= 33) want += android.Manifest.permission.POST_NOTIFICATIONS
+                requestPermissions(want.toTypedArray(), 9)
+            }
+            "keys" -> st.showKeys = true
+            "finish" -> {
+                onboardPrefs().edit().putBoolean("done", true).apply()
+                st.onboardStep = -1
+                if (!st.locationOk) startGps()   // 안내에서 건너뛰었으면 지금 한 번 묻는다
+                Log.i("ELVIA", "onboarding done location=${st.locationOk} keys=${keys.hasNaver} data=${st.needData.isBlank()}")
+            }
+        }
+    }
     override fun downloadData() {
         if (st.dlBusy) return; st.dlBusy = true
         Thread {
