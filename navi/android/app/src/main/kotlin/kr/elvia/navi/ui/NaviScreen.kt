@@ -38,19 +38,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 확정 디자인 '01 주행 안내' (1280×800 기준, 1dp = 디자인 1px) */
+/** 확정 디자인 '01 주행 안내'. 지도 위 UI는 DesignFrame(1280×640 고정 틀)이 창에 맞춰 통째로 확대·축소한다. */
 @Composable
-fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
-    // 화면 크기 맞춤: 디자인 기준(지도 영역 1280×664)보다 낮거나 좁은 화면(예: 12.3인치 1920×720, 7인치)이면 카드·버튼을 비율대로 줄임
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val portrait = maxHeight > maxWidth
-        val scale = if (portrait) (maxWidth.value / 800f).coerceIn(0.6f, 1.6f) else minOf(maxHeight.value / 664f, maxWidth.value / 1100f).coerceIn(0.6f, 1.6f)
-        val d = androidx.compose.ui.platform.LocalDensity.current
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale)) {
-            NaviContent(st, mapView, actions)
-        }
-    }
-}
+fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) = NaviContent(st, mapView, actions)
 
 @Composable
 private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
@@ -99,7 +89,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
 }
 
 /** 기준 화면(1280×640dp, 2:1)에 배치하고 창에 맞춰 통째로 확대·축소해 가운데에 둔다.
- *  어떤 해상도·PIP·분할 화면에서도 버튼·창의 배치는 완전히 같고 크기만 같은 비율로 바뀐다(지도는 창 전체를 채움). */
+ *  어떤 해상도·dpi·글꼴 크기 설정·PIP·분할 화면에서도 버튼·창의 배치는 완전히 같고 크기만 같은 비율로 바뀐다(지도는 창 전체를 채움). */
 const val DESIGN_W = 1280f
 const val DESIGN_H = 640f
 @Composable
@@ -108,7 +98,7 @@ private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
         val k = minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
         val d = androidx.compose.ui.platform.LocalDensity.current
         Box(Modifier.align(Alignment.Center).requiredSize((DESIGN_W * k).dp, (DESIGN_H * k).dp)) {
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale)) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
                 Box(Modifier.fillMaxSize(), content = content)
             }
         }
