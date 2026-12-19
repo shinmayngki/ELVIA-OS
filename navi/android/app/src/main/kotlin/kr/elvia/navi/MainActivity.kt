@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         runCatching {   // ELVIA 비서가 보내는 목적지(방송): 내비가 켜져 있으면 화면 전환 없이 바로 받음
             val f = android.content.IntentFilter("${VOICE_DEST}_BCAST")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, f, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(voiceReceiver, f)
+            val f2 = android.content.IntentFilter("kr.elvia.navi.action.ASSISTANT_MIC")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(assistantMicReceiver, f2, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(assistantMicReceiver, f2)
         }
         MapLibre.getInstance(this)
         org.maplibre.android.log.Logger.setVerbosity(if (intent.getBooleanExtra("verbose", false)) org.maplibre.android.log.Logger.VERBOSE else org.maplibre.android.log.Logger.WARN)
@@ -237,6 +239,14 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (rid != null && rid == lastVoiceRid) return
         lastVoiceRid = rid
         voiceIntent(i)
+    }
+    // ELVIA 비서가 명령을 들을 때 보내는 신호 → 그동안 '코코' 호출을 쉬어 기기 음성 인식을 비서에게 양보(둘이 겹치면 오류 8)
+    @Volatile private var assistantBusyUntil = 0L
+    private val assistantMicReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            val ms = i.getLongExtra("ms", 15_000L).coerceIn(0L, 30_000L)
+            ui.post { assistantBusyUntil = android.os.SystemClock.elapsedRealtime() + ms; wakeStop(); if (wakeVisible && prefs.naviWake) wakeSchedule(ms + 300) }
+        }
     }
     private val voiceReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
@@ -757,7 +767,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (d >= 1000) "%.1f".format(d / 1000) to "km" else ((d / 10).roundToInt() * 10).toString() to "m"
 
     /** 자동: 대기 중엔 파란 점, 안내 중엔 흰 원 화살표 */
-    private fun carIconNow() = if (prefs.carIcon == "auto") (if (st.guiding) "loc-arrow" else "loc-dot") else prefs.carIcon
+    private fun carIconNow() = if (prefs.carIcon == "auto") (if (st.guiding) "loc-dot-nav" else "loc-dot") else prefs.carIcon
     private fun applyVoice() {
         val n = prefs.voiceName; if (n.isBlank()) { runCatching { tts?.defaultVoice?.let { if (it.locale.language == "ko") tts?.voice = it } }; return }
         runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
@@ -812,11 +822,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 번호를 묻는 중에 마이크를 다시 누르면 번호 대답을 바로 듣는다
         if (voiceChoose == null) voicePick = false
         tts?.stop(); ui.removeCallbacks(listenChoice); wakeStop()
-        // ELVIA 비서가 있으면 마이크는 비서 하나만 쓴다(둘이 동시에 잡으면 '음성 인식 사용 중(8)' 오류).
-        // 비서가 듣고 목적지를 다시 이 앱으로 보내 준다. 번호 대답·경유지는 이 앱이 직접 듣는다.
-        if (assistantInstalled && voiceChoose == null && !st.viaMode && runCatching {
-                startActivity(android.content.Intent("com.k3.assistant.action.LISTEN_FOR_NAVI").setPackage("com.k3.assistant"))
-            }.isSuccess) { voiceSay("엘비아가 듣고 있어요", "목적지를 말씀해 주세요", 4000); return }
+        // 내비 마이크는 내비가 직접 듣는다(비서가 안 될 때도 쓸 수 있게). 듣는 동안 비서 호출어는 listen()에서 잠깐 쉬게 함.
         listen()
     }
     /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
@@ -841,12 +847,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** ELVIA 비서가 깔려 있으면 비서가 '코코'·'엘비아'를 대신 듣는다. 내비까지 기기 음성인식기를 붙잡고 있으면
      *  비서 마이크가 '사용 중(8)' 오류로 실패해서, 이때는 내비의 '코코' 대기를 쓰지 않는다. */
     private val assistantInstalled by lazy { runCatching { packageManager.getPackageInfo("com.k3.assistant", 0); true }.getOrDefault(false) }
-    private fun wakeAllowed() = wakeVisible && prefs.naviWake && !assistantInstalled && st.voice == 0 && voiceChoose == null && !voicePick &&
+    private fun wakeAllowed() = wakeVisible && prefs.naviWake && android.os.SystemClock.elapsedRealtime() >= assistantBusyUntil && st.voice == 0 && voiceChoose == null && !voicePick &&
         tts?.isSpeaking != true &&
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
         android.speech.SpeechRecognizer.isRecognitionAvailable(this)
     private fun wakeListen() {
-        if (!wakeVisible || !prefs.naviWake || assistantInstalled) return
+        if (!wakeVisible || !prefs.naviWake || android.os.SystemClock.elapsedRealtime() < assistantBusyUntil) return
         if (!wakeAllowed()) { wakeSchedule(1500); return }
         val r = wakeRec ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { wakeRec = it }
         r.setRecognitionListener(object : android.speech.RecognitionListener {
@@ -927,6 +933,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 val quiet = e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 if (choosing && quiet) { choiceAgain(); return }
                 voiceChoose = null
+                if (quiet) { voiceCancel(); return }   // 0.2.5: 못 들었으면 오류 문구 없이 조용히 닫음(다시 ‘코코’ 대기)
                 voiceSay(when {
                     quiet -> "잘 듣지 못했어요"
                     e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "인터넷 연결을 확인해 주세요"
@@ -1205,7 +1212,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
-        runCatching { unregisterReceiver(voiceReceiver) }
+        runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
         sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }

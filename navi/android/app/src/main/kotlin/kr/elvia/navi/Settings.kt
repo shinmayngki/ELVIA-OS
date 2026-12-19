@@ -7,6 +7,7 @@ import elvia.navi.camera.SpeedBand
 /** 사용자 설정 (지도 화면·안내 음성·안전 알림) — 기기에 저장 */
 class Settings(ctx: Context) {
     private val p = ctx.getSharedPreferences("elvia_settings", Context.MODE_PRIVATE)
+    init { if (!p.getBoolean("gilWakeOn025", false)) p.edit().putBoolean("gilWake", true).putBoolean("gilWakeOn025", true).putString("carIcon", "auto").apply() }   // 0.2.5: 예전 화살표 설정이 남아 새 현위치 점이 안 보이던 것도 한 번 되돌림   // 0.2.5: ‘코코’ 호출 기본 켬(한 번) · 설정에서 끌 수 있음
     var theme: String get() = p.getString("theme", "default")!!; set(v) = p.edit().putString("theme", v).apply()
     var routeColor: String get() = p.getString("routeColor", "")!!; set(v) = p.edit().putString("routeColor", v).apply()   // "" = 테마 기본
     var dayNight: String get() = p.getString("dayNight", "auto")!!; set(v) = p.edit().putString("dayNight", v).apply()      // auto/day/night
@@ -23,7 +24,7 @@ class Settings(ctx: Context) {
     var carIcon: String get() = p.getString("carIcon", "auto") ?: "auto"; set(v) = p.edit().putString("carIcon", v).apply()   // 내 차 아이콘
     var carIconSize: Float get() = p.getFloat("carIconSize", 1f); set(v) = p.edit().putFloat("carIconSize", v).apply()   // 지도 위 내 차 크기 배율
     var panelAlpha: String get() = p.getString("panelAlpha", "0.7") ?: "0.7"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
-    var naviWake: Boolean get() = p.getBoolean("gilWake", false); set(v) = p.edit().putBoolean("gilWake", v).apply()      // 선택: "코코"로 부르기 (기본은 비서 "엘비아"로 통일)
+    var naviWake: Boolean get() = p.getBoolean("gilWake", true); set(v) = p.edit().putBoolean("gilWake", v).apply()      // "코코"로 부르기 · 기본 켬, 사용자가 끌 수 있음
     var autoEnd: Boolean get() = p.getBoolean("autoEnd", true); set(v) = p.edit().putBoolean("autoEnd", v).apply()        // 도착하면 안내 자동 종료 (말과 맞게 기본 켬)
     // 단속카메라 첫 안내 거리: 카메라 제한속도별 (50 미만 / 50~80 / 80 이상)
     var camLow: Int get() = p.getInt("camLow", 300); set(v) = p.edit().putInt("camLow", v).apply()
@@ -74,7 +75,7 @@ class Settings(ctx: Context) {
 
     companion object {
         val THEMES = listOf("default" to "ELVIA 기본", "contrast" to "고대비", "simple" to "단순하게", "warm" to "따뜻한 색", "oem" to "순정", "vivid" to "선명하게", "violet" to "보라", "blue" to "블루")
-        val CAR_ICONS = listOf("auto" to "자동(대기 점·안내 화살표)", "loc-arrow" to "화살표(흰 원)", "loc-dot" to "파란 점", "loc-dot-nav" to "파란 점(화살촉)", "car-arrow-glow" to "화살표(빛)", "car-arrow-beam" to "화살표(빔)", "car-arrow-ring" to "화살표(링)", "car-sedan" to "세단", "car-suv" to "SUV", "car-mpv" to "MPV", "car-sports" to "스포츠카")
+        val CAR_ICONS = listOf("auto" to "자동(파란 점 · 안내 중 화살촉)", "loc-arrow" to "화살표(흰 원)", "loc-dot" to "파란 점", "loc-dot-nav" to "파란 점(화살촉)", "car-arrow-glow" to "화살표(빛)", "car-arrow-beam" to "화살표(빔)", "car-arrow-ring" to "화살표(링)", "car-sedan" to "세단", "car-suv" to "SUV", "car-mpv" to "MPV", "car-sports" to "스포츠카")
         val CAM_HIGH = listOf("2000" to "2km 전", "1000" to "1km 전", "500" to "500m 전")
         val CAM_MID = listOf("1000" to "1km 전", "600" to "600m 전", "300" to "300m 전")
         val CAM_LOW = listOf("1000" to "1km 전", "600" to "600m 전", "300" to "300m 전")
