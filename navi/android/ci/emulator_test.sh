@@ -36,9 +36,13 @@ run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --e
 run residential_day 5 5 --es sim residential_suwon_school_to_station --es theme default --ez night false --ef speedup 5
 run highway_3d      5 5 --es sim highway_pangyo_to_yeongtong --es theme default --ez night false --es mode 3d --ef speedup 6 --ef over 1.15
 run oem_night       3 5 --es sim city_cityhall_to_gangnam --es theme oem --ez night true --ef speedup 5
+# FYT 14인치 7870 (1920×1080)
+adb shell wm size 1920x1080; adb shell wm density 160
+run fyt14_1920x1080 3 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
+run fyt14_night     2 6 --es sim highway_pangyo_to_yeongtong --es theme default --ez night true --ef speedup 1
 # FYT 12.3인치처럼 긴 가로 화면 (1920×720) 과 세로 화면 (1200×1920)
 adb shell wm size 1920x720; adb shell wm density 160
-run wide_1920x720   3 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
+run fyt12_1920x720  3 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
 adb shell wm size 1200x1920; adb shell wm density 240
 run portrait_1200   3 6 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1
 adb shell wm size 1280x800; adb shell wm density 160
