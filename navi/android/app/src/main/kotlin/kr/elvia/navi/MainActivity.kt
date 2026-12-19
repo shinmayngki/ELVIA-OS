@@ -289,7 +289,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
-        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh
+        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false
         if (st.guiding && sim == null) tick(f) else if (!st.guiding) navi.showIdle(f.pos, f.headingDeg)
         updateAddress(f.pos)
     }
@@ -374,7 +374,9 @@ class MainActivity : ComponentActivity(), NaviActions {
                 places.addRecent(elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address), System.currentTimeMillis(),
                     Calendar.getInstance().get(Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
                 st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
-                simulate = lastFix == null || intent.getBooleanExtra("simdrive", false)
+                // 가상 주행은 시험용(simdrive)일 때만. GPS가 없으면 경로만 보여 주고 신호를 기다린다
+                simulate = intent.getBooleanExtra("simdrive", false)
+                st.gpsWaiting = !simulate && lastFix == null
                 destName = r.name
                 speak(if (online != null) "${r.name}까지 실시간 교통 정보로 안내를 시작합니다." else "${r.name}까지 안내를 시작합니다.")
                 startGuidance(route, intent.getFloatExtra("speedup", 1f).toDouble())
@@ -508,7 +510,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun north() { setting("northUp", (!prefs.northUp).toString()) }
     override fun recenter() { navi.recenter(); st.following = true }
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
-    override fun endGuidance() { curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
+    override fun endGuidance() { st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     override fun mic() { fx.play("mic_open") }
 
     // ── 빠른 메뉴 ──
