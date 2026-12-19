@@ -44,9 +44,9 @@ object VoiceDest {
         return if (jong == 0 || jong == 8) "${name}로" else "${name}으로"
     }
 
-    /** 선택 호출어 "길동무"(띄어 말하거나 "길동무야", "헤이 길동무"도 받는다). 없으면 null, 있으면 그 뒤에 이어 말한 부분("" = 호출만).
+    /** 선택 호출어 "에다스"(EDAS; "에다스야", "헤이 에다스", 인식 흔들림 "애다스"·"에 다스"도 받는다). 없으면 null, 있으면 그 뒤에 이어 말한 부분("" = 호출만).
      *  "내비야"는 비서 호출어 "엘비아"와 끝소리가 같아 서로 잘못 깨울 수 있어 쓰지 않는다. */
-    private val WAKE = Regex("(헤이\\s*)?길\\s*동무(야|아)?")
+    private val WAKE = Regex("(?i)(헤이\\s*)?((에|애)\\s*다스|edas)(야|아)?")
     fun wake(heard: String): String? {
         val m = WAKE.find(heard) ?: return null
         return heard.substring(m.range.last + 1).trim().trimStart(',', '.', ' ')

@@ -42,6 +42,7 @@ class NaviState {
     var voice by mutableStateOf(0)              // 0 대기(회색) · 1 듣는 중(불빛) · 2 찾는 중 · 3 답변 표시
     var voiceText by mutableStateOf("")
     var voiceSub by mutableStateOf("")
+    var voiceLevel by mutableStateOf(0f)        // 듣는 중 목소리 크기 0~1 (마이크 효과)
     var currentAddr by mutableStateOf("")
     var hasKeys by mutableStateOf(false)
     var boot by mutableStateOf(false)              // 부팅 화면 (준비 중)

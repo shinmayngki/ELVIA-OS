@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -81,9 +83,10 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
-        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-120).dp))
+        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-136).dp))
         MicButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
-        LocateButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-124).dp, (-32).dp))
+        // 현위치: 오른쪽 버튼 줄 맨 아래, 마이크 바로 위 (음성 대화 창이 뜨면 잠시 숨김)
+        if (st.voice == 0) LocateButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-22).dp, (-134).dp))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
@@ -211,7 +214,7 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
 
 @Composable
 fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Column(m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         @Composable fun B(onClick: () -> Unit, content: @Composable () -> Unit) =
             Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
                 .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
@@ -227,12 +230,20 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     }
 }
 
-/** 현위치: 마이크 왼쪽. 지도를 손으로 움직였으면 강조되고, 누르면 다시 내 차를 따라감 */
+/** 현위치: 오른쪽 버튼 줄 맨 아래(마이크 위). 굵은 강조 테두리로 늘 잘 보이고, 지도를 손으로 움직였으면
+ *  강조색으로 채워지며 은은히 깜빡여 "눌러서 내 차로 돌아가기"를 알린다. */
 @Composable
 fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Box(m.size(60.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape)
-        .background(if (st.following) t.s else t.a).border(1.dp, if (st.following) t.ln else t.a, CircleShape).clickable(onClick = a::recenter),
-        contentAlignment = Alignment.Center) { Ico(Ic.locate, 28.dp, if (st.following) t.at else t.p) }
+    val off = !st.following
+    val blink = if (off) androidx.compose.animation.core.rememberInfiniteTransition(label = "loc").animateFloat(0.35f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "ring").value else 0f
+    Box(m.size(64.dp), contentAlignment = Alignment.Center) {
+        if (off) Box(Modifier.size(64.dp).border(3.dp, t.a.copy(alpha = blink), CircleShape))
+        Box(Modifier.size(56.dp).shadow(14.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape)
+            .background(if (off) t.a else t.s).border(2.5.dp, t.a, CircleShape).clickable(onClick = a::recenter)
+            .semantics { contentDescription = if (off) "현위치로 돌아가기" else "현위치" },
+            contentAlignment = Alignment.Center) { Ico(Ic.locate, 30.dp, if (off) t.p else t.a) }
+    }
 }
 
 @Composable
@@ -249,27 +260,12 @@ fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
     }
 }
 
-@Composable
-fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    // 대기 중에는 회색, 듣는 중에만 불빛(그라데이션 링이 은은하게 숨 쉼)
-    val on = st.voice == 1
-    val pulse = if (on) androidx.compose.animation.core.rememberInfiniteTransition(label = "mic").animateFloat(0.55f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "glow").value else 1f
-    val ring = if (on) Brush.sweepGradient(listOf(Color(0xFF22D3C5), Color(0xFF8B5CF6), Color(0xFF22D3C5)))
-               else Brush.sweepGradient(listOf(Color(0xFF8A8F98), Color(0xFFB4B8BF), Color(0xFF8A8F98)))
-    Box(m.size(84.dp).shadow(if (on) 22.dp else 10.dp, CircleShape, ambientColor = if (on) Color(0xFF22D3C5) else t.shadow, spotColor = if (on) Color(0xFF8B5CF6) else t.shadow)
-        .clip(CircleShape).background(ring, alpha = if (on) pulse else 0.55f).clickable(onClick = a::mic),
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.size(70.dp).clip(CircleShape).background(t.s), contentAlignment = Alignment.Center) { Ico(Ic.mic, 30.dp, if (on) t.at else t.sb) }
-    }
-}
-
 /** 마이크 바로 위 대화 창: "무엇을 도와드릴까요?" → 들은 말 → "○○으로 경로 안내해 드릴게요" */
 @Composable
 fun VoiceBubble(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     Column(m.widthIn(min = 260.dp, max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ELVIA", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("EDAS", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
             Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 14.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
         }
@@ -507,7 +503,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
             Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
             Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-            Toggle("‘길동무’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘길동무’로도 부를 수 있어요")
+            Toggle("‘에다스’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘에다스’로도 부를 수 있어요")
             H("안전 알림")
             Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
             Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")

@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         search(dest)
     }
 
-    // ── 선택 호출어 "길동무": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
+    // ── 선택 호출어 "에다스": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
     private var wakeRec: android.speech.SpeechRecognizer? = null
     private var wakeVisible = false
     private var wakeErrors = 0
@@ -638,7 +638,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 val rest = VoiceDest.wake(p) ?: return
                 wakeRest = rest
                 ui.removeCallbacks(wakeFire)
-                // "길동무"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
+                // "에다스"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
                 if (rest.isEmpty()) ui.postDelayed(wakeFire, 700)
             }
             override fun onResults(b: android.os.Bundle?) {
@@ -669,11 +669,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         try { r.startListening(i) } catch (e: RuntimeException) { wakeErrors++; wakeSchedule(3000) }
     }
-    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "길동무"만이면 마이크를 연다. */
+    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "에다스"만이면 마이크를 연다. */
     private fun wakeGo(rest: String) {
         wakeStop()
         if (st.voice != 0 || voiceChoose != null) return
-        Log.i("ELVIA", "WAKE 길동무 rest='$rest'")
+        Log.i("ELVIA", "WAKE 에다스 rest='$rest'")
         if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) } else mic()
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
@@ -688,9 +688,9 @@ class MainActivity : ComponentActivity(), NaviActions {
         r.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(b: android.os.Bundle?) {}
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) {}
+            override fun onRmsChanged(v: Float) { st.voiceLevel = ((v + 2f) / 12f).coerceIn(0f, 1f) }   // 마이크 효과(고리·막대)가 목소리 크기에 맞춰 움직인다
             override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() { if (st.voice == 1) st.voiceSub = "알아듣는 중…" }
+            override fun onEndOfSpeech() { st.voiceLevel = 0f; if (st.voice == 1) st.voiceSub = "알아듣는 중…" }
             override fun onEvent(t: Int, b: android.os.Bundle?) {}
             override fun onPartialResults(b: android.os.Bundle?) {
                 val p = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
