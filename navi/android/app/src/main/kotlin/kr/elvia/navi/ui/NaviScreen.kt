@@ -88,8 +88,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     }
 }
 
-/** 기준 화면(1280×640dp, 2:1)에 배치하고 창에 맞춰 통째로 확대·축소해 가운데에 둔다.
- *  어떤 해상도·dpi·글꼴 크기 설정·PIP·분할 화면에서도 버튼·창의 배치는 완전히 같고 크기만 같은 비율로 바뀐다(지도는 창 전체를 채움). */
+/** 기준 화면(1280×640dp, 2:1)으로 크기를 맞춘다: 짧은 쪽이 기준에 꼭 맞도록 통째로 확대·축소하고(해상도·dpi·글꼴 크기 무관),
+ *  각 요소는 창 가장자리에 붙는다. 그래서 어떤 화면에서도 가장자리로부터의 자리·크기 비율이 같고,
+ *  1920×720 같은 넓은 화면에서는 가운데 빈 곳만 넓어진다(PIP·분할 화면도 동일). 지도는 창 전체. */
 const val DESIGN_W = 1280f
 const val DESIGN_H = 640f
 @Composable
@@ -97,10 +98,8 @@ private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val k = minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
         val d = androidx.compose.ui.platform.LocalDensity.current
-        Box(Modifier.align(Alignment.Center).requiredSize((DESIGN_W * k).dp, (DESIGN_H * k).dp)) {
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
-                Box(Modifier.fillMaxSize(), content = content)
-            }
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
+            Box(Modifier.fillMaxSize(), content = content)
         }
     }
 }
