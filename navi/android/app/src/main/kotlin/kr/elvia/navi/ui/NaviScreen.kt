@@ -67,8 +67,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         if (!st.guiding) HomePanel(st, t, actions, Modifier.offset(24.dp, 20.dp))
-        if (st.nearbyTitle.isNotBlank()) NearbyPanel(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-110).dp))
-        if (st.routeOptions.isNotEmpty()) RouteOptionsPanel(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-110).dp))
+        if (st.nearbyTitle.isNotBlank()) NearbyPanel(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp))
+        if (st.routeOptions.isNotEmpty()) RouteOptionsPanel(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp))
         if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (st.showSettings) SettingsPanel(st, t, actions)
