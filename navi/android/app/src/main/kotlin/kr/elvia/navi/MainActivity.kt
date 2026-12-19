@@ -786,6 +786,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 번호를 묻는 중에 마이크를 다시 누르면 번호 대답을 바로 듣는다
         if (voiceChoose == null) voicePick = false
         tts?.stop(); ui.removeCallbacks(listenChoice); wakeStop()
+        // ELVIA 비서가 있으면 마이크는 비서 하나만 쓴다(둘이 동시에 잡으면 '음성 인식 사용 중(8)' 오류).
+        // 비서가 듣고 목적지를 다시 이 앱으로 보내 준다. 번호 대답·경유지는 이 앱이 직접 듣는다.
+        if (assistantInstalled && voiceChoose == null && !st.viaMode && runCatching {
+                startActivity(android.content.Intent("com.k3.assistant.action.LISTEN_FOR_NAVI").setPackage("com.k3.assistant"))
+            }.isSuccess) { voiceSay("엘비아가 듣고 있어요", "목적지를 말씀해 주세요", 4000); return }
         listen()
     }
     /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
@@ -871,6 +876,9 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
     private fun listen() {
         val choosing = voiceChoose != null
+        if (assistantInstalled) runCatching {   // 이 앱이 직접 듣는 동안 비서 호출어 듣기를 잠깐 쉬게 함
+            sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L))
+        }
         fx.play("mic_open")
         ui.removeCallbacks(hideVoice)
         st.voice = 1
