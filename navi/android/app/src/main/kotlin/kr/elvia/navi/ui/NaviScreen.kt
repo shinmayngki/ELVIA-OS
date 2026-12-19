@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,11 +67,16 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-        Fade(!st.guiding || st.searching, Modifier.offset(24.dp, 20.dp)) { HomePanel(st, t, actions, Modifier) }
-        // 목적지 없이 달릴 때도 속도·제한속도·단속카메라 (홈 패널 오른쪽)
-        if (!st.guiding && st.gpsFix && (st.speed > 0 || st.cameraChip != null)) {
-            SpeedCard(st, t, Modifier.offset(460.dp, 20.dp))
-            CameraChip(st, t, Modifier.offset(572.dp, 20.dp))
+        // 목적지 입력 창: 돋보기 버튼(또는 음성·집/회사)으로 열리고, 오른쪽 위 X로 닫힘
+        val panel = st.panelOpen || st.searching
+        Fade(panel, Modifier.offset(24.dp, 20.dp)) { HomePanel(st, t, actions, Modifier) }
+        // 경로가 없으면 항상 안전운전 모드: 속도·제한속도·단속카메라 + 아래 현재 위치 막대
+        if (!st.guiding) {
+            if (st.gpsFix || st.cameraChip != null) {
+                SpeedCard(st, t, Modifier.offset(if (panel) 460.dp else 24.dp, 20.dp))
+                CameraChip(st, t, Modifier.offset(if (panel) 572.dp else 136.dp, 20.dp))
+            }
+            if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
         }
         Fade(st.nearbyTitle.isNotBlank(), Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
         Fade(st.routeOptions.isNotEmpty(), Modifier.align(Alignment.BottomCenter).offset(20.dp, (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
@@ -123,7 +129,7 @@ private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
 
 interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic(); fun voiceCancel()
-    fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
+    fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean); fun openPanel(); fun closePanel()
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
     /** 빠른 메뉴: fuel / parking / route / via */
     fun quick(kind: String); fun closePanels(); fun pickNearby(r: kr.elvia.navi.data.SearchResult); fun pickRouteOption(i: Int)
@@ -292,6 +298,23 @@ fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     }
 }
 
+/** 안전운전 모드 아래 막대: 표시 · 현재 위치 · 목적지 검색 버튼 */
+@Composable
+fun SafeBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    Row(m.width(620.dp).height(76.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(Ic.gps, 18.dp, t.p); Spacer(Modifier.width(6.dp)); Text("안전운전", color = t.p, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(st.currentAddr.ifBlank { if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("단속카메라·과속을 알려 드려요", color = t.sb, fontSize = 13.sp, maxLines = 1)
+        }
+        Row(Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).clickable { a.openPanel() }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.search, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("목적지 검색", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
 @Composable
 fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     Column(m.width(64.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -299,7 +322,7 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
                 .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
         // 돋보기: 목적지·경유지 검색 (안내 중에도 검색 창이 열림)
-        B({ a.openSearch(true) }) { Ico(Ic.search, 26.dp, t.at) }
+        B({ if (st.panelOpen || st.searching) a.closePanel() else a.openPanel() }) { Ico(if (st.panelOpen || st.searching) Ic.close else Ic.search, 26.dp, t.at) }
         // N: 정북 고정 켜고 끄기 (켜져 있으면 테두리 강조)
         Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
             .border(if (st.northUp) 3.dp else 1.dp, if (st.northUp) t.a else t.ln, CircleShape).clickable(onClick = a::north), contentAlignment = Alignment.Center) {
@@ -395,18 +418,24 @@ fun Dock(t: Palette, m: Modifier) {
 fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     var q by remember { mutableStateOf("") }
     LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) runCatching { focus.requestFocus() } }
     Column(m.width(420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
-            androidx.compose.foundation.text.BasicTextField(q, { q = it; if (!st.searching) a.openSearch(true) }, Modifier.weight(1f),
+            androidx.compose.foundation.text.BasicTextField(q, { q = it; if (!st.searching) a.openSearch(true) }, Modifier.weight(1f).focusRequester(focus),
                 singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 19.sp),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { a.search(q) }),
                 decorationBox = { inner -> Box { if (q.isEmpty()) Text("어디로 갈까요? (주소)", color = t.sb, fontSize = 19.sp); inner() } })
-            if (st.searching) Text("닫기", color = t.sb, fontSize = 15.sp, modifier = Modifier.clickable { q = ""; a.openSearch(false) }.padding(10.dp))
             Box(Modifier.size(46.dp).clip(CircleShape).background(t.asoft).clickable { if (q.isNotBlank()) a.search(q) else a.mic() }, contentAlignment = Alignment.Center) {
                 Ico(if (q.isNotBlank()) Ic.search else Ic.mic, 22.dp, t.at)
+            }
+            Spacer(Modifier.width(6.dp))
+            // 오른쪽 위 구석 X: 입력 창 닫기 (경로가 없으면 안전운전 모드로)
+            Box(Modifier.size(46.dp).clip(CircleShape).background(t.ch).clickable { q = ""; a.closePanel() }.semantics { contentDescription = "검색 창 닫기" }, contentAlignment = Alignment.Center) {
+                Ico(Ic.close, 22.dp, t.sb)
             }
         }
         if (st.currentAddr.isNotBlank() && !st.searching)

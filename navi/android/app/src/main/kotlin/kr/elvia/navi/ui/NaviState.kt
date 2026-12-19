@@ -49,6 +49,8 @@ class NaviState {
     var voiceSub by mutableStateOf("")
     var voiceLevel by mutableStateOf(0f)        // 듣는 중 목소리 크기 0~1 (마이크 효과)
     var currentAddr by mutableStateOf("")
+    var panelOpen by mutableStateOf(false)    // 목적지 입력 창 (돋보기로 열고 X로 닫음). 닫혀 있고 경로가 없으면 안전운전 모드
+    var searchFocus by mutableStateOf(0)      // 늘어나면 입력 칸에 커서·키보드
     var hasKeys by mutableStateOf(false)
     var boot by mutableStateOf(false)              // 부팅 화면 (준비 중)
     var bootDone by mutableStateOf(0)              // 단계 완료 비트: 0 시스템, 1 GPS, 2 지도, 3 경로 엔진, 4 준비 완료

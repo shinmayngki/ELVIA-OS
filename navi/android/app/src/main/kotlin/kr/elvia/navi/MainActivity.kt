@@ -467,7 +467,7 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     override fun pick(r: kr.elvia.navi.data.SearchResult) {
         if (voiceChoose != null) { voiceChoose = null; ui.removeCallbacks(listenChoice); if (st.voice == 1) { recognizer?.cancel(); st.voice = 0; wakeSchedule(1200) } }
-        if (st.viaMode) { st.viaMode = false; st.searching = false; addVia(r); return }
+        if (st.viaMode) { st.viaMode = false; st.searching = false; st.panelOpen = false; addVia(r); return }
         if (st.savePlace.isNotBlank()) {   // 집·회사·즐겨찾기로 저장
             val kind = st.savePlace; val key = if (kind == "fav") r.name else kind
             places.setFavorite(key, elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address))
@@ -480,7 +480,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 위치를 전혀 모르면(서울시청에서 출발하는 엉뚱한 경로 대신) 위치를 잡을 때까지 기다리라고 알림
         if (lastFix == null && approxPos == null && !intent.getBooleanExtra("simdrive", false)) {
             st.searching = true; st.searchMsg = "아직 내 위치를 모르겠어요. GPS가 잡히면 다시 골라 주세요."; speak("내 위치를 잡은 뒤에 안내할게요."); return }
-        st.searching = false; st.rerouting = true; rr.mode = elvia.navi.routing.RouteMode.RECOMMEND; val gen = ++routeGen
+        st.searching = false; st.panelOpen = false; st.rerouting = true; rr.mode = elvia.navi.routing.RouteMode.RECOMMEND; val gen = ++routeGen
         val from = here(); val hd = lastFix?.headingDeg ?: -1.0
         Thread {
             val t = System.currentTimeMillis()
@@ -508,6 +508,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = ""; st.savePlace = "" } }
+    /** 돋보기: 목적지 입력 창(집·회사·즐겨찾기·최근 목적지)을 열고 입력 칸에 커서 */
+    override fun openPanel() { closePanels(); st.panelOpen = true; st.searchFocus++ }
+    /** X: 입력 창과 결과를 모두 닫음 → 경로가 없으면 안전운전 모드 */
+    override fun closePanel() { st.panelOpen = false; st.viaMode = false; st.voiceQuery = ""; openSearch(false)
+        currentFocus?.let { v -> (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0) } }
     private fun asResult(p: elvia.navi.ai.Place) = kr.elvia.navi.data.SearchResult(p.name, p.address, p.lat, p.lon)
     override fun placeButton(kind: String, change: Boolean) {
         st.searchMsg = ""
@@ -654,7 +659,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     // 3D/2D: 지도를 다시 불러오지 않고 기울기와 건물 입체만 바꿈(즉시). 설정에도 저장
     override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d; st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
-        st.viaMode = false; st.searching = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
+        st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
     //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──
