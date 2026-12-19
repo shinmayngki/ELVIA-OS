@@ -53,6 +53,7 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
         }
         if (!st.guiding) HomePanel(st, t, actions, Modifier.offset(24.dp, 20.dp))
         if (st.showKeys) KeyDialog(t, actions)
+        if (st.needData.isNotBlank()) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
     }
@@ -61,7 +62,7 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
 interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic()
     fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
-    fun saveKeys(id: String, secret: String); fun showKeys(show: Boolean)
+    fun saveKeys(id: String, secret: String); fun showKeys(show: Boolean); fun downloadData()
 }
 
 private fun Modifier.card(t: Palette, shape: Shape) =
@@ -318,6 +319,28 @@ fun KeyDialog(t: Palette, a: NaviActions) {
                 Text("저장", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if (id.isNotBlank() && sec.isNotBlank()) a.saveKeys(id, sec) }.padding(horizontal = 22.dp, vertical = 12.dp))
             }
+        }
+    }
+}
+
+
+/** 첫 실행: 지도 데이터 받기 (약 650MB, 와이파이 권장, 끊기면 이어받기) */
+@Composable
+fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(560.dp).card(t, RoundedCornerShape(24.dp)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("지도 데이터 받기", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text("인터넷 없이도 길안내가 되도록 지도·가게·단속카메라·도로망을 이 기기에 저장해요. 약 650MB라 와이파이에서 받는 걸 추천해요. 중간에 끊겨도 받은 부분부터 이어받아요.",
+                color = t.sb, fontSize = 15.sp)
+            Text("필요한 것: ${st.needData}", color = t.tx, fontSize = 15.sp)
+            if (st.dlBusy || st.dlText.isNotBlank()) {
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(t.ch)) {
+                    Box(Modifier.fillMaxWidth(st.dlProgress.coerceIn(0.02f, 1f)).height(10.dp).clip(RoundedCornerShape(5.dp)).background(t.a))
+                }
+                Text(st.dlText, color = t.sb, fontSize = 14.sp)
+            }
+            Text(if (st.dlBusy) "받는 중…" else "받기 시작", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (st.dlBusy) t.sb else t.a).clickable { a.downloadData() }.padding(horizontal = 28.dp, vertical = 14.dp))
         }
     }
 }

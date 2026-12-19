@@ -35,4 +35,9 @@ class NaviState {
     var currentAddr by mutableStateOf("")
     var hasKeys by mutableStateOf(false)
     var showKeys by mutableStateOf(false)
+    // 첫 실행 지도 데이터 받기
+    var needData by mutableStateOf("")
+    var dlBusy by mutableStateOf(false)
+    var dlText by mutableStateOf("")
+    var dlProgress by mutableStateOf(0f)
 }

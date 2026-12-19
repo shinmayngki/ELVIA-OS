@@ -57,6 +57,11 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 add(LineLayer("route-done", "route-done").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-case", "route").withProperties(lineColor(col("case", "#109468")), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-line", "route").withProperties(lineColor(col("line", "#19D195")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                // 실시간 교통: 서행 주황, 정체 빨강 (원활은 기본 초록 경로선)
+                s.addSource(GeoJsonSource("traffic"))
+                add(LineLayer("route-traffic", "traffic").withProperties(lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                    lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
+                        org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
                 s.addLayer(SymbolLayer("car", "car").withProperties(iconImage("car-arrow-glow"), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
@@ -79,6 +84,14 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         val empty = org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList())
         s.getSourceAs<GeoJsonSource>("route-done")?.let { if (done.size >= 2) it.setGeoJson(ls(done)) else it.setGeoJson(empty) }
         s.getSourceAs<GeoJsonSource>("route")?.let { if (todo.size >= 2) it.setGeoJson(ls(todo)) else it.setGeoJson(empty) }
+    }
+
+    fun setTraffic(r: elvia.navi.guidance.Route, segs: List<kr.elvia.navi.data.Traffic>) {
+        val s = style ?: return
+        val feats = segs.filter { it.level >= 2 && it.to > it.from }.map { seg ->
+            Feature.fromGeometry(LineString.fromLngLats(r.coords.subList(seg.from, seg.to + 1).map { Point.fromLngLat(it.lon, it.lat) })).apply { addNumberProperty("c", seg.level) }
+        }
+        s.getSourceAs<GeoJsonSource>("traffic")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(feats))
     }
 
     /** 안내 전: 내 위치를 가운데쯤, 북쪽 위로 */
