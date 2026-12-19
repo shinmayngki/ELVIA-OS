@@ -1,0 +1,53 @@
+package kr.elvia.navi
+
+/** 음성 목적지 문장 → 검색어. "강남역으로 가자", "서울역 길 안내해 줘", "스타벅스 검색해 줘" → 장소 이름만 남긴다. */
+object VoiceDest {
+    private val TAIL = Regex(
+        "\\s*(까지|으로|로|에)?\\s*(좀\\s*)?(가자|가 줘|가줘|가주세요|가 주세요|갈래|가고 싶어|가는 길|가는길|길\\s*안내(해\\s*줘|해주세요|해 주세요|해줘)?|안내(해\\s*줘|해주세요|해 주세요|해줘|시작)?|경로(\\s*안내)?(\\s*해\\s*줘)?|검색(해\\s*줘|해주세요|해 주세요|해줘)?|찾아(\\s*줘|주세요| 주세요)?|어디(야|있어)?|알려\\s*줘)\\s*[.?!]*$"
+    )
+    private val HEAD = Regex("^(엘비아|헤이\\s*엘비아|내비|네비)[,\\s]*")
+
+    fun parse(heard: String): String {
+        var s = heard.trim().replace(HEAD, "")
+        repeat(3) { s = s.replace(TAIL, "").trim() }
+        s = s.replace(Regex("(까지|으로)$"), "").trim()
+        return s
+    }
+
+    private val NATIVE = listOf("첫", "두", "세", "네", "다섯", "여섯")
+    private val COUNT = listOf("하나", "둘", "셋", "넷", "다섯", "여섯")
+    private val SINO = listOf("일", "이", "삼", "사", "오", "육")
+    val WORD = listOf("첫 번째", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째")
+
+    /** "첫 번째", "2번", "세 번째 거", "마지막", 또는 장소 이름 → 0부터 시작하는 번호. 모르면 -1, 취소면 -2. */
+    fun choice(heard: String, names: List<String>): Int {
+        val s = heard.replace(Regex("[\\s.?!]"), "")
+        if (s.isEmpty()) return -1
+        if (Regex("취소|그만|아니야|아니요|됐어").containsMatchIn(s)) return -2
+        val n = names.size
+        fun ok(i: Int) = if (i in 0 until n) i else -1
+        if (Regex("^(처음|맨위|맨앞)").containsMatchIn(s)) return ok(0)
+        if (s.startsWith("마지막")) return ok(n - 1)
+        Regex("^(\\d)").find(s)?.let { return ok(it.value.toInt() - 1) }
+        NATIVE.forEachIndexed { i, w -> if (s.startsWith(w + "번째") || s.startsWith(w + "째")) return ok(i) }
+        SINO.forEachIndexed { i, w -> if (s.startsWith(w + "번")) return ok(i) }
+        COUNT.forEachIndexed { i, w -> if (s == w || s.startsWith(w + "번") || s.startsWith(w + "요")) return ok(i) }
+        val byName = names.indexOfFirst { val k = it.replace(" ", ""); k.isNotEmpty() && (s.contains(k) || (s.length >= 2 && k.startsWith(s))) }
+        return byName
+    }
+
+    /** "강남역" → "강남역으로", "서울" → "서울로" (ㄹ 받침은 "로"). */
+    fun towards(name: String): String {
+        val c = name.trim().lastOrNull() ?: return name
+        if (c !in '가'..'힣') return "$name(으)로"
+        val jong = (c - '가') % 28
+        return if (jong == 0 || jong == 8) "${name}로" else "${name}으로"
+    }
+
+    /** 호출어 "내비야"(네비야·헤이 내비 등 인식 흔들림 포함). 없으면 null, 있으면 그 뒤에 이어 말한 부분("" = 호출만). */
+    private val WAKE = Regex("(내비|네비|나비|내 비|네 비)\\s*야|헤이\\s*(내비|네비)|(내비|네비)게이션\\s*야")
+    fun wake(heard: String): String? {
+        val m = WAKE.find(heard) ?: return null
+        return heard.substring(m.range.last + 1).trim().trimStart(',', '.', ' ')
+    }
+}

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,7 +81,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
-        MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
+        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-120).dp))
+        MicButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
         LocateButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-124).dp, (-32).dp))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
@@ -88,7 +90,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
 }
 
 interface NaviActions {
-    fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic()
+    fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic(); fun voiceCancel()
     fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
     /** 빠른 메뉴: fuel / parking / route / via */
@@ -248,11 +250,31 @@ fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
 }
 
 @Composable
-fun MicButton(t: Palette, a: NaviActions, m: Modifier) {
-    Box(m.size(84.dp).shadow(16.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape)
-        .background(Brush.sweepGradient(listOf(Color(0xFF22D3C5), Color(0xFF8B5CF6), Color(0xFF22D3C5)))).clickable(onClick = a::mic),
+fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    // 대기 중에는 회색, 듣는 중에만 불빛(그라데이션 링이 은은하게 숨 쉼)
+    val on = st.voice == 1
+    val pulse = if (on) androidx.compose.animation.core.rememberInfiniteTransition(label = "mic").animateFloat(0.55f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "glow").value else 1f
+    val ring = if (on) Brush.sweepGradient(listOf(Color(0xFF22D3C5), Color(0xFF8B5CF6), Color(0xFF22D3C5)))
+               else Brush.sweepGradient(listOf(Color(0xFF8A8F98), Color(0xFFB4B8BF), Color(0xFF8A8F98)))
+    Box(m.size(84.dp).shadow(if (on) 22.dp else 10.dp, CircleShape, ambientColor = if (on) Color(0xFF22D3C5) else t.shadow, spotColor = if (on) Color(0xFF8B5CF6) else t.shadow)
+        .clip(CircleShape).background(ring, alpha = if (on) pulse else 0.55f).clickable(onClick = a::mic),
         contentAlignment = Alignment.Center) {
-        Box(Modifier.size(70.dp).clip(CircleShape).background(t.s), contentAlignment = Alignment.Center) { Ico(Ic.mic, 30.dp, t.tx) }
+        Box(Modifier.size(70.dp).clip(CircleShape).background(t.s), contentAlignment = Alignment.Center) { Ico(Ic.mic, 30.dp, if (on) t.at else t.sb) }
+    }
+}
+
+/** 마이크 바로 위 대화 창: "무엇을 도와드릴까요?" → 들은 말 → "○○으로 경로 안내해 드릴게요" */
+@Composable
+fun VoiceBubble(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    Column(m.widthIn(min = 260.dp, max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ELVIA", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 14.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
+        }
+        Text(st.voiceText, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        if (st.voiceSub.isNotBlank()) Text(st.voiceSub, color = t.sb, fontSize = 15.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -292,6 +314,7 @@ fun Dock(t: Palette, m: Modifier) {
 @Composable
 fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     var q by remember { mutableStateOf("") }
+    LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
     Column(m.width(420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -312,7 +335,12 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             if (st.searching) {
                 if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
                 if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
-                st.results.take(6).forEach { r -> PlaceRow(r, t, Ic.pin) { a.pick(r) } }
+                st.results.take(6).forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", color = t.at, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+                        Box(Modifier.weight(1f)) { PlaceRow(r, t, Ic.pin) { a.pick(r) } }
+                    }
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(Ic.home to "집", Ic.route to "회사", Ic.star to "즐겨찾기").forEach { (ic, label) ->
@@ -479,6 +507,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
             Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
             Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
+            Toggle("‘내비야’로 부르기", "naviWake", "화면이 켜져 있을 때 ‘내비야’ 하고 부르면 마이크가 열려요")
             H("안전 알림")
             Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
             Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")

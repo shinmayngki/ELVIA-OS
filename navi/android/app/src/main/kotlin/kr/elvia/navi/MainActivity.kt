@@ -374,11 +374,13 @@ class MainActivity : ComponentActivity(), NaviActions {
                     else -> ""
                 }
                 Log.i("ELVIA", "SEARCH '$query' -> geo ${geo.size} place ${named.size} (${naver.lastError} / ${placeSearch.lastError})")
+                voiceResults(res)
             }
         }.start()
     }
 
     override fun pick(r: kr.elvia.navi.data.SearchResult) {
+        if (voiceChoose != null) { voiceChoose = null; ui.removeCallbacks(listenChoice); if (st.voice == 1) { recognizer?.cancel(); st.voice = 0; wakeSchedule(1200) } }
         if (st.viaMode) { st.viaMode = false; st.searching = false; addVia(r); return }
         val rr = rerouter ?: run { st.searchMsg = "기기 안 도로망이 없어 경로를 계산할 수 없어요."; return }
         st.searching = false; st.rerouting = true
@@ -533,7 +535,206 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun recenter() { navi.recenter(); st.following = true }
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
     override fun endGuidance() { st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
-    override fun mic() { fx.play("mic_open") }
+    // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
+    //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──
+    private var recognizer: android.speech.SpeechRecognizer? = null
+    private var voicePick = false
+    /** 번호를 묻고 대답을 기다리는 중이면 고를 후보(최대 6개). */
+    private var voiceChoose: List<kr.elvia.navi.data.SearchResult>? = null
+    private var voiceRetry = 0
+    private val hideVoice = Runnable { if (st.voice != 1) { st.voice = 0; st.voiceSub = ""; wakeSchedule(1200) } }
+    private val listenChoice = Runnable { if (voiceChoose != null) listen() }
+    private val micPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) mic() else voiceSay("마이크 권한이 없어 들을 수 없어요", "설정 › 앱 › ELVIA 내비에서 마이크를 허용해 주세요")
+    }
+    private fun voiceSay(text: String, sub: String = "", hideMs: Long = 5000) {
+        st.voice = 3; st.voiceText = text; st.voiceSub = sub
+        ui.removeCallbacks(hideVoice); if (hideMs > 0) ui.postDelayed(hideVoice, hideMs)
+    }
+    override fun voiceCancel() {
+        voicePick = false; voiceChoose = null
+        ui.removeCallbacks(hideVoice); ui.removeCallbacks(listenChoice)
+        recognizer?.cancel(); st.voice = 0; st.voiceSub = ""; wakeSchedule(1200)
+    }
+    override fun mic() {
+        if (st.voice == 1) { voiceCancel(); return }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            micPermission.launch(android.Manifest.permission.RECORD_AUDIO); return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            openSearch(true); voiceSay("이 기기에 음성 인식 서비스가 없어요", "검색창에 입력해 주세요"); return
+        }
+        // 번호를 묻는 중에 마이크를 다시 누르면 번호 대답을 바로 듣는다
+        if (voiceChoose == null) voicePick = false
+        tts?.stop(); ui.removeCallbacks(listenChoice); wakeStop()
+        listen()
+    }
+    /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
+    private fun destHeard(heard: String) {
+        val dest = VoiceDest.parse(heard)
+        if (dest.isEmpty()) { voiceSay("어디로 갈까요?", "마이크를 눌러 목적지를 말씀해 주세요"); return }
+        ui.removeCallbacks(hideVoice)
+        st.voice = 2; st.voiceText = "‘$dest’ 찾는 중…"; st.voiceSub = "“$heard”"
+        st.voiceQuery = dest; voicePick = true
+        search(dest)
+    }
+
+    // ── "내비야" 호출: 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
+    private var wakeRec: android.speech.SpeechRecognizer? = null
+    private var wakeVisible = false
+    private var wakeErrors = 0
+    private var wakeRest = ""
+    private val wakeLoop = Runnable { wakeListen() }
+    private val wakeFire = Runnable { wakeGo(wakeRest) }
+    private fun wakeSchedule(ms: Long) { ui.removeCallbacks(wakeLoop); ui.postDelayed(wakeLoop, ms) }
+    private fun wakeStop() { ui.removeCallbacks(wakeLoop); ui.removeCallbacks(wakeFire); runCatching { wakeRec?.cancel() } }
+    private fun wakeAllowed() = wakeVisible && prefs.naviWake && st.voice == 0 && voiceChoose == null && !voicePick &&
+        tts?.isSpeaking != true &&
+        checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        android.speech.SpeechRecognizer.isRecognitionAvailable(this)
+    private fun wakeListen() {
+        if (!wakeVisible || !prefs.naviWake) return
+        if (!wakeAllowed()) { wakeSchedule(1500); return }
+        val r = wakeRec ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { wakeRec = it }
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(b: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(t: Int, b: android.os.Bundle?) {}
+            override fun onPartialResults(b: android.os.Bundle?) {
+                val p = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                val rest = VoiceDest.wake(p) ?: return
+                wakeRest = rest
+                ui.removeCallbacks(wakeFire)
+                // "내비야"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
+                if (rest.isEmpty()) ui.postDelayed(wakeFire, 700)
+            }
+            override fun onResults(b: android.os.Bundle?) {
+                ui.removeCallbacks(wakeFire)
+                wakeErrors = 0
+                val heard = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                val rest = VoiceDest.wake(heard)
+                if (rest != null) wakeGo(rest) else wakeSchedule(200)
+            }
+            override fun onError(e: Int) {
+                if (st.voice != 0) return                 // 호출되어 이미 대화 중
+                wakeErrors++
+                val ms = when (e) {
+                    android.speech.SpeechRecognizer.ERROR_NO_MATCH, android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> { wakeErrors = 0; 200L }
+                    android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> return
+                    android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 2000L
+                    android.speech.SpeechRecognizer.ERROR_NETWORK, android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5000L
+                    else -> (1000L * wakeErrors).coerceAtMost(15000L)
+                }
+                wakeSchedule(ms)
+            }
+        })
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        try { r.startListening(i) } catch (e: RuntimeException) { wakeErrors++; wakeSchedule(3000) }
+    }
+    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "내비야"만이면 마이크를 연다. */
+    private fun wakeGo(rest: String) {
+        wakeStop()
+        if (st.voice != 0 || voiceChoose != null) return
+        Log.i("ELVIA", "WAKE 내비야 rest='$rest'")
+        if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) } else mic()
+    }
+    /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
+    private fun listen() {
+        val choosing = voiceChoose != null
+        fx.play("mic_open")
+        ui.removeCallbacks(hideVoice)
+        st.voice = 1
+        if (choosing) { st.voiceText = "몇 번째 장소로 안내할까요?"; st.voiceSub = "‘첫 번째’처럼 말씀해 주세요" }
+        else { st.voiceText = if (st.viaMode) "어디를 들를까요?" else "무엇을 도와드릴까요?"; st.voiceSub = "목적지를 말씀해 주세요" }
+        val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        r.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(b: android.os.Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() { if (st.voice == 1) st.voiceSub = "알아듣는 중…" }
+            override fun onEvent(t: Int, b: android.os.Bundle?) {}
+            override fun onPartialResults(b: android.os.Bundle?) {
+                val p = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!p.isNullOrBlank() && st.voice == 1) st.voiceSub = "“$p”"
+            }
+            override fun onError(e: Int) {
+                if (st.voice != 1) return
+                val quiet = e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                if (choosing && quiet) { choiceAgain(); return }
+                voiceChoose = null
+                voiceSay(when {
+                    quiet -> "잘 듣지 못했어요"
+                    e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "인터넷 연결을 확인해 주세요"
+                    else -> "음성 인식을 하지 못했어요"
+                }, if (choosing) "목록에서 눌러 고르거나 마이크를 눌러 주세요" else "마이크를 눌러 다시 말해 주세요")
+            }
+            override fun onResults(b: android.os.Bundle?) {
+                val heard = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                if (choosing) { choiceHeard(heard); return }
+                destHeard(heard)
+            }
+        })
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        try { r.startListening(i) } catch (e: RuntimeException) { voiceChoose = null; voiceSay("음성 인식을 시작하지 못했어요", "잠시 뒤 다시 눌러 주세요") }
+    }
+    /** 검색이 끝나면 불림: 음성으로 시작한 검색이면 결과를 보여 주고 몇 번째로 갈지 묻는다(하나뿐이면 바로 안내). */
+    private fun voiceResults(res: List<kr.elvia.navi.data.SearchResult>) {
+        if (!voicePick) return
+        voicePick = false
+        if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’을(를) 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
+        if (res.size == 1) {
+            val r = res[0]
+            voiceSay("${VoiceDest.towards(r.name)} 경로 안내해 드릴게요", r.address, 7000)
+            pick(r); return
+        }
+        st.searching = true                      // 번호 붙은 결과 목록을 연다
+        voiceChoose = res.take(VoiceDest.WORD.size); voiceRetry = 0
+        askChoice("몇 번째 장소로 안내할까요?")
+    }
+    /** 질문을 말하고, 안내 음성이 끝날 즈음 번호 대답을 듣기 시작한다(자기 목소리를 듣지 않도록). */
+    private fun askChoice(q: String) {
+        voiceSay(q, "‘첫 번째’처럼 말씀해 주세요", 0)
+        speak(q)
+        ui.removeCallbacks(listenChoice)
+        ui.postDelayed(listenChoice, 600L + q.length * 110L)
+    }
+    private fun choiceAgain() {
+        if (voiceRetry++ >= 1) {
+            voiceChoose = null
+            voiceSay("번호를 알아듣지 못했어요", "목록에서 눌러 고르거나 마이크를 눌러 주세요", 7000); return
+        }
+        askChoice("다시 말씀해 주세요. 몇 번째 장소로 갈까요?")
+    }
+    private fun choiceHeard(heard: String) {
+        val list = voiceChoose ?: return
+        val i = VoiceDest.choice(heard, list.map { it.name })
+        Log.i("ELVIA", "VOICE choice '$heard' -> $i of ${list.size}")
+        when {
+            i == -2 -> { voiceCancel(); voiceSay("안내를 취소했어요", "", 3000) }
+            i < 0 -> choiceAgain()
+            else -> {
+                voiceChoose = null
+                val r = list[i]
+                val say = "${VoiceDest.WORD[i]} 경로로 안내해 드릴게요"
+                voiceSay(say, r.name, 7000)
+                speak(say)
+                pick(r)
+            }
+        }
+    }
 
     // ── 빠른 메뉴 ──
     private var destName = "목적지"
@@ -615,7 +816,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "guideVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.guideVolume) }!!
         "warnVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.warnVolume) }!!
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
-        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString()
+        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString()
         else -> ""
     }
     override fun setting(key: String, value: String) {
@@ -635,6 +836,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
             "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }
             "autoEnd" -> prefs.autoEnd = value == "true"
+            "naviWake" -> { prefs.naviWake = value == "true"; if (prefs.naviWake) wakeSchedule(500) else wakeStop() }
         }
         st.settingsRev++
         Log.i("ELVIA", "SETTING $key=$value")
@@ -642,10 +844,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     override fun onStart() { super.onStart(); mapView.onStart() }
-    override fun onResume() { super.onResume(); mapView.onResume() }
-    override fun onPause() { mapView.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); mapView.onResume(); wakeVisible = true; wakeSchedule(1000) }
+    override fun onPause() { wakeVisible = false; wakeStop(); mapView.onPause(); super.onPause() }
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
-    override fun onDestroy() { NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
+    override fun onDestroy() { ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }
