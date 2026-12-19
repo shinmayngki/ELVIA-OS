@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     // 실제 GPS 처리
     private var lastGpsAt = 0L; private var lastGoodHeading = -1.0; private var drPos: Double? = null; private var drSpeed = 0.0
     private var progressM = 0.0
+    private var curPos: LatLon? = null       // 지금 안내 중인 위치 (가상 주행이면 가상 위치)
     private var lastNotifyAt = 0L
     private var lastNotify = ""; private var optionRoutes: List<kr.elvia.navi.data.OnlineRoute> = emptyList()
 
@@ -186,7 +187,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun tick(f: Simulator.SimFix, inTunnel: Boolean = false) {
         val r = route ?: return; val g = guidance ?: return
         val (gs, anns) = g.update(f.pos, f.speedKmh)
-        progressM = gs.progressM
+        progressM = gs.progressM; curPos = f.pos
         anns.forEach { a ->
             if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(a.text) }, 450) } else speak(a.text)
         }
@@ -269,7 +270,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun onLocation(loc: android.location.Location) {
         if (loc.hasAccuracy() && loc.accuracy > 50f) { Log.i("ELVIA", "GPS drop acc=${loc.accuracy}"); return }
         val kmh = if (loc.hasSpeed()) loc.speed * 3.6 else 0.0
-        val hd = if (loc.hasBearing() && kmh >= 5) loc.bearing.toDouble().also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: loc.bearing.toDouble()
+        val prev = lastFix?.pos
+        // 방향: GPS 가 주면 그 값, 안 주면(일부 헤드유닛) 앞 위치→지금 위치로 계산. 5km/h 아래에선 이전 방향 유지
+        val moved = prev?.let { Route.dist(it, LatLon(loc.latitude, loc.longitude)) } ?: 0.0
+        val gpsBrg = if (loc.hasBearing()) loc.bearing.toDouble()
+            else if (prev != null && moved > 3) (Math.toDegrees(Math.atan2((loc.longitude - prev.lon) * Math.cos(Math.toRadians(prev.lat)), loc.latitude - prev.lat)) + 360) % 360 else null
+        val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
         lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh
@@ -432,7 +438,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0) }
     override fun north() {}
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
-    override fun endGuidance() { NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
+    override fun endGuidance() { curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     override fun mic() { fx.play("mic_open") }
 
     // ── 빠른 메뉴 ──
@@ -441,7 +447,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         closePanels()
         when (kind) {
             "fuel", "parking" -> {
-                val r = route; val pos = lastFix?.pos ?: sim?.let { r?.coords?.getOrNull(idxOf(r, progressM)) } ?: here()
+                val r = route; val pos = curPos ?: here()
                 val idx = r?.let { idxOf(it, progressM) } ?: 0
                 val kinds = if (kind == "fuel") setOf("fuel", "charging") else setOf("parking")
                 val list = poi?.near(kinds, pos, r, idx).orEmpty()
@@ -459,7 +465,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 들를 곳 추가: 지금 위치 → 경유지 → 원래 목적지 */
     private fun addVia(v: kr.elvia.navi.data.SearchResult) {
         val d = dest ?: run { pick(v); return }; val rr = rerouter ?: return
-        val from = lastFix?.pos ?: route?.let { it.coords[idxOf(it, progressM)] } ?: here(); val hd = lastFix?.headingDeg ?: -1.0
+        val from = curPos ?: here(); val hd = if (sim != null) -1.0 else lastFix?.headingDeg ?: -1.0
         st.rerouting = true
         Thread {
             val via = LatLon(v.lat, v.lon)
@@ -486,7 +492,7 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     /** 경로 고르기: 추천·빠른·편한·무료 (네이버 1회 호출), 키 없으면 기기 안 경로 1개 */
     private fun routeOptions() {
-        val d = dest ?: return; val from = lastFix?.pos ?: route?.let { it.coords[idxOf(it, progressM)] } ?: here()
+        val d = dest ?: return; val from = curPos ?: here()
         if (!keys.hasNaver) { st.routeOptions = listOf(kr.elvia.navi.ui.RouteChoice("현재 경로", "다른 경로는 네이버 지도 키를 넣으면 볼 수 있어요")); return }
         st.rerouting = true
         Thread {

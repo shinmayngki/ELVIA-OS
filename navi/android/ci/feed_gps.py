@@ -1,4 +1,4 @@
-"""가상 기기에 실제 GPS 처럼 위치 넣기 (NMEA $GPRMC, 1초마다) — 터널처럼 중간에 끊어 봄
+"""가상 기기에 실제 GPS 처럼 위치 넣기 (geo fix, 1초마다) — 터널처럼 중간에 끊어 봄
 사용: python3 feed_gps.py 경로.json 속도kmh 총초 끊김시작초 끊김길이초
 """
 import json, math, subprocess, sys, time
@@ -23,10 +23,7 @@ for s in range(total):
     lat, lon, brg = at(80 + v * s)
     if gap0 <= s < gap0 + gapn:
         print(s, "gap"); time.sleep(1); continue
-    t = time.gmtime()
-    body = f"GPRMC,{time.strftime('%H%M%S', t)}.00,A,{dm(lat, 2)},N,{dm(lon, 3)},E,{v * 1.94384:.1f},{brg:.1f},{time.strftime('%d%m%y', t)},,,A"
-    cs = 0
-    for ch in body: cs ^= ord(ch)
-    subprocess.run(["adb", "emu", "geo", "nmea", f"${body}*{cs:02X}"], capture_output=True)
+    # geo fix <경도> <위도> <고도> <위성수> <속도(노트)> — 방향은 주지 않음 (앱이 연속 위치로 계산하는지도 확인)
+    subprocess.run(["adb", "emu", "geo", "fix", f"{lon:.6f}", f"{lat:.6f}", "30", "8", f"{v * 1.94384:.1f}"], capture_output=True)
     print(s, f"{lat:.6f},{lon:.6f} {brg:.0f}")
     time.sleep(1)
