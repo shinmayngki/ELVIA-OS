@@ -17,6 +17,7 @@ class NaviState {
     var speed by mutableStateOf(0)
     var limit by mutableStateOf<Int?>(null)
     var cameraChip by mutableStateOf<String?>(null)
+    var zoneChip by mutableStateOf<String?>(null)   // "어린이 보호구역" 등 (들어가 있는 동안)
     var cameraAlert by mutableStateOf(false)      // 안내 단계에 들어와 강조
     var eta by mutableStateOf("")
     var remain by mutableStateOf("")

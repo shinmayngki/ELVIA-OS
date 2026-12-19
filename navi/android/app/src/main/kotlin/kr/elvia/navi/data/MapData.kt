@@ -12,13 +12,16 @@ import java.net.URL
  *   지도 korea.pmtiles · 가게 kr-stores.pmtiles · 단속카메라 kr-cameras.geojson · 도로망 kr-roads.elvg
  */
 class MapData(private val dir: File) {
-    data class Item(val prefix: String, val file: String, val label: String)
+    /** optional: 없어도 앱이 동작(받기 화면을 띄우지 않음), 받을 수 있으면 함께 받음 */
+    data class Item(val prefix: String, val file: String, val label: String, val optional: Boolean = false)
     val items = listOf(
         Item("navi-tiles-", "korea.pmtiles", "지도"), Item("navi-stores-", "kr-stores.pmtiles", "가게 정보"),
         Item("navi-cameras-", "kr-cameras.geojson", "단속카메라"), Item("navi-graph-", "kr-roads.elvg", "도로망(경로 계산)"),
         Item("navi-graph-", "kr-poi.tsv", "주유소·주차장"),
+        Item("navi-safety-", "kr-rest.tsv", "휴게소·졸음쉼터", optional = true), Item("navi-safety-", "kr-zones.tsv", "보호구역", optional = true),
     )
-    fun missing() = items.filter { !File(dir, it.file).exists() }
+    fun missing() = items.filter { !it.optional && !File(dir, it.file).exists() }
+    fun missingOptional() = items.filter { it.optional && !File(dir, it.file).exists() }
     fun ready() = missing().isEmpty()
 
     /** progress(라벨, 받은 바이트, 전체 바이트) */
@@ -29,7 +32,7 @@ class MapData(private val dir: File) {
             c.setRequestProperty("Accept", "application/vnd.github+json"); c.connectTimeout = 8000; c.readTimeout = 15000
             JSONArray(c.inputStream.bufferedReader().readText())
         }.getOrElse { Log.w("ELVIA", "release list failed: $it"); return false }
-        for (it in missing()) {
+        for (it in missing() + missingOptional()) {
             var url: String? = null; var size = 0L; var bestTag = ""
             for (i in 0 until rel.length()) {
                 val r = rel.getJSONObject(i); val tag = r.optString("tag_name"); if (!tag.startsWith(it.prefix) || tag <= bestTag) continue
@@ -37,7 +40,7 @@ class MapData(private val dir: File) {
                 for (k in 0 until assets.length()) { val a = assets.getJSONObject(k)
                     if (a.optString("name") == it.file) { url = a.optString("browser_download_url"); size = a.optLong("size"); bestTag = tag } }
             }
-            if (url == null) { Log.w("ELVIA", "no release for ${it.file}"); return false }
+            if (url == null) { Log.w("ELVIA", "no release for ${it.file}"); if (it.optional) continue else return false }
             val part = File(dir, it.file + ".part")
             var tries = 0
             while (part.length() < size && tries++ < 8) {
@@ -54,7 +57,7 @@ class MapData(private val dir: File) {
                     }
                 }.onFailure { e -> Log.w("ELVIA", "download ${it.file} retry: $e"); Thread.sleep(2000) }
             }
-            if (part.length() != size) return false
+            if (part.length() != size) { if (it.optional) continue else return false }
             part.renameTo(File(dir, it.file)); Log.i("ELVIA", "downloaded ${it.file} ($bestTag)")
         }
         return true

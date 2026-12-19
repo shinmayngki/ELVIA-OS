@@ -35,6 +35,10 @@ class Settings(ctx: Context) {
     var camLane: Boolean get() = p.getBoolean("camLane", true); set(v) = p.edit().putBoolean("camLane", v).apply()
     var camParking: Boolean get() = p.getBoolean("camParking", false); set(v) = p.edit().putBoolean("camParking", v).apply()
     var camSchool: Boolean get() = p.getBoolean("camSchool", true); set(v) = p.edit().putBoolean("camSchool", v).apply()
+    var zoneChild: Boolean get() = p.getBoolean("zoneChild", true); set(v) = p.edit().putBoolean("zoneChild", v).apply()
+    var zoneSenior: Boolean get() = p.getBoolean("zoneSenior", true); set(v) = p.edit().putBoolean("zoneSenior", v).apply()
+    var restServices: Boolean get() = p.getBoolean("restServices", true); set(v) = p.edit().putBoolean("restServices", v).apply()
+    var restShelter: Boolean get() = p.getBoolean("restShelter", true); set(v) = p.edit().putBoolean("restShelter", v).apply()
     /** 주행 화면 확대 비율: near 가깝게 / mid 중간 / far 멀리 */
     var zoomLevel: String get() = p.getString("zoomLevel", "mid") ?: "mid"; set(v) = p.edit().putString("zoomLevel", v).apply()
     fun driveZoom(): Double = when (zoomLevel) { "near" -> 17.4; "far" -> 15.6; else -> 16.6 }

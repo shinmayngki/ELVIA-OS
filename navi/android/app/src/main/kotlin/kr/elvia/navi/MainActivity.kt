@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var lastLog = 0L
     private lateinit var prefs: Settings
     private var poi: kr.elvia.navi.data.PoiIndex? = null
+    private var safety: kr.elvia.navi.data.SafetyIndex? = null
+    private val spoken = HashMap<String, Long>()   // 주의 안내를 말한 시각 (같은 곳을 되풀이하지 않게)
+    private var zoneKind: String? = null
     private var mapReady = false; private var dataReady = false
     private var pendingStart: (() -> Unit)? = null
     // 실제 GPS 처리
@@ -166,6 +169,10 @@ class MainActivity : ComponentActivity(), NaviActions {
                     Log.i("ELVIA", "road graph ${gf.name} loaded in ${System.currentTimeMillis() - t} ms") }.onFailure { Log.e("ELVIA", "graph load failed: $it") }
             } ?: Log.w("ELVIA", "no road graph — reroute disabled")
             poi = kr.elvia.navi.data.PoiIndex(java.io.File(dataDir, "kr-poi.tsv")).also { Log.i("ELVIA", "poi loaded: ${it.all.size}") }
+            safety = kr.elvia.navi.data.SafetyIndex(dataDir)
+            // 주의 안내 데이터(휴게소·보호구역)가 아직 없으면 조용히 받아 둠 (작은 파일, 실패해도 그만)
+            val md0 = kr.elvia.navi.data.MapData(dataDir)
+            if (md0.missing().isEmpty() && md0.missingOptional().isNotEmpty()) runCatching { if (md0.download { _, _, _ -> }) safety = kr.elvia.navi.data.SafetyIndex(dataDir) }
             val simName = intent.getStringExtra("sim")
             if (intent.action == VOICE_DEST) pendingVoice = intent
             val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
@@ -267,7 +274,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun speedBeep(f: Simulator.SimFix, lim: Int?) {
         // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
         val ov = prefs.speedOver
-        val over0 = if (activeCam?.schoolZone == true || lim == null) 0.0 else if (ov < 0) lim * -ov / 100.0 else ov.toDouble()   // 음수는 퍼센트
+        val over0 = if (activeCam?.schoolZone == true || zoneKind == "child" || lim == null) 0.0 else if (ov < 0) lim * -ov / 100.0 else ov.toDouble()   // 음수는 퍼센트
         if (prefs.speedBeep && lim != null && f.speedKmh > lim + over0 + 0.5) {
             val over = (f.speedKmh - lim) / lim
             val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
@@ -275,11 +282,34 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
         }
     }
+    /** 주의 안내: 보호구역 진입, 앞쪽 휴게소·졸음쉼터 (목적지가 있든 없든) */
+    private fun safetyTick(f: Simulator.SimFix) {
+        val sx = safety ?: return; val now = System.currentTimeMillis()
+        val kinds = buildSet { if (prefs.zoneChild) add("child"); if (prefs.zoneSenior) { add("senior"); add("disabled") } }
+        val z = if (kinds.isEmpty()) null else sx.zoneAt(f.pos, if (zoneKind != null) 360.0 else 300.0, kinds)   // 나갈 때는 조금 더 멀리서 (깜빡임 방지)
+        zoneKind = z?.first?.kind
+        st.zoneChip = z?.let { kr.elvia.navi.data.SafetyIndex.zoneLabel(it.first.kind) }
+        if (z != null && f.speedKmh > 10 && now - (spoken[z.first.id] ?: 0L) > 10 * 60_000) {
+            spoken[z.first.id] = now
+            fx.play("cam_approach"); ui.postDelayed({ speak("${kr.elvia.navi.data.SafetyIndex.zoneLabel(z.first.kind)}입니다. 속도를 줄여 주세요.") }, 500)
+        }
+        if (f.speedKmh > 60) {
+            val rk = buildSet { if (prefs.restServices) add("services"); if (prefs.restShelter) add("shelter") }
+            sx.restAhead(f.pos, f.headingDeg, kinds = rk)?.let { (s, d) ->
+                if (now - (spoken[s.id] ?: 0L) > 30 * 60_000) { spoken[s.id] = now
+                    val km = if (d >= 1000) "${"%.0f".format(d / 1000)}킬로미터" else "${((d / 100).roundToInt() * 100)}미터"
+                    speak("$km 앞에 ${s.name}${if (s.kind == "shelter" && !s.name.contains("쉼터")) " 쉼터" else ""}가 있어요.") }
+            }
+        }
+    }
+    /** 보호구역 안에서 제한속도를 모르면 어린이 30km/h로 봄 */
+    private fun zoneLimit(lim: Int?): Int? = lim ?: if (zoneKind == "child") 30 else null
+
     /** 목적지 없이 주행: 지도 따라가기 + 속도·단속카메라 */
     private fun freeDrive(f: Simulator.SimFix) {
         navi.drive(f.pos, if (f.headingDeg.isNaN()) 0.0 else f.headingDeg)
-        camTick(f); camChip()
-        st.speed = f.speedKmh.roundToInt(); st.limit = activeCam?.limitKmh?.takeIf { it > 0 }
+        camTick(f); camChip(); safetyTick(f)
+        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(activeCam?.limitKmh?.takeIf { it > 0 })
         speedBeep(f, st.limit)
     }
 
@@ -291,9 +321,9 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (prefs.guideItems == "cam" && a.instruction.sign != 4) return@forEach   // 단속 정보만: 회전 안내는 말하지 않음(화면에는 표시)
             if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(a.text) }, 450) } else speak(a.text)
         }
-        camTick(f)
+        camTick(f); safetyTick(f)
         // 화면 값
-        st.speed = f.speedKmh.roundToInt(); st.limit = activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit   // 단속카메라 제한속도가 가장 정확
+        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
         gs.next?.let { n ->
             st.sign = n.sign
             val (dt, du) = fmt(gs.distanceToNextM.toDouble()); st.distText = dt; st.distUnit = du
@@ -323,7 +353,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
         if (st.guiding && !gs.arrived && !st.arrived && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
         st.arrived = st.arrived || gs.arrived
-        speedBeep(f, activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit)
+        speedBeep(f, zoneLimit(activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit))
         if (!st.arrived) checkOffRoute(f, gs, inTunnel)   // 도착한 뒤에는 목적지로 다시 찾지 않음
         navi.drive(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)   // 부드럽게 이어서 이동
         val t = System.currentTimeMillis()
@@ -998,6 +1028,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString()
+        "zoneChild" -> prefs.zoneChild.toString(); "zoneSenior" -> prefs.zoneSenior.toString(); "restServices" -> prefs.restServices.toString(); "restShelter" -> prefs.restShelter.toString()
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
@@ -1018,6 +1049,8 @@ class MainActivity : ComponentActivity(), NaviActions {
             "buildings3d" -> { prefs.buildings3d = value == "true"; applyMode() }
             "showTraffic" -> { prefs.showTraffic = value == "true"; lastTraffic?.let { (r, segs) -> if (r === route) navi.setTraffic(r, if (prefs.showTraffic) segs else emptyList()) } }
             "guideItems" -> prefs.guideItems = value
+            "zoneChild" -> prefs.zoneChild = value == "true"; "zoneSenior" -> prefs.zoneSenior = value == "true"
+            "restServices" -> prefs.restServices = value == "true"; "restShelter" -> prefs.restShelter = value == "true"
             "carIconSize" -> { prefs.carIconSize = value.toFloat().coerceIn(0.6f, 1.6f); navi.changeCarSize(prefs.carIconSize) }
             "camSpeedVoice" -> { prefs.camSpeedVoice = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
             "camSignal" -> { prefs.camSignal = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }

@@ -59,6 +59,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
             SpeedCard(st, t, Modifier.offset(24.dp, 218.dp))
             CameraChip(st, t, Modifier.offset(136.dp, 218.dp))
+            ZoneChip(st, t, Modifier.offset(136.dp, 274.dp))
             // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼
             TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
@@ -75,6 +76,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             if (st.gpsFix || st.cameraChip != null) {
                 SpeedCard(st, t, Modifier.offset(if (panel) 460.dp else 24.dp, 20.dp))
                 CameraChip(st, t, Modifier.offset(if (panel) 572.dp else 136.dp, 20.dp))
+                ZoneChip(st, t, Modifier.offset(if (panel) 572.dp else 136.dp, 76.dp))
             }
             if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
         }
@@ -245,6 +247,17 @@ fun CameraChip(st: NaviState, t: Palette, m: Modifier) {
         .background(if (st.cameraAlert) t.r else t.p).border(1.dp, if (st.cameraAlert) t.r else t.ln, shape)
         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(text, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** 보호구역 안에 있는 동안: 노란 바탕 + 빨간 테두리 (표지판 느낌) */
+@Composable
+fun ZoneChip(st: NaviState, t: Palette, m: Modifier) {
+    val text = st.zoneChip ?: return
+    val shape = RoundedCornerShape(16.dp)
+    Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(Color(0xFFFFD84D)).border(3.dp, Color(0xFFE5484D), shape)
+        .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = Color(0xFF1A1A1A), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -696,6 +709,13 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
                     Choice("경고음 발생 기준", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
                     Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
+                }
+                Group("주의 안내 (공공 데이터)") {
+                    Toggle("어린이 보호구역", "zoneChild", "들어가면 알리고, 제한속도를 모르면 30km/h로 보고 과속을 경고")
+                    Toggle("노인·장애인 보호구역", "zoneSenior")
+                    Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
+                    Toggle("졸음쉼터 안내", "restShelter")
+                    Text("휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털. 지도 데이터와 함께 받아요.", color = t.sb, fontSize = 13.sp)
                 }
                 Group("안내할 단속 종류") {
                     Toggle("신호위반 단속", "camSignal")

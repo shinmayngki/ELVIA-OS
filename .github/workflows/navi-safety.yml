@@ -1,0 +1,52 @@
+name: ELVIA Navi safety data
+# 주의 안내용 공공 데이터: 고속도로 휴게소·졸음쉼터(OSM), 어린이·노인·장애인 보호구역(공공데이터포털 표준데이터).
+# 결과는 Release(navi-safety-YYYYMMDD). 앱은 지도 데이터와 함께 받는다(없어도 앱은 동작).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 19 3 * *'   # 매월 4일 04:41 (한국시간)
+  push:
+    paths:
+      - 'navi/safety/**'
+      - '.github/workflows/navi-safety.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+          pip install -q osmium playwright
+          python -m playwright install --with-deps chromium
+      - name: Rest areas from OSM
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p out work && cd work
+          T=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-osm-' | sort | tail -1)
+          gh release download "$T" -R "$GITHUB_REPOSITORY" -p 'south-korea-latest.osm.pbf'
+          osmium tags-filter -O -o rest.osm.pbf south-korea-latest.osm.pbf nw/highway=services,rest_area
+          python3 ../navi/safety/build_rest.py rest.osm.pbf ../out/kr-rest.tsv
+      - name: Protection zones from data.go.kr
+        continue-on-error: true
+        run: |
+          python navi/safety/fetch_standard.py "전국어린이보호구역표준데이터" work/child.csv
+          python navi/safety/fetch_standard.py "전국노인장애인보호구역표준데이터" work/senior.csv || echo "노인·장애인 보호구역은 건너뜀"
+          python navi/safety/build_zones.py out work/child.csv work/senior.csv
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd out && ls -la
+          TAG="navi-safety-$(date -u +%Y%m%d)"
+          gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --title "ELVIA 내비 주의 안내 데이터 $(date -u +%Y-%m-%d)" \
+            --notes "휴게소·졸음쉼터: © OpenStreetMap contributors (ODbL). 보호구역: 공공데이터포털 전국어린이보호구역표준데이터·전국노인장애인보호구역표준데이터(공공누리). 자동 생성." \
+            *
