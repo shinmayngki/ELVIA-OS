@@ -17,6 +17,12 @@ class Settings(ctx: Context) {
     var chimeOnly: Boolean get() = p.getBoolean("chimeOnly", false); set(v) = p.edit().putBoolean("chimeOnly", v).apply()  // 말 대신 알림음
     var cameraDistance: String get() = p.getString("cameraDistance", "normal")!!; set(v) = p.edit().putString("cameraDistance", v).apply()  // near/normal/far
     var speedBeep: Boolean get() = p.getBoolean("speedBeep", true); set(v) = p.edit().putBoolean("speedBeep", v).apply()
+    var northUp: Boolean get() = p.getBoolean("northUp", false); set(v) = p.edit().putBoolean("northUp", v).apply()        // 지도 회전 안 함 (북쪽 위)
+    var textSize: String get() = p.getString("textSize", "normal")!!; set(v) = p.edit().putString("textSize", v).apply()   // small/normal/large/xlarge
+    var showLimit: Boolean get() = p.getBoolean("showLimit", true); set(v) = p.edit().putBoolean("showLimit", v).apply()   // 제한속도 표지
+    var autoEnd: Boolean get() = p.getBoolean("autoEnd", false); set(v) = p.edit().putBoolean("autoEnd", v).apply()       // 도착하면 안내 자동 종료
+
+    fun textScale(): Float = when (textSize) { "small" -> 0.85f; "large" -> 1.2f; "xlarge" -> 1.4f; else -> 1f }
 
     fun cameraSettings(): CameraAlertSettings = when (cameraDistance) {
         "near" -> CameraAlertSettings(bands = listOf(SpeedBand("저속", 40.0, 100), SpeedBand("보통", 80.0, 200), SpeedBand("고속", Double.POSITIVE_INFINITY, 300)))

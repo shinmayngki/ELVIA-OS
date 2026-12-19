@@ -76,13 +76,14 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
         MicButton(t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
+        LocateButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-124).dp, (-32).dp))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
 }
 
 interface NaviActions {
-    fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic()
+    fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic()
     fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
     /** 빠른 메뉴: fuel / parking / route / via */
@@ -166,7 +167,7 @@ fun SpeedCard(st: NaviState, t: Palette, m: Modifier) {
         Text(buildAnnotatedString {
             append("${st.speed}"); withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = t.sb)) { append(" km/h") }
         }, color = if (over) t.r else t.tx, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
-        st.limit?.let {
+        st.limit?.takeIf { st.showLimit }?.let {
             Spacer(Modifier.width(14.dp))
             Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White).border(6.dp, t.r, CircleShape), contentAlignment = Alignment.Center) {
                 Text("$it", color = Color(0xFF14202B), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
@@ -207,12 +208,24 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         @Composable fun B(onClick: () -> Unit, content: @Composable () -> Unit) =
             Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
                 .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
-        B(a::north) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Ico(Ic.north, 15.dp, t.r); Text("N", color = t.tx, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) } }
+        // N: 정북 고정 켜고 끄기 (켜져 있으면 테두리 강조)
+        Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
+            .border(if (st.northUp) 3.dp else 1.dp, if (st.northUp) t.a else t.ln, CircleShape).clickable(onClick = a::north), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Ico(Ic.north, 15.dp, t.r); Text("N", color = t.tx, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
+        }
         B(a::zoomIn) { Ico(Ic.plus, 26.dp, t.tx) }
         B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
         B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
         B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
     }
+}
+
+/** 현위치: 마이크 왼쪽. 지도를 손으로 움직였으면 강조되고, 누르면 다시 내 차를 따라감 */
+@Composable
+fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    Box(m.size(60.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape)
+        .background(if (st.following) t.s else t.a).border(1.dp, if (st.following) t.ln else t.a, CircleShape).clickable(onClick = a::recenter),
+        contentAlignment = Alignment.Center) { Ico(Ic.locate, 28.dp, if (st.following) t.at else t.p) }
 }
 
 @Composable
@@ -453,6 +466,9 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
             Choice("주간·야간", "dayNight", listOf("auto" to "자동", "day" to "주간", "night" to "야간"))
             Toggle("3D 지도", "mode3d")
+            Toggle("정북 고정", "northUp", "지도를 돌리지 않고 항상 북쪽을 위로")
+            Choice("지도 글자 크기", "textSize", listOf("small" to "작게", "normal" to "보통", "large" to "크게", "xlarge" to "아주 크게"))
+            Toggle("제한속도 표시", "showLimit", "속도 옆에 도로 제한속도 표지")
             H("안내 음성")
             Choice("길 안내 음량", "guideVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
             Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
@@ -461,6 +477,8 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             H("안전 알림")
             Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
             Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")
+            H("길 안내")
+            Toggle("도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 몇 초 뒤 안내를 끝냄")
             H("계정")
             Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
             if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)

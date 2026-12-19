@@ -96,6 +96,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
+        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        navi.onUserMove = { st.following = false }
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
         placeSearch = kr.elvia.navi.data.NaverPlaces(this, keys)
         // 태블릿 첫 실행: 지도 데이터가 없으면 받기 화면
@@ -230,7 +232,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         st.cameraChip = activeCam?.let { "${if (it.limitKmh > 0) "단속" else "신호"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
         st.cameraAlert = activeCam != null
-        if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this) }
+        if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this)
+            if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 5000) }
         // 알림 (뒤로 가 있어도 다음 안내가 보이게)
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
         if (st.guiding && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
@@ -500,9 +503,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     // 버튼
-    override fun zoomIn() { navi.zoom = (navi.zoom + 0.5).coerceAtMost(19.0) }
-    override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0) }
-    override fun north() {}
+    override fun zoomIn() { navi.zoom = (navi.zoom + 0.5).coerceAtMost(19.0); navi.applyZoom() }
+    override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0); navi.applyZoom() }
+    override fun north() { setting("northUp", (!prefs.northUp).toString()) }
+    override fun recenter() { navi.recenter(); st.following = true }
     override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
     override fun endGuidance() { curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     override fun mic() { fx.play("mic_open") }
@@ -587,6 +591,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "guideVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.guideVolume) }!!
         "warnVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.warnVolume) }!!
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
+        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString()
         else -> ""
     }
     override fun setting(key: String, value: String) {
@@ -602,6 +607,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             "chimeOnly" -> prefs.chimeOnly = value == "true"
             "cameraDistance" -> { prefs.cameraDistance = value; camEngine?.updateSettings(prefs.cameraSettings()) }
             "speedBeep" -> prefs.speedBeep = value == "true"
+            "northUp" -> { prefs.northUp = value == "true"; st.northUp = prefs.northUp; navi.northUp = prefs.northUp; navi.recenter(); st.following = true }
+            "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
+            "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }
+            "autoEnd" -> prefs.autoEnd = value == "true"
         }
         st.settingsRev++
         Log.i("ELVIA", "SETTING $key=$value")

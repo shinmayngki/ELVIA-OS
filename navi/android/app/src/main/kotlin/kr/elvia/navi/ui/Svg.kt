@@ -51,6 +51,7 @@ object Ic {
     val mic = svg("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3", stroke = 2f)
     // 상단바
     val logo = svg("M8 2h24l-3 5H11l-1.2 3H26l-2.5 5H7.8L6.6 18H25l-3 6H0z", vb = 34f)
+    val locate = svg("M12 4v3M12 17v3M4 12h3M17 12h3", "M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z", stroke = 2.2f)
     val gps = svg("M3 11l18-8-8 18-2-8z", stroke = 2.2f)
     val bt = svg("M7 7l10 10-5 4V3l5 4L7 17", stroke = 2f)
     val wifi = svg("M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0", "M12 19a1 1 0 1 1 0 2 1 1 0 0 1 0-2z", stroke = 2f)

@@ -24,6 +24,9 @@ class NaviState {
     var arrived by mutableStateOf(false)
     var night by mutableStateOf(false)
     var mode3d by mutableStateOf(false)
+    var following by mutableStateOf(true)         // false 면 현위치 버튼 강조
+    var northUp by mutableStateOf(false)
+    var showLimit by mutableStateOf(true)
     var lastSpeech by mutableStateOf("")
     var rerouting by mutableStateOf(false)
     // 검색·목적지
