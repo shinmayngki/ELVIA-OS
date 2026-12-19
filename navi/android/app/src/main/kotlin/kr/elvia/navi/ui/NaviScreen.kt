@@ -65,7 +65,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
         }
-        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+        // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
+        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(x = if (st.guiding) 180.dp else 0.dp, y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
@@ -86,9 +87,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsWaiting && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+        if (st.gpsWaiting && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = 180.dp, y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+        if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = 180.dp, y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-20).dp))
@@ -434,8 +435,8 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) runCatching { focus.requestFocus() } }
-    // 높이 상한: 틀(640) - 위 20 - 아래 마이크(72+20) - 여백 → 마이크와 겹치지 않고, 넘치는 목록은 안에서 스크롤
-    Column(m.width(420.dp).heightIn(max = 512.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // 높이 상한: 아래 마이크·음성 말풍선 위에서 멈춤(안내 중엔 마이크가 더 위) → 겹치지 않고, 넘치는 목록은 안에서 스크롤
+    Column(m.width(420.dp).heightIn(max = if (st.guiding) 370.dp else 466.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))

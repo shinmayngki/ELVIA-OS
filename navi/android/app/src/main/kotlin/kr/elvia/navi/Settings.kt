@@ -67,8 +67,10 @@ class Settings(ctx: Context) {
     /** 카메라 제한속도별 첫 안내 거리 (제한속도를 모르면 지금 속도로 구간을 고름) */
     fun cameraSettings(): CameraAlertSettings = CameraAlertSettings(
         bands = listOf(SpeedBand("50 미만", 50.0, camLow), SpeedBand("50~80", 80.0, camMid), SpeedBand("80 이상", Double.POSITIVE_INFINITY, camHigh)),
-        stepMeters = listOf(1000, 600, 300, 100), speedingToleranceKmh = if (speedOver < 0) 3.0 else speedOver.toDouble(), bandByLimit = true,
-        announceSpeed = camSpeedVoice, announceSignal = camSignal, announceLane = camLane, announceParking = camParking, announceSchoolZone = camSchool)
+        stepMeters = listOf(1000, 600, 300, 100), speedingToleranceKmh = if (speedOver < 0) 0.0 else speedOver.toDouble(),
+        speedingTolerancePct = if (speedOver < 0) -speedOver.toDouble() else 0.0, bandByLimit = true,
+        // 과속 카메라는 늘 잡고(칩·띵동·제한속도), '과속 단속 음성'이 꺼져 있으면 말만 안 함 (MainActivity.camTick)
+        announceSpeed = true, announceSignal = camSignal, announceLane = camLane, announceParking = camParking, announceSchoolZone = camSchool)
 
     companion object {
         val THEMES = listOf("default" to "ELVIA 기본", "contrast" to "고대비", "simple" to "단순하게", "warm" to "따뜻한 색", "oem" to "순정", "vivid" to "선명하게", "violet" to "보라", "blue" to "블루")

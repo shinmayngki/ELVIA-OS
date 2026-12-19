@@ -115,7 +115,7 @@ class CameraAlertEngine(
         var due = -1
         while (s.nextStage < s.stages.size && eff <= s.stages[s.nextStage]) { due = s.nextStage; s.nextStage++ }
         if (due == -1) return
-        val speeding = cam.limitKmh > 0 && fix.speedKmh > cam.limitKmh + settings.speedingToleranceKmh
+        val speeding = cam.limitKmh > 0 && fix.speedKmh > cam.limitKmh + (if (settings.speedingTolerancePct > 0) cam.limitKmh * settings.speedingTolerancePct / 100.0 else settings.speedingToleranceKmh)
         out += CameraAlert(
             camera = cam, stageMeters = s.stages[due], actualMeters = dist.roundToInt(), speeding = speeding,
             playSound = !settings.soundOnlyWhenSpeeding || speeding, bandName = s.band,

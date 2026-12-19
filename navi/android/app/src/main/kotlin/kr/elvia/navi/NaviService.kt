@@ -45,6 +45,6 @@ class NaviService : Service() {
         fun start(c: Context, text: String) = runCatching { c.startForegroundService(Intent(c, NaviService::class.java).putExtra("text", text)) }
             .onFailure { Log.w("ELVIA", "NaviService start: $it") }
         fun update(c: Context, text: String) = runCatching { (c.getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build(c, text)) }
-        fun stop(c: Context) { c.stopService(Intent(c, NaviService::class.java)) }
+        fun stop(c: Context) { c.stopService(Intent(c, NaviService::class.java)); runCatching { (c.getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ID) } }   // 서비스가 못 떴을 때 남은 알림도 지움
     }
 }

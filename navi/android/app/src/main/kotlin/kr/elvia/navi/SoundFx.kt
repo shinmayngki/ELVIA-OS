@@ -34,8 +34,12 @@ class SoundFx(ctx: Context) {
         val id = ids[name] ?: return
         am.requestAudioFocus(focus)
         pool.play(id, warnVolume, warnVolume, 1, 0, 1f)
+        // 효과음이 끝나면 음악 볼륨을 돌려줌 (전에는 앱을 닫을 때까지 음악이 작게 들렸음)
+        h.removeCallbacks(giveBack); h.postDelayed(giveBack, 1800)
         Log.i("ELVIA", "SOUND $name")
     }
 
-    fun release() { am.abandonAudioFocusRequest(focus); pool.release() }
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
+    private val giveBack = Runnable { am.abandonAudioFocusRequest(focus) }
+    fun release() { h.removeCallbacks(giveBack); am.abandonAudioFocusRequest(focus); pool.release() }
 }

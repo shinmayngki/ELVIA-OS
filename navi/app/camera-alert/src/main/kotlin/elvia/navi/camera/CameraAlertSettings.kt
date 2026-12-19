@@ -21,6 +21,8 @@ data class CameraAlertSettings(
     val soundOnlyWhenSpeeding: Boolean = false,
     /** 제한속도 초과로 볼 여유값 (km/h). 예: 3이면 50 구간에서 54부터 초과 */
     val speedingToleranceKmh: Double = 3.0,
+    /** 0보다 크면 제한속도의 이 비율(%)을 허용 폭으로 씀 (예: 5 → 100km/h 구간에서 5km/h) */
+    val speedingTolerancePct: Double = 0.0,
     /** 안내할 카메라 종류 */
     val announceSpeed: Boolean = true,
     val announceSignal: Boolean = true,

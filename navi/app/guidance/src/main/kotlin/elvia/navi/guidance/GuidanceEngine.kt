@@ -47,7 +47,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
             turnStarts.getOrNull(i + 1)?.takeIf { it.second - np.second < 150 && it.first.isTurn }?.first
         }
         val remaining = (route.length - s).coerceAtLeast(0.0)
-        val remainingS = (route.totalTimeS * remaining / route.length).roundToInt()
+        val remainingS = if (route.length < 1.0) 0 else (route.totalTimeS * remaining / route.length).roundToInt()   // 길이 0 경로(바로 옆 목적지)에서 NaN 예외 방지
         val arrived = remaining < 25 && off < 50
         val idx = lastIdx
         val state = GuidanceState(s, off, next, dNext, then, remaining.roundToInt(), remainingS,

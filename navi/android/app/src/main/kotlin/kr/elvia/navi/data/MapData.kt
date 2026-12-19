@@ -42,6 +42,10 @@ class MapData(private val dir: File) {
             }
             if (url == null) { Log.w("ELVIA", "no release for ${it.file}"); if (it.optional) continue else return false }
             val part = File(dir, it.file + ".part")
+            // 이어받기는 같은 릴리스일 때만: 새 릴리스로 바뀌었거나 크기가 안 맞으면 처음부터 (섞이면 파일이 깨짐)
+            val tagFile = File(dir, it.file + ".part.tag")
+            if (part.exists() && (part.length() > size || runCatching { tagFile.readText() }.getOrNull() != bestTag)) part.delete()
+            runCatching { tagFile.writeText(bestTag) }
             var tries = 0
             while (part.length() < size && tries++ < 8) {
                 runCatching {
@@ -58,7 +62,7 @@ class MapData(private val dir: File) {
                 }.onFailure { e -> Log.w("ELVIA", "download ${it.file} retry: $e"); Thread.sleep(2000) }
             }
             if (part.length() != size) { if (it.optional) continue else return false }
-            part.renameTo(File(dir, it.file)); Log.i("ELVIA", "downloaded ${it.file} ($bestTag)")
+            part.renameTo(File(dir, it.file)); tagFile.delete(); Log.i("ELVIA", "downloaded ${it.file} ($bestTag)")
         }
         return true
     }

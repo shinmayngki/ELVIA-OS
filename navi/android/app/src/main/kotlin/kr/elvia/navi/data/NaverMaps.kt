@@ -15,8 +15,10 @@ class ApiKeys(ctx: Context) {
         EncryptedSharedPreferences.create(ctx, "elvia_keys", MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
     }.getOrElse { ctx.getSharedPreferences("elvia_keys_plain", Context.MODE_PRIVATE) }
-    var naverId: String get() = prefs.getString("naver_id", "") ?: ""; set(v) { prefs.edit().putString("naver_id", v.trim()).apply() }
-    var naverSecret: String get() = prefs.getString("naver_secret", "") ?: ""; set(v) { prefs.edit().putString("naver_secret", v.trim()).apply() }
+    // 매 GPS 갱신마다 암호를 풀지 않게 메모리에 한 번만 읽어 둠
+    private var idC: String? = null; private var secC: String? = null
+    var naverId: String get() = idC ?: (prefs.getString("naver_id", "") ?: "").also { idC = it }; set(v) { idC = v.trim(); prefs.edit().putString("naver_id", v.trim()).apply() }
+    var naverSecret: String get() = secC ?: (prefs.getString("naver_secret", "") ?: "").also { secC = it }; set(v) { secC = v.trim(); prefs.edit().putString("naver_secret", v.trim()).apply() }
     val hasNaver get() = naverId.isNotBlank() && naverSecret.isNotBlank()
     /** 장소 이름 검색용 — 네이버 개발자센터 검색 API 키 (선택, Maps 키와 다름) */
     var searchId: String get() = prefs.getString("search_id", "") ?: ""; set(v) { prefs.edit().putString("search_id", v.trim()).apply() }

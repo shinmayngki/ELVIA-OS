@@ -48,7 +48,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var failListener = false
     /** 건물 입체(3D 모드 + 설정 켬일 때만 보임) */
     var buildings = true
-    fun showBuildings(on: Boolean) { buildings = on; runCatching { style?.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (on) Property.VISIBLE else Property.NONE)) } }
+    fun showBuildings(on: Boolean) { buildings = on; style?.let { applyBuildings(it) } }
+    /** 입체 건물을 끄면 평면 건물을 주행 배율(15 이상)까지 보여 줌 — 전에는 건물이 아예 사라졌음 */
+    private fun applyBuildings(s: Style) = runCatching {
+        s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE))
+        s.getLayer("building-flat")?.setMaxZoom(if (buildings) 15f else 24f)
+    }
 
     fun load(themeKey: String, onReady: () -> Unit) {
         if (!failListener) { failListener = true; view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") } }   // 한 번만 등록
@@ -73,7 +78,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
-                runCatching { s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE)) }
+                applyBuildings(s)
                 fun col(k: String, d: String): String {
                     if (routeColor.isNotBlank() && k == "line") return routeColor
                     if (routeColor.isNotBlank() && k == "case") return darker(routeColor)
