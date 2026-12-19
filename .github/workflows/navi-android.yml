@@ -89,7 +89,7 @@ jobs:
           gh release view navi-android-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create navi-android-test -R "$GITHUB_REPOSITORY" --prerelease --title "ELVIA 내비 앱 가상 주행 테스트" --notes "안드로이드 11 가상 기기, 실제 경로 가상 주행 캡처·로그"
           [ -f app.apk ] && cp app.apk elvia-navi-debug.apk && gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber elvia-navi-debug.apk
-          ls shots/* >/dev/null 2>&1 && gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber shots/*
+          for f in shots/*; do gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber "$f" || { sleep 3; gh release upload navi-android-test -R "$GITHUB_REPOSITORY" --clobber "$f" || true; }; done
       - name: Upload logs on failure
         if: failure()
         env: { GH_TOKEN: '${{ github.token }}' }
