@@ -54,7 +54,7 @@ fun BootScreen(st: NaviState) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { backdrop(night, phase, pulse) }
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(0.9f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Pin(pulse)
+            Pin(pulse, night)
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Logo(Modifier.size(56.dp, 40.dp))
@@ -104,7 +104,7 @@ private fun Logo(m: Modifier) = Canvas(m) {
 
 /** 빛나는 위치 핀과 화살표, 바닥의 퍼지는 고리 */
 @Composable
-private fun Pin(pulse: Float) = Canvas(Modifier.size(120.dp, 132.dp)) {
+private fun Pin(pulse: Float, night: Boolean) = Canvas(Modifier.size(120.dp, 132.dp)) {
     val w = size.width; val cx = w / 2f
     val base = Offset(cx, size.height - 14.dp.toPx())
     for (k in 0..1) {
@@ -121,7 +121,8 @@ private fun Pin(pulse: Float) = Canvas(Modifier.size(120.dp, 132.dp)) {
         close()
     }
     drawCircle(Color(0xFF2EE6A6).copy(alpha = 0.18f + 0.12f * pulse), r * 1.55f, c)
-    drawPath(pin, Color(0xFF0B3A36).copy(alpha = 0.55f))
+    if (night) drawPath(pin, Color(0xFF0B3A36).copy(alpha = 0.55f))
+    else drawPath(pin, Brush.verticalGradient(listOf(Color(0xFF5CF2C0), Color(0xFF19D195))))   // 낮: 밝은 민트 핀
     drawPath(pin, Brush.verticalGradient(listOf(Color(0xFF7CF7CF), Color(0xFF2EE6A6))), style = Stroke(3.dp.toPx()))
     val a = Path().apply { moveTo(c.x, c.y - r * 0.55f); lineTo(c.x + r * 0.42f, c.y + r * 0.45f); lineTo(c.x, c.y + r * 0.22f); lineTo(c.x - r * 0.42f, c.y + r * 0.45f); close() }
     drawPath(a, Color.White)
@@ -143,48 +144,54 @@ private fun DrawScope.stepMark(done: Boolean, current: Boolean, spin: Float, min
     }
 }
 
-/** 배경: 낮은 밝은 하늘빛, 밤은 짙은 청록. 흐린 도로망 + 빛나는 경로선 + 아래쪽 물결 */
+/** 배경: 낮은 밝은 하늘빛, 밤은 짙은 남청록. 옅은 도로망 + 빛나는 경로선 + 점 물결 + 아래쪽 물결 */
 private fun DrawScope.backdrop(night: Boolean, phase: Float, pulse: Float) {
     val w = size.width; val h = size.height
-    drawRect(Brush.verticalGradient(if (night) listOf(Color(0xFF071A20), Color(0xFF0A2B30), Color(0xFF05141A)) else listOf(Color(0xFFEFF7F8), Color(0xFFD8EEF1), Color(0xFFC9E7EC))))
-    val road = if (night) Color(0xFF123B40) else Color(0xFFFFFFFF)
-    val roadEdge = if (night) Color(0xFF0D2E33) else Color(0xFFB7D3D9)
-    // 도로망 (고정 무늬, 화면 크기에 맞춰 늘어남)
+    drawRect(Brush.verticalGradient(if (night) listOf(Color(0xFF041420), Color(0xFF07303A), Color(0xFF03111A)) else listOf(Color(0xFFF1F8FA), Color(0xFFDDF0F3), Color(0xFFCBE8EE))))
+    val road = if (night) Color(0xFF0E3A44).copy(alpha = 0.7f) else Color(0xFFFFFFFF).copy(alpha = 0.85f)
+    val roadEdge = if (night) Color(0xFF0A2D36).copy(alpha = 0.7f) else Color(0xFFB9D6DC).copy(alpha = 0.7f)
+    // 옅은 도로망 (고정 무늬, 화면 크기에 맞춰 늘어남)
     val lines = listOf(
-        floatArrayOf(-0.05f, 0.18f, 1.05f, 0.42f), floatArrayOf(-0.05f, 0.72f, 1.05f, 0.30f), floatArrayOf(0.18f, -0.05f, 0.34f, 1.05f),
-        floatArrayOf(0.78f, -0.05f, 0.62f, 1.05f), floatArrayOf(-0.05f, 0.52f, 0.55f, -0.05f), floatArrayOf(0.48f, 1.05f, 1.05f, 0.58f))
+        floatArrayOf(-0.05f, 0.20f, 1.05f, 0.46f), floatArrayOf(-0.05f, 0.74f, 1.05f, 0.34f), floatArrayOf(0.16f, -0.05f, 0.30f, 1.05f),
+        floatArrayOf(0.82f, -0.05f, 0.66f, 1.05f), floatArrayOf(-0.05f, 0.50f, 0.50f, -0.05f), floatArrayOf(0.52f, 1.05f, 1.05f, 0.60f))
     for (l in lines) {
         val a = Offset(l[0] * w, l[1] * h); val b = Offset(l[2] * w, l[3] * h)
-        drawLine(roadEdge, a, b, 22.dp.toPx(), StrokeCap.Round); drawLine(road, a, b, 16.dp.toPx(), StrokeCap.Round)
+        drawLine(roadEdge, a, b, 13.dp.toPx(), StrokeCap.Round); drawLine(road, a, b, 9.dp.toPx(), StrokeCap.Round)
     }
-    // 블록(건물 느낌의 옅은 사각형)
-    val block = if (night) Color(0x1A2EE6A6) else Color(0x14004D40)
-    for (i in 0 until 14) {
-        val x = ((i * 0.137f + 0.05f) % 1f) * w; val y = ((i * 0.291f + 0.08f) % 1f) * h
-        drawRect(block, Offset(x, y), Size(w * 0.05f, h * 0.06f))
+    // 점으로 된 물결 언덕 (왼쪽·오른쪽)
+    val dot = if (night) Color(0xFF3FD8E8) else Color(0xFF1AA08A)
+    for (side in 0..1) {
+        for (row in 0 until 9) for (col in 0 until 34) {
+            val u = col / 33f
+            val x = if (side == 0) u * w * 0.42f else w - u * w * 0.42f
+            val crest = h * (0.62f + 0.10f * (1f - sin((u * PI).toFloat() * 0.9f)))
+            val y = crest + row * h * 0.018f + sin(((u * 3f + phase) * 2f * PI).toFloat()) * h * 0.008f
+            val a = (0.55f - row * 0.055f) * (0.35f + 0.65f * (1f - u))
+            if (a > 0f) drawCircle(dot.copy(alpha = a * (if (night) 0.7f else 0.45f)), 1.3.dp.toPx(), Offset(x, y))
+        }
     }
-    // 빛나는 경로선: 왼쪽 아래 → 가운데 핀 근처 → 오른쪽 위
+    // 빛나는 경로선: 왼쪽 아래 → 가운데 위 → 오른쪽 위
     val route = Path().apply {
-        moveTo(w * 0.10f, h * 1.02f); cubicTo(w * 0.28f, h * 0.72f, w * 0.40f, h * 0.38f, w * 0.52f, h * 0.30f)
-        cubicTo(w * 0.66f, h * 0.20f, w * 0.80f, h * 0.24f, w * 1.04f, h * 0.06f)
+        moveTo(w * 0.04f, h * 1.02f); cubicTo(w * 0.22f, h * 0.70f, w * 0.36f, h * 0.30f, w * 0.50f, h * 0.20f)
+        cubicTo(w * 0.64f, h * 0.10f, w * 0.80f, h * 0.18f, w * 1.04f, h * 0.04f)
     }
     val glow = Color(0xFF2EE6A6)
-    drawPath(route, glow.copy(alpha = 0.10f + 0.06f * pulse), style = Stroke(34.dp.toPx(), cap = StrokeCap.Round))
-    drawPath(route, glow.copy(alpha = 0.25f), style = Stroke(14.dp.toPx(), cap = StrokeCap.Round))
-    drawPath(route, Color(0xFF7CF7CF), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(route, glow.copy(alpha = 0.08f + 0.06f * pulse), style = Stroke(30.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(route, glow.copy(alpha = 0.22f), style = Stroke(12.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(route, Color(0xFF8AF9D6), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
     // 글씨가 잘 보이게 가운데를 살짝 덮음
-    drawRect(Brush.radialGradient(listOf((if (night) Color(0xFF05141A) else Color(0xFFF4FAFB)).copy(alpha = 0.78f), Color.Transparent), Offset(w / 2f, h * 0.55f), maxOf(w, h) * 0.45f))
+    drawRect(Brush.radialGradient(listOf((if (night) Color(0xFF03121B) else Color(0xFFF6FBFC)).copy(alpha = 0.85f), Color.Transparent), Offset(w / 2f, h * 0.52f), maxOf(w * 0.42f, h * 0.6f)))
     // 아래쪽 물결 3줄
-    val waves = listOf(Triple(0.86f, Color(0xFF2EE6A6), 0.55f), Triple(0.90f, Color(0xFF22C7E8), 0.40f), Triple(0.94f, Color(0xFF5CF2C0), 0.30f))
+    val waves = listOf(Triple(0.90f, Color(0xFF2EE6A6), 0.60f), Triple(0.935f, Color(0xFF22C7E8), 0.45f), Triple(0.965f, Color(0xFF5CF2C0), 0.32f))
     waves.forEachIndexed { k, (yy, col, alpha) ->
-        val p = Path(); val steps = 48
+        val p = Path(); val steps = 64
         for (s in 0..steps) {
             val x = w * s / steps
-            val y = h * yy + sin((s.toFloat() / steps * 2f * PI + (phase + k * 0.33f) * 2f * PI).toFloat()) * h * 0.02f
+            val y = h * yy + sin((s.toFloat() / steps * 2.4f * PI + (phase + k * 0.33f) * 2f * PI).toFloat()) * h * 0.016f
             if (s == 0) p.moveTo(x, y) else p.lineTo(x, y)
         }
-        drawPath(p, col.copy(alpha = alpha), style = Stroke((2.2f - k * 0.4f).dp.toPx()))
         val fill = Path().apply { addPath(p); lineTo(w, h); lineTo(0f, h); close() }
-        drawPath(fill, Brush.verticalGradient(listOf(col.copy(alpha = 0.10f), Color.Transparent), startY = h * yy, endY = h))
+        drawPath(fill, Brush.verticalGradient(listOf(col.copy(alpha = 0.12f), Color.Transparent), startY = h * (yy - 0.02f), endY = h))
+        drawPath(p, col.copy(alpha = alpha), style = Stroke((2.2f - k * 0.4f).dp.toPx()))
     }
 }
