@@ -19,6 +19,9 @@ class RoadGraph(file: File) {
     private val nodes: IntBuffer; private val firstOut: IntBuffer; private val edgeBase: Int
     private val shape: IntBuffer; private val nameOff: IntBuffer; private val nameBase: Int
     private val restr: IntBuffer; private val cellKeys: LongBuffer; private val cellStart: IntBuffer; private val cellItems: IntBuffer
+    val version: Int
+    /** 버전 2: 간선마다 출발노드·처음/마지막 방향을 파일에서 바로 읽음 (계산·메모리 없음) */
+    private var srcBuf: IntBuffer? = null; private var bOut: java.nio.ShortBuffer? = null; private var bIn: java.nio.ShortBuffer? = null
     /** 회전 제한: (들어온 간선 → 금지 간선들), (들어온 간선 → 반드시 갈 간선) */
     val banned = HashMap<Int, IntArray>(); val only = HashMap<Int, Int>()
 
@@ -27,7 +30,7 @@ class RoadGraph(file: File) {
         buf = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size()).order(ByteOrder.LITTLE_ENDIAN)
         val magic = ByteArray(4); buf.get(magic); require(String(magic) == "ELVG") { "도로망 파일이 아님" }
         val h = IntArray(8) { buf.getInt(4 + it * 4) }
-        nodeCount = h[1]; edgeCount = h[2]; nShape = h[3]; nNames = h[4]; nRestr = h[5]; nCells = h[6]; nItems = h[7]
+        version = h[0]; nodeCount = h[1]; edgeCount = h[2]; nShape = h[3]; nNames = h[4]; nRestr = h[5]; nCells = h[6]; nItems = h[7]
         var p = 36
         fun ints(n: Int): IntBuffer { val b = slice(p, n * 4).asIntBuffer(); p += n * 4; return b }
         nodes = ints(nodeCount * 2); firstOut = ints(nodeCount + 1)
@@ -36,6 +39,11 @@ class RoadGraph(file: File) {
         restr = ints(nRestr * 4)
         cellKeys = slice(p, nCells * 8).asLongBuffer(); p += nCells * 8
         cellStart = ints(nCells + 1); cellItems = ints(nItems)
+        if (version >= 2) {
+            srcBuf = ints(edgeCount)
+            bOut = slice(p, edgeCount * 2).asShortBuffer(); p += edgeCount * 2
+            bIn = slice(p, edgeCount * 2).asShortBuffer(); p += edgeCount * 2
+        }
         val ban = HashMap<Int, MutableList<Int>>()
         for (i in 0 until nRestr) {
             val a = restr.get(i * 4); val b = restr.get(i * 4 + 1); val kind = restr.get(i * 4 + 3)
@@ -65,8 +73,14 @@ class RoadGraph(file: File) {
     fun isTunnel(e: Int) = flags(e) and 1 != 0
     fun isRoundabout(e: Int) = flags(e) and 8 != 0
 
-    /** 간선의 출발 노드 (CSR 이라 이진 탐색) */
+    val hasEdgeTables get() = srcBuf != null
+    fun bearingOut(e: Int): Float = bOut!!.get(e).toFloat()
+    fun bearingIn(e: Int): Float = bIn!!.get(e).toFloat()
+    fun speedTagged(e: Int) = flags(e) and 16 != 0
+
+    /** 간선의 출발 노드 (버전 2는 바로, 아니면 CSR 이진 탐색) */
     fun source(e: Int): Int {
+        srcBuf?.let { return it.get(e) }
         var lo = 0; var hi = nodeCount - 1
         while (lo < hi) { val m = (lo + hi + 1) ushr 1; if (firstOut.get(m) <= e) lo = m else hi = m - 1 }
         return lo

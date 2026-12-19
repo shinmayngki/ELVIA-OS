@@ -18,18 +18,22 @@ data class Snap(val edge: Int, val along: Double, val edgeLen: Double, val dist:
  * - 출발점은 진행 방향과 맞는 도로로 붙임 (반대 차로로 잘못 붙지 않게)
  */
 class Router(val g: RoadGraph) {
-    private val dist = FloatArray(g.edgeCount); private val prev = IntArray(g.edgeCount); private val stamp = IntArray(g.edgeCount); private val done = IntArray(g.edgeCount)
+    // 탐색용 배열은 처음 경로를 찾을 때 만듦 (앱 시작을 빠르게)
+    private val dist by lazy { FloatArray(g.edgeCount) }; private val prev by lazy { IntArray(g.edgeCount) }
+    private val stamp by lazy { IntArray(g.edgeCount) }; private val done by lazy { IntArray(g.edgeCount) }
     private var gen = 0
     var lastSettled = 0; private set
-    // 경로 계산에 자주 쓰는 값은 시작할 때 한 번 배열로 (휴대기기에서 빠르게)
-    private val src = IntArray(g.edgeCount); private val tgt = IntArray(g.edgeCount); private val way = IntArray(g.edgeCount)
-    private val sec = FloatArray(g.edgeCount); private val brgs = FloatArray(g.edgeCount * 2)
-    init {
-        for (u in 0 until g.nodeCount) for (e in g.firstEdge(u) until g.lastEdge(u)) {
-            src[e] = u; tgt[e] = g.target(e); way[e] = g.wayId(e)
-            sec[e] = (g.lengthM(e) / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat()
-            g.endBearings(e, u, brgs, e)
-        }
+    // 버전 1 파일이면 시작할 때 계산 (버전 2는 파일에서 바로 읽어 메모리를 쓰지 않음)
+    private val srcArr: IntArray? = if (g.hasEdgeTables) null else IntArray(g.edgeCount).also { a -> for (u in 0 until g.nodeCount) for (e in g.firstEdge(u) until g.lastEdge(u)) a[e] = u }
+    private val brgArr: FloatArray? = if (g.hasEdgeTables) null else FloatArray(g.edgeCount * 2).also { a -> for (u in 0 until g.nodeCount) for (e in g.firstEdge(u) until g.lastEdge(u)) g.endBearings(e, u, a, e) }
+    private fun src(e: Int) = srcArr?.get(e) ?: g.source(e)
+    private fun bOut(e: Int) = brgArr?.get(e * 2) ?: g.bearingOut(e)
+    private fun bIn(e: Int) = brgArr?.get(e * 2 + 1) ?: g.bearingIn(e)
+
+    companion object {
+        /** 거리 비용: 1km 당 20초 더함 → 시간이 비슷하면 짧은 길 (크게 돌아가는 고속도로 우회 방지) */
+        const val PER_METER = 0.02f
+        const val VMAX = 110 / 3.6
     }
 
     /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
@@ -67,11 +71,11 @@ class Router(val g: RoadGraph) {
         return -1
     }
 
-    private fun cost(e: Int) = sec[e]
+    private fun cost(e: Int): Float { val l = g.lengthM(e); return (l / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat() + PER_METER * l.toFloat() }
     private fun bearingOut(e: Int): Double { val geo = g.geometry(e); val a = geo[0]; val b = geo[1]; return brg(a, b) }
     private fun bearingIn(e: Int): Double { val geo = g.geometry(e); val a = geo[geo.size - 2]; val b = geo[geo.size - 1]; return brg(a, b) }
     private fun brg(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
-    private fun turnDelta(ein: Int, eout: Int): Double = ((brgs[eout * 2] - brgs[ein * 2 + 1] + 540.0) % 360) - 180
+    private fun turnDelta(ein: Int, eout: Int): Double = ((bOut(eout) - bIn(ein) + 540.0) % 360) - 180
 
     private fun turnCost(ein: Int, eout: Int): Float {
         val d = turnDelta(ein, eout)
@@ -82,32 +86,40 @@ class Router(val g: RoadGraph) {
     fun searchEdges(from: Snap, to: Snap, maxSettled: Int = 4_000_000): List<Int>? {
         if (from.edge == to.edge && to.along >= from.along) return listOf(from.edge)
         gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); done.fill(0); gen = 1 }
-        val tLat = g.lat(src[to.edge]); val tLon = g.lon(src[to.edge])
-        val vmax = 110 / 3.6
+        val tLat = g.lat(src(to.edge)); val tLon = g.lon(src(to.edge))
+        val fLat = g.lat(g.target(from.edge)); val fLon = g.lon(g.target(from.edge))
+        // 먼 길(40km 넘음)은 출발·도착에서 먼 곳일수록 큰 도로만 살펴봄 → 장거리 계산이 빨라짐
+        val longTrip = RoadGraph.meters(fLat, fLon, tLat, tLon) > 40_000
         val heap = Heap(1 shl 16)
-        val startCost = ((from.edgeLen - from.along) / (g.speedKmh(from.edge).coerceAtLeast(5) / 3.6)).toFloat()
+        val startCost = ((from.edgeLen - from.along) / (g.speedKmh(from.edge).coerceAtLeast(5) / 3.6)).toFloat() + PER_METER * (from.edgeLen - from.along).toFloat()
         dist[from.edge] = startCost; prev[from.edge] = -1; stamp[from.edge] = gen
         heap.push(from.edge, startCost)
         var settled = 0
         while (heap.size > 0) {
             val e = heap.popId(); val de = dist[e]
             if (++settled > maxSettled) break
-            val v = tgt[e]
-            if (v == src[to.edge]) {           // 도착 간선 시작점에 도착
+            val v = g.target(e)
+            if (v == src(to.edge)) {           // 도착 간선 시작점에 도착
                 val path = ArrayList<Int>(); var x = e; while (x >= 0) { path += x; x = prev[x] }
                 path.reverse(); path += to.edge; lastSettled = settled; return path
             }
             if (done[e] == gen) continue; done[e] = gen          // 이미 처리한 간선은 건너뜀
-            val onlyNext = g.only[e]; val ban = g.banned[e]; val back = src[e]
+            val onlyNext = g.only[e]; val ban = g.banned[e]; val back = src(e); val wayE = g.wayId(e)
+            val maxCls = if (!longTrip) 99 else {
+                val near = minOf(RoadGraph.meters(g.lat(v), g.lon(v), fLat, fLon), RoadGraph.meters(g.lat(v), g.lon(v), tLat, tLon))
+                when { near > 15_000 -> 6; near > 5_000 -> 10; else -> 99 }
+            }
             for (f in g.firstEdge(v) until g.lastEdge(v)) {
                 if (onlyNext != null && f != onlyNext) continue
                 if (ban != null && ban.contains(f)) continue
-                if (tgt[f] == back && way[f] == way[e] && g.lastEdge(v) - g.firstEdge(v) > 1) continue   // 유턴 금지 (막다른 길 제외)
+                val tf = g.target(f)
+                if (tf == back && g.wayId(f) == wayE && g.lastEdge(v) - g.firstEdge(v) > 1) continue
+                if (g.roadClass(f) > maxCls && g.roadClass(e) <= maxCls) continue   // 유턴 금지 (막다른 길 제외)
                 val nd = de + cost(f) + turnCost(e, f)
                 if (stamp[f] != gen || nd < dist[f]) {
                     dist[f] = nd; prev[f] = e; stamp[f] = gen
-                    val t = tgt[f]
-                    val h = (RoadGraph.meters(g.lat(t), g.lon(t), tLat, tLon) / vmax).toFloat()
+                    val dT = RoadGraph.meters(g.lat(tf), g.lon(tf), tLat, tLon)
+                    val h = (dT / VMAX).toFloat() + PER_METER * dT.toFloat()
                     heap.push(f, nd + h)
                 }
             }
@@ -127,7 +139,7 @@ class Router(val g: RoadGraph) {
 
     fun toRoute(edges: List<Int>, a: Snap, b: Snap): Route {
         val coords = ArrayList<LatLon>(); val edgeStartIdx = IntArray(edges.size)
-        val maxSpeed = ArrayList<Triple<Int, Int, Int?>>(); val streets = ArrayList<Triple<Int, Int, String>>()
+        val maxSpeed = ArrayList<Triple<Int, Int, Int?>>(); val streets = ArrayList<Triple<Int, Int, String>>(); val travel = ArrayList<Triple<Int, Int, Int>>()
         for ((k, e) in edges.withIndex()) {
             val geo = g.geometry(e)
             var pts = geo.map { LatLon(it[0], it[1]) }
@@ -138,14 +150,15 @@ class Router(val g: RoadGraph) {
             if (coords.isNotEmpty()) pts = pts.drop(1)
             edgeStartIdx[k] = start; coords += pts
             val end = coords.size - 1
-            maxSpeed += Triple(start, end, g.speedKmh(e)); streets += Triple(start, end, g.displayName(e))
+            travel += Triple(start, end, g.speedKmh(e)); maxSpeed += Triple(start, end, if (g.speedTagged(e)) g.speedKmh(e) else null); streets += Triple(start, end, g.displayName(e))
         }
         val ins = ArrayList<Instruction>()
         var curStart = 0; var curSign = 0; var curStreet = g.displayName(edges[0]); var curExit: Int? = null
         fun close(endIdx: Int) {
             val d = segLen(coords, curStart, endIdx)
-            val t = (d / ((maxSpeed.firstOrNull { curStart >= it.first && curStart < it.second }?.third ?: 40) / 3.6)).roundToInt()
-            ins += Instruction(curSign, text(curSign, curStreet, curExit), curStreet, d.roundToInt(), t, curStart, endIdx, curExit)
+            var t = 0.0   // 구간별 도로 속도로 시간 계산
+            for (i in curStart until endIdx) { val sp = travel.firstOrNull { i >= it.first && i < it.second }?.third ?: 40; t += Route.dist(coords[i], coords[i + 1]) / (sp.coerceAtLeast(5) / 3.6) }
+            ins += Instruction(curSign, text(curSign, curStreet, curExit), curStreet, d.roundToInt(), t.roundToInt(), curStart, endIdx, curExit)
         }
         var k = 1
         while (k < edges.size) {

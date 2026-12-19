@@ -17,6 +17,8 @@
   이름:  i32 오프셋 × (이름수+1), 그다음 UTF-8 바이트
   회전제한: i32 from간선, i32 to간선, i32 via노드, i32 종류(0=금지,1=only)   × 회전제한수
   격자:  i64 칸키 × 칸수, i32 시작 × (칸수+1), i32 간선번호 × 항목수   (칸키 = (위도*100 내림)<<32 | (경도*100 내림))
+  (버전 2) 출발노드: i32 × 간선수, 처음방향: i16 × 간선수, 마지막방향: i16 × 간선수   ← 느린 기기에서 시작할 때 계산하지 않게
+  플래그: 1 터널, 2 다리, 4 유료, 8 회전교차로, 16 제한속도가 OSM 에 실제로 적힘
 """
 import math, struct, sys, time
 from array import array
@@ -28,6 +30,15 @@ CLS = {"motorway": 1, "motorway_link": 2, "trunk": 3, "trunk_link": 4, "primary"
 DEFAULT_KMH = {1: 100, 2: 60, 3: 80, 4: 50, 5: 60, 6: 40, 7: 50, 8: 40, 9: 40, 10: 30, 11: 30, 12: 30, 13: 20, 14: 20, 15: 30}
 SKIP_SERVICE = {"parking_aisle", "drive-through", "emergency_access"}
 NOACCESS = {"no", "private", "agricultural", "forestry", "delivery", "destination_only"}
+
+
+def tagged_speed(tags):
+    v = tags.get("maxspeed", "")
+    try:
+        v = float(v.split()[0].replace("km/h", "")) if v else 0
+    except ValueError:
+        return False
+    return 5 <= v <= 130
 
 
 def speed_of(tags, cls):
@@ -59,7 +70,7 @@ class Ways(osmium.SimpleHandler):
         ref = t.get("ref", "")
         if ref and cls <= 4: name = f"{name}|{ref}" if name else f"|{ref}"
         flags = (1 if t.get("tunnel") in ("yes", "building_passage") else 0) | (2 if t.get("bridge") == "yes" else 0) | (4 if t.get("toll") == "yes" else 0) \
-            | (8 if t.get("junction") in ("roundabout", "circular") else 0)
+            | (8 if t.get("junction") in ("roundabout", "circular") else 0) | (16 if tagged_speed(t) else 0)
         self.ways.append((w.id, [n.ref for n in w.nodes], cls, speed_of(t, cls), one, name, flags))
 
     def relation(self, r):
@@ -123,6 +134,9 @@ def main(src, out):
                 start = i
     N = len(nid)
     print(f"graph nodes {N}  segments {len(segs)}  names {len(name_list)}  {time.time() - t0:.0f}s", flush=True)
+    inv0 = [None] * N
+    for osm, g in nid.items(): inv0[g] = coords[osm]
+    inv_pt = lambda g: inv0[g]
     # 방향 간선 만들기
     out_lists = [[] for _ in range(N)]
     shape = array("i"); seg_shape = []
@@ -135,6 +149,10 @@ def main(src, out):
     first = array("i", [0] * (N + 1)); E = 0
     for i in range(N): first[i] = E; E += len(out_lists[i])
     first[N] = E
+    srcs = array("i"); b_in = array("h"); b_out = array("h")
+    def brg(p, q):
+        la, lo = p; lb, lob = q
+        return int(round(math.degrees(math.atan2((lob - lo) * math.cos(math.radians(la * 1e-7)), lb - la)))) % 360
     tgt = array("i"); ln = array("i"); spd = bytearray(); cl = bytearray(); fg = bytearray(); nm = array("i"); shs = array("i"); shn = array("i"); wids = array("i")
     edge_of = {}   # (way_id, from_node, to_node) → 방향 간선 번호 (회전제한 연결용)
     by_way_at = {}  # (way_id, via_node, 'in'/'out') → 간선들
@@ -145,6 +163,10 @@ def main(src, out):
             st, cnt = seg_shape[si]
             tgt.append(v); ln.append(L); spd.append(min(255, kmh)); cl.append(cls); fg.append(fl); nm.append(ni)
             shs.append(st); shn.append(-cnt if rev else cnt); wids.append(wid & 0x7FFFFFFF)
+            pts = [coords[n] for n in part]
+            if rev: pts = pts[::-1]
+            seq = [inv_pt(u)] + pts + [inv_pt(v)]
+            srcs.append(u); b_out.append(brg(seq[0], seq[1])); b_in.append(brg(seq[-2], seq[-1]))
             by_way_at.setdefault((wid, v, "in"), []).append(e)
             by_way_at.setdefault((wid, u, "out"), []).append(e)
             e += 1
@@ -186,7 +208,7 @@ def main(src, out):
     for x in nb: noff.append(o); o += len(x)
     noff.append(o)
     with open(out, "wb") as f:
-        f.write(b"ELVG"); f.write(struct.pack("<8I", 1, N, E, len(shape) // 2, len(name_list), nR, len(keys), len(items)))
+        f.write(b"ELVG"); f.write(struct.pack("<8I", 2, N, E, len(shape) // 2, len(name_list), nR, len(keys), len(items)))
         node = array("i"); [node.extend((lat[g], lon[g])) for g in range(N)]
         for arr in (node, first): f.write(arr.tobytes())
         rec = bytearray()
@@ -197,6 +219,7 @@ def main(src, out):
         f.write(shape.tobytes()); f.write(noff.tobytes()); f.write(b"".join(nb))
         f.write(rr.tobytes())
         f.write(array("q", keys).tobytes()); f.write(cstart.tobytes()); f.write(items.tobytes())
+        f.write(srcs.tobytes()); f.write(b_out.tobytes()); f.write(b_in.tobytes())
     import os
     print(f"wrote {out}: {os.path.getsize(out) / 1e6:.1f} MB  nodes {N} edges {E} shape {len(shape) // 2} restrictions {nR} cells {len(keys)}  {time.time() - t0:.0f}s")
 
