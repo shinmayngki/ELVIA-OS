@@ -259,17 +259,39 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     /** 지금 위치: 실제 GPS, 없으면(가상 기기) 서울시청 */
-    private fun here(): LatLon = lastFix?.pos ?: LatLon(37.5663, 126.9779)
+    private fun here(): LatLon = lastFix?.pos ?: approxPos ?: LatLon(37.5663, 126.9779)
+
+    /** GPS를 잡기 전 대략 위치 (Wi-Fi·기지국·마지막으로 알던 위치). 지도·경로 출발점에만 쓰고 길안내 계산에는 안 씀 */
+    private var approxPos: LatLon? = null
+    private fun onApprox(loc: android.location.Location, how: String) {
+        if (lastFix != null && System.currentTimeMillis() - lastGpsAt < 10_000) return
+        if (loc.hasAccuracy() && loc.accuracy > 3000f) return
+        approxPos = LatLon(loc.latitude, loc.longitude); st.approx = true
+        Log.i("ELVIA", "APPROX location from $how acc=${if (loc.hasAccuracy()) loc.accuracy.roundToInt() else -1}")
+        if (!st.guiding) { navi.showIdle(approxPos!!); updateAddress(approxPos!!) }
+    }
 
     private fun startGps() {
         val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7); return
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7); return
         }
         runCatching {
             lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, { loc -> onLocation(loc) }, android.os.Looper.getMainLooper())
             Log.i("ELVIA", "GPS on")
         }.onFailure { Log.w("ELVIA", "GPS unavailable: $it") }
+        // GPS를 잡기 전에도 대략 위치가 보이게: 마지막으로 알던 위치, Wi-Fi·기지국 위치
+        runCatching {
+            listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER)
+                .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                .filter { System.currentTimeMillis() - it.time < 7L * 24 * 3600 * 1000 }.maxByOrNull { it.time }
+                ?.let { onApprox(it, "last-known") }
+        }
+        runCatching {
+            if (lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER))
+                lm.requestLocationUpdates(android.location.LocationManager.NETWORK_PROVIDER, 5000L, 0f, { loc -> onApprox(loc, "network") }, android.os.Looper.getMainLooper())
+            else Log.i("ELVIA", "network location off")
+        }.onFailure { Log.w("ELVIA", "network location unavailable: $it") }
     }
 
     /**
@@ -289,7 +311,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
-        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false
+        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false; st.gpsFix = true; st.approx = false
         if (st.guiding && sim == null) tick(f) else if (!st.guiding) navi.showIdle(f.pos, f.headingDeg)
         updateAddress(f.pos)
     }
@@ -433,7 +455,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         when (action) {
             "next" -> st.onboardStep = (st.onboardStep + 1).coerceAtMost(3)
             "permissions" -> {
-                val want = arrayListOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                val want = arrayListOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)   // 12 이상은 둘을 같이 요청해야 창이 뜸
                 if (android.os.Build.VERSION.SDK_INT >= 33) want += android.Manifest.permission.POST_NOTIFICATIONS
                 requestPermissions(want.toTypedArray(), 9)
             }

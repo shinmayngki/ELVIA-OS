@@ -24,6 +24,8 @@ class NaviState {
     var arrived by mutableStateOf(false)
     var night by mutableStateOf(false)
     var mode3d by mutableStateOf(false)
+    var gpsFix by mutableStateOf(false)           // 실제 GPS를 한 번이라도 잡음
+    var approx by mutableStateOf(false)           // GPS 전, 대략 위치(Wi-Fi 등)로 표시 중
     var gpsWaiting by mutableStateOf(false)       // 안내는 시작했지만 GPS를 아직 한 번도 못 잡음
     var following by mutableStateOf(true)         // false 면 현위치 버튼 강조
     var northUp by mutableStateOf(false)
