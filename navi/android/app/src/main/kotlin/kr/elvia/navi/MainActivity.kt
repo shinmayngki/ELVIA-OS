@@ -541,11 +541,19 @@ class MainActivity : ComponentActivity(), NaviActions {
             val p = here()
             // 주소 모양이면 주소 검색 먼저, 장소 이름이면 장소 검색 먼저. 둘 다 합쳐서 보여 준다.
             val address = kr.elvia.navi.data.NaverPlaces.addressLike(query)
-            val geo = if (keys.hasNaver) naver.geocode(query, p.lat, p.lon) else emptyList()
             // 기기 안 장소 이름 색인을 먼저: 이름이 정확히 같은 곳(예: 대전역)을 맨 앞에
             val off = if (address) emptyList() else placeIdx?.find(query, p).orEmpty()
             val exact = off.filter { it.exact }.map { it.result }; val near = off.filterNot { it.exact }.map { it.result }
-            val named = if (address && geo.isNotEmpty()) emptyList() else placeSearch.search(query, p.lat, p.lon)
+            // 인터넷 검색은 따로 돌리고 오래 기다리지 않음: 기기 지오코더는 시간 제한이 없어 응답이 안 오면 검색이 영영 멈췄음
+            val geoRef = java.util.concurrent.atomic.AtomicReference<List<kr.elvia.navi.data.SearchResult>>(emptyList())
+            val namedRef = java.util.concurrent.atomic.AtomicReference<List<kr.elvia.navi.data.SearchResult>>(emptyList())
+            val online0 = Thread {
+                runCatching { if (keys.hasNaver) geoRef.set(naver.geocode(query, p.lat, p.lon)) }
+                runCatching { if (!(address && geoRef.get().isNotEmpty())) namedRef.set(placeSearch.search(query, p.lat, p.lon)) }
+            }.apply { isDaemon = true; start() }
+            online0.join(if (exact.isNotEmpty()) 2500L else 7000L)
+            if (online0.isAlive) Log.w("ELVIA", "SEARCH '$query' online timed out · offline ${off.size}")
+            val geo = geoRef.get(); val named = namedRef.get()
             val online = if (address) geo + named else named + geo
             val res = dedupe(exact + online + near).take(10)
             val top = exact.isNotEmpty() && res.firstOrNull() == exact.first()
