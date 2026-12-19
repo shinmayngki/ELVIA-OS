@@ -62,6 +62,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             fun pm(n: String) = tiles?.let { "pmtiles://" + it.url(n) } ?: "pmtiles://file://${File(dataDir, n).absolutePath}"
             json = json.replace("pmtiles://korea.pmtiles", pm("korea.pmtiles")).replace("pmtiles://kr-stores.pmtiles", pm("kr-stores.pmtiles"))
                 .replace("asset://kr-cameras.geojson", "file://${File(dataDir, "kr-cameras.geojson").absolutePath}")
+            if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
                 fun col(k: String, d: String): String {
@@ -88,7 +89,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 s.addLayer(SymbolLayer("car", "car").withProperties(iconImage("car-arrow-glow"), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
-                view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (테스트 로그)
+                if (mapCheck) view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (시험할 때만: 화면 전체를 훑어 느려짐)
                     val n = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())).size
                     val layers = m.queryRenderedFeatures(android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()))
                         .mapNotNull { runCatching { it.getStringProperty("class") }.getOrNull() }.groupingBy { it }.eachCount()
@@ -96,7 +97,6 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     val sf = runCatching { src?.querySourceFeatures(arrayOf("transportation"), null)?.size }.getOrNull()
                     Log.i("ELVIA", "MAPCHECK layers=${m.style?.layers?.size} omtTransportFeatures=$sf rendered features=$n zoom=${m.cameraPosition.zoom} classes=$layers")
                 }, 25000)
-                if (textScale != 1f) scaleText(s, textScale)
                 onReady()
             }
         }
@@ -119,21 +119,44 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     }
 
     /** 지도 글자 크기: 모든 글자 레이어의 크기에 배율을 곱한다 */
-    private fun scaleText(s: Style, k: Float) {
-        s.layers.filterIsInstance<SymbolLayer>().forEach { l ->
-            runCatching {
-                val ts = l.textSize
-                when {
-                    ts.isExpression -> l.setProperties(textSize(org.maplibre.android.style.expressions.Expression.product(
-                        org.maplibre.android.style.expressions.Expression.literal(k), ts.expression!!)))
-                    ts.value != null -> l.setProperties(textSize(ts.value!! * k))
+    /** 시험용 지도 점검 로그(인텐트 "mapcheck"일 때만) */
+    var mapCheck = false
+
+    /** 모든 글자 레이어의 text-size를 k배: 숫자는 그대로 곱하고, ["interpolate"|"step", …, ["zoom"], z, v, …]는 출력값 v만 곱한다.
+     *  (전에는 product(k, 배율식)을 썼는데 지도 엔진이 배율식을 맨 바깥에만 허용해 조용히 무시돼 적용이 안 됐음) */
+    private fun scaledJson(json: String, k: Float): String = runCatching {
+        val root = JSONObject(json); val layers = root.getJSONArray("layers")
+        for (i in 0 until layers.length()) {
+            val lay = layers.getJSONObject(i).optJSONObject("layout") ?: continue
+            if (!lay.has("text-size")) continue
+            when (val v = lay.get("text-size")) {
+                is Number -> lay.put("text-size", v.toDouble() * k)
+                is org.json.JSONArray -> if (v.length() > 3 && (v.optString(0) == "interpolate" || v.optString(0) == "step")) {
+                    val start = 4   // interpolate: [op, type, input, z1, v1, …] / step: [op, input, v0, z1, v1, …] → 출력값은 4번부터 두 칸씩
+                    if (v.optString(0) == "step") v.put(2, v.optDouble(2) * k)
+                    var j = start
+                    while (j < v.length()) { val o = v.get(j); if (o is Number) v.put(j, o.toDouble() * k); j += 2 }
                 }
             }
         }
-    }
+        root.toString()
+    }.getOrElse { Log.w("ELVIA", "text scale failed: $it"); json }
+
 
     /** 둘러보는 중에도 +/- 버튼이 바로 먹게 */
-    fun applyZoom() { if (!following) map?.animateCamera(CameraUpdateFactory.zoomTo(zoom), 250) }
+    /** +/− 버튼: 누르는 즉시 반영. (전에는 따라가는 중이면 다음 GPS 위치가 올 때까지 미뤄져, GPS가 약하면 수십 초 걸렸음) */
+    /** 지금 화면 배율(손가락으로 바꾼 것 포함) */
+    fun currentZoom(): Double = map?.cameraPosition?.zoom ?: zoom
+    fun applyZoom() {
+        val p = lastPos
+        if (following && p != null) follow(p, lastRawBearing) else map?.animateCamera(CameraUpdateFactory.zoomTo(zoom), 200)
+    }
+    /** 3D/2D 등 배율·기울기를 바꾼 뒤 즉시 화면에 반영(GPS 위치를 기다리지 않음) */
+    fun applyView() {
+        val m = map ?: return; val p = lastPos
+        if (following && p != null) { follow(p, lastRawBearing); return }
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).zoom(zoom).tilt(tilt).build()), 250)
+    }
 
     /** 현위치 버튼: 다시 내 차를 따라간다 */
     fun recenter() { following = true; lastPos?.let { follow(it, lastRawBearing) } }

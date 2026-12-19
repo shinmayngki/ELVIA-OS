@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
-        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 기기 정보 (FYT 헤드유닛 등 시험용): 해상도·밀도·안드로이드·칩셋
         resources.displayMetrics.let { dm ->
             val rm = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
-            st.deviceInfo = "기기 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · ${rm.widthPixels}×${rm.heightPixels} · ${dm.densityDpi}dpi · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.HARDWARE}/${android.os.Build.BOARD}"
+            st.deviceInfo = "내비 ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrDefault("?")} · 기기 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · ${rm.widthPixels}×${rm.heightPixels} · ${dm.densityDpi}dpi · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.HARDWARE}/${android.os.Build.BOARD}"
             Log.i("ELVIA", "DEVICE ${st.deviceInfo}")
             runCatching { java.io.File(filesDir, "device.txt").writeText(st.deviceInfo) }
         }
@@ -413,7 +413,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun pick(r: kr.elvia.navi.data.SearchResult) {
         if (voiceChoose != null) { voiceChoose = null; ui.removeCallbacks(listenChoice); if (st.voice == 1) { recognizer?.cancel(); st.voice = 0; wakeSchedule(1200) } }
         if (st.viaMode) { st.viaMode = false; st.searching = false; addVia(r); return }
-        val rr = rerouter ?: run { st.searchMsg = "기기 안 도로망이 없어 경로를 계산할 수 없어요."; return }
+        if (st.savePlace.isNotBlank()) {   // 집·회사·즐겨찾기로 저장
+            val kind = st.savePlace; val key = if (kind == "fav") r.name else kind
+            places.setFavorite(key, elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address))
+            st.savePlace = ""; openSearch(false)
+            speak(when (kind) { "home" -> "${r.name}을 집으로 저장했어요."; "work" -> "${r.name}을 회사로 저장했어요."; else -> "${r.name}을 즐겨찾기에 넣었어요." })
+            return
+        }
+        // 도로망이 없으면 눈에 보이게 알린다(전에는 보이지 않는 곳에만 적혀 반응이 없어 보였음)
+        val rr = rerouter ?: run { st.searching = true; st.searchMsg = "지도 데이터(도로망)를 다 받은 뒤에 경로를 계산할 수 있어요."; speak("지도 데이터를 다 받은 뒤에 안내할 수 있어요."); return }
         st.searching = false; st.rerouting = true
         val from = here(); val hd = lastFix?.headingDeg ?: -1.0
         Thread {
@@ -440,7 +448,19 @@ class MainActivity : ComponentActivity(), NaviActions {
         }.start()
     }
 
-    override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = "" } }
+    override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = ""; st.savePlace = "" } }
+    private fun asResult(p: elvia.navi.ai.Place) = kr.elvia.navi.data.SearchResult(p.name, p.address, p.lat, p.lon)
+    override fun placeButton(kind: String, change: Boolean) {
+        st.searchMsg = ""
+        if (kind == "fav") {
+            val favs = places.favorites.filterKeys { it != "home" && it != "work" }.values.map { asResult(it) }
+            if (favs.isEmpty() || change) { st.savePlace = "fav"; st.results = emptyList(); st.searching = true; return }
+            st.savePlace = ""; st.results = favs; st.searchMsg = "즐겨찾기 · 길게 누르면 새로 추가"; st.searching = true; return
+        }
+        val saved = places.favorites[kind]
+        if (saved == null || change) { st.savePlace = kind; st.results = emptyList(); st.searching = true; return }
+        pick(asResult(saved))
+    }
     override fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String) {
         if (id.isNotBlank() && secret.isNotBlank()) { keys.naverId = id; keys.naverSecret = secret }
         if (searchId.isNotBlank() && searchSecret.isNotBlank()) { keys.searchId = searchId; keys.searchSecret = searchSecret }
@@ -560,11 +580,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     // 버튼
-    override fun zoomIn() { navi.zoom = (navi.zoom + 0.5).coerceAtMost(19.0); navi.applyZoom() }
-    override fun zoomOut() { navi.zoom = (navi.zoom - 0.5).coerceAtLeast(10.0); navi.applyZoom() }
+    override fun zoomIn() { navi.zoom = (navi.currentZoom() + 0.5).coerceAtMost(19.0); navi.applyZoom() }
+    override fun zoomOut() { navi.zoom = (navi.currentZoom() - 0.5).coerceAtLeast(10.0); navi.applyZoom() }
     override fun north() { setting("northUp", (!prefs.northUp).toString()) }
     override fun recenter() { navi.recenter(); st.following = true }
-    override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } } }
+    override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.applyView(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) }; navi.applyView() } }   // 기울기는 즉시, 스타일을 다 불러오면 한 번 더
     override fun endGuidance() { st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
     //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -110,6 +112,8 @@ interface NaviActions {
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
     /** 빠른 메뉴: fuel / parking / route / via */
     fun quick(kind: String); fun closePanels(); fun pickNearby(r: kr.elvia.navi.data.SearchResult); fun pickRouteOption(i: Int)
+    /** 홈 패널 버튼: home / work / fav. 길게 누르면 장소를 다시 정함 */
+    fun placeButton(kind: String, change: Boolean)
     fun showSettings(show: Boolean); fun setting(key: String, value: String); fun settingValue(key: String): String
     /** 처음 실행 안내: next / permissions / keys / finish */
     fun onboard(action: String)
@@ -124,7 +128,7 @@ private fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Mod
     // 비치는 창에는 그림자를 줄인다(그림자가 비쳐 얼룩처 보이지 않도록)
     val sh = if (k >= 0.99f) 16.dp else (16f * (k - 0.4f) / 0.6f * 0.5f).coerceAtLeast(0f).dp
     return this.shadow(sh, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape)
-        .background(t.p.copy(alpha = t.p.alpha * k)).border(1.dp, t.ln, shape)
+        .background(if (solid) t.s else t.p.copy(alpha = t.p.alpha * k)).border(1.dp, t.ln, shape)   // 대화상자는 완전 불투명
 }
 
 @Composable private fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false) =
@@ -356,6 +360,8 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 14.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
         Column(Modifier.fillMaxWidth().card(t, RoundedCornerShape(22.dp)).padding(14.dp)) {
             if (st.searching) {
+                if (st.savePlace.isNotBlank()) Text(when (st.savePlace) { "home" -> "집으로 저장할 장소를 검색해 골라 주세요"; "work" -> "회사로 저장할 장소를 검색해 골라 주세요"; else -> "즐겨찾기에 넣을 장소를 검색해 골라 주세요" },
+                    color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
                 if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
                 if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
                 st.results.take(6).forEachIndexed { i, r ->
@@ -366,8 +372,11 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(Ic.home to "집", Ic.route to "회사", Ic.star to "즐겨찾기").forEach { (ic, label) ->
-                        Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    listOf(Triple(Ic.home, "집", "home"), Triple(Ic.route, "회사", "work"), Triple(Ic.star, "즐겨찾기", "fav")).forEach { (ic, label, kind) ->
+                        Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch)
+                            .pointerInput(kind) { detectTapGestures(onTap = { a.placeButton(kind, false) }, onLongPress = { a.placeButton(kind, true) }) }
+                            .semantics { contentDescription = "$label · 길게 누르면 장소 변경" },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                             Ico(ic, 20.dp, t.tx); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
