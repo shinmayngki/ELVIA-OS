@@ -95,7 +95,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
                         org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
                 runCatching { s.addImage("loc-dot", locDot()); s.addImage("loc-dot-nav", locDot(nav = true)); s.addImage("loc-arrow", locArrow()) }   // 코드로 그린 현위치 표시
-                s.addLayer(SymbolLayer("car", "car").withProperties(iconImage(carIcon), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
+                s.addLayer(SymbolLayer("car", "car").withProperties(iconImage(carIcon), iconSize(carSize), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
                 if (mapCheck) view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (시험할 때만: 화면 전체를 훑어 느려짐)
@@ -130,6 +130,8 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 지도 글자 크기: 모든 글자 레이어의 크기에 배율을 곱한다 */
     /** 내 차 아이콘(지도 그림 파일 안의 이름). 바꾸면 지도를 다시 불러오지 않고 바로 적용 */
     var carIcon = "loc-dot"
+    var carSize = 1f
+    fun changeCarSize(k: Float) { carSize = k; runCatching { style?.getLayer("car")?.setProperties(iconSize(k)) } }
     fun changeCarIcon(name: String) { carIcon = name; runCatching { style?.getLayer("car")?.setProperties(iconImage(name)) } }
 
     /** 현위치 표시: 흰 테두리 파란 점 + 진행 방향으로 퍼지는 옅은 빛. nav=true(안내 중)는 점 안에 흰 화살촉을 넣어 방향을 더 분명히.

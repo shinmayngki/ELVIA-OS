@@ -298,6 +298,8 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         @Composable fun B(onClick: () -> Unit, content: @Composable () -> Unit) =
             Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
                 .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
+        // 돋보기: 목적지·경유지 검색 (안내 중에도 검색 창이 열림)
+        B({ a.openSearch(true) }) { Ico(Ic.search, 26.dp, t.at) }
         // N: 정북 고정 켜고 끄기 (켜져 있으면 테두리 강조)
         Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
             .border(if (st.northUp) 3.dp else 1.dp, if (st.northUp) t.a else t.ln, CircleShape).clickable(onClick = a::north), contentAlignment = Alignment.Center) {
@@ -699,7 +701,10 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 }
               }
               else -> {
-                Group("내 차량") { Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS) }
+                Group("내 차량") {
+                    Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
+                    Bar("차 아이콘 크기", "carIconSize", 0.6f, 1.6f, "작게", "크게", pct)
+                }
                 Group("계정") {
                     Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
                     if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)
