@@ -89,6 +89,19 @@ class RoadGraph(file: File) {
         return out
     }
 
+    /** 간선의 처음 방향·마지막 방향(도) — 목록을 만들지 않고 바로 계산 (경로 계산 속도용) */
+    fun endBearings(e: Int, src: Int, out: FloatArray, i: Int) {
+        val st = shapeStart(e); val c = shapeCount(e); val n = kotlin.math.abs(c); val t = target(e)
+        fun sLat(k: Int): Double { val j = if (c >= 0) st + k else st + n - 1 - k; return shape.get(j * 2) * 1e-7 }
+        fun sLon(k: Int): Double { val j = if (c >= 0) st + k else st + n - 1 - k; return shape.get(j * 2 + 1) * 1e-7 }
+        val aLat = lat(src); val aLon = lon(src); val zLat = lat(t); val zLon = lon(t)
+        val bLat = if (n > 0) sLat(0) else zLat; val bLon = if (n > 0) sLon(0) else zLon
+        val yLat = if (n > 0) sLat(n - 1) else aLat; val yLon = if (n > 0) sLon(n - 1) else aLon
+        out[i * 2] = brg(aLat, aLon, bLat, bLon); out[i * 2 + 1] = brg(yLat, yLon, zLat, zLon)
+    }
+    private fun brg(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Float =
+        ((Math.toDegrees(kotlin.math.atan2((bLon - aLon) * cos(Math.toRadians(aLat)), bLat - aLat)) + 360) % 360).toFloat()
+
     /** 반경 안 도로 간선 후보 (격자 0.01도) */
     fun edgesNear(lat: Double, lon: Double): IntArray {
         val cy = floor(lat * 100).toLong(); val cx = floor(lon * 100).toLong()

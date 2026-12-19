@@ -18,9 +18,19 @@ data class Snap(val edge: Int, val along: Double, val edgeLen: Double, val dist:
  * - 출발점은 진행 방향과 맞는 도로로 붙임 (반대 차로로 잘못 붙지 않게)
  */
 class Router(val g: RoadGraph) {
-    private val dist = FloatArray(g.edgeCount); private val prev = IntArray(g.edgeCount); private val stamp = IntArray(g.edgeCount)
+    private val dist = FloatArray(g.edgeCount); private val prev = IntArray(g.edgeCount); private val stamp = IntArray(g.edgeCount); private val done = IntArray(g.edgeCount)
     private var gen = 0
     var lastSettled = 0; private set
+    // 경로 계산에 자주 쓰는 값은 시작할 때 한 번 배열로 (휴대기기에서 빠르게)
+    private val src = IntArray(g.edgeCount); private val tgt = IntArray(g.edgeCount); private val way = IntArray(g.edgeCount)
+    private val sec = FloatArray(g.edgeCount); private val brgs = FloatArray(g.edgeCount * 2)
+    init {
+        for (u in 0 until g.nodeCount) for (e in g.firstEdge(u) until g.lastEdge(u)) {
+            src[e] = u; tgt[e] = g.target(e); way[e] = g.wayId(e)
+            sec[e] = (g.lengthM(e) / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat()
+            g.endBearings(e, u, brgs, e)
+        }
+    }
 
     /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
     fun snap(lat: Double, lon: Double, heading: Double = -1.0, maxDist: Double = 60.0): Snap? {
@@ -57,11 +67,11 @@ class Router(val g: RoadGraph) {
         return -1
     }
 
-    private fun cost(e: Int) = (g.lengthM(e) / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat()
+    private fun cost(e: Int) = sec[e]
     private fun bearingOut(e: Int): Double { val geo = g.geometry(e); val a = geo[0]; val b = geo[1]; return brg(a, b) }
     private fun bearingIn(e: Int): Double { val geo = g.geometry(e); val a = geo[geo.size - 2]; val b = geo[geo.size - 1]; return brg(a, b) }
     private fun brg(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
-    private fun turnDelta(ein: Int, eout: Int): Double = ((bearingOut(eout) - bearingIn(ein) + 540) % 360) - 180
+    private fun turnDelta(ein: Int, eout: Int): Double = ((brgs[eout * 2] - brgs[ein * 2 + 1] + 540.0) % 360) - 180
 
     private fun turnCost(ein: Int, eout: Int): Float {
         val d = turnDelta(ein, eout)
@@ -71,8 +81,8 @@ class Router(val g: RoadGraph) {
     /** from → to 경로 (간선 목록). 못 찾으면 null */
     fun searchEdges(from: Snap, to: Snap, maxSettled: Int = 4_000_000): List<Int>? {
         if (from.edge == to.edge && to.along >= from.along) return listOf(from.edge)
-        gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); gen = 1 }
-        val tLat = g.lat(g.source(to.edge)); val tLon = g.lon(g.source(to.edge))
+        gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); done.fill(0); gen = 1 }
+        val tLat = g.lat(src[to.edge]); val tLon = g.lon(src[to.edge])
         val vmax = 110 / 3.6
         val heap = Heap(1 shl 16)
         val startCost = ((from.edgeLen - from.along) / (g.speedKmh(from.edge).coerceAtLeast(5) / 3.6)).toFloat()
@@ -82,20 +92,21 @@ class Router(val g: RoadGraph) {
         while (heap.size > 0) {
             val e = heap.popId(); val de = dist[e]
             if (++settled > maxSettled) break
-            val v = g.target(e)
-            if (v == g.source(to.edge)) {           // 도착 간선 시작점에 도착
+            val v = tgt[e]
+            if (v == src[to.edge]) {           // 도착 간선 시작점에 도착
                 val path = ArrayList<Int>(); var x = e; while (x >= 0) { path += x; x = prev[x] }
                 path.reverse(); path += to.edge; lastSettled = settled; return path
             }
-            val onlyNext = g.only[e]; val ban = g.banned[e]; val back = g.source(e)
+            if (done[e] == gen) continue; done[e] = gen          // 이미 처리한 간선은 건너뜀
+            val onlyNext = g.only[e]; val ban = g.banned[e]; val back = src[e]
             for (f in g.firstEdge(v) until g.lastEdge(v)) {
                 if (onlyNext != null && f != onlyNext) continue
                 if (ban != null && ban.contains(f)) continue
-                if (g.target(f) == back && g.wayId(f) == g.wayId(e) && g.lastEdge(v) - g.firstEdge(v) > 1) continue   // 유턴 금지 (막다른 길 제외)
+                if (tgt[f] == back && way[f] == way[e] && g.lastEdge(v) - g.firstEdge(v) > 1) continue   // 유턴 금지 (막다른 길 제외)
                 val nd = de + cost(f) + turnCost(e, f)
                 if (stamp[f] != gen || nd < dist[f]) {
                     dist[f] = nd; prev[f] = e; stamp[f] = gen
-                    val t = g.target(f)
+                    val t = tgt[f]
                     val h = (RoadGraph.meters(g.lat(t), g.lon(t), tLat, tLon) / vmax).toFloat()
                     heap.push(f, nd + h)
                 }
