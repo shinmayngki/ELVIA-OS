@@ -20,6 +20,9 @@ class NaviState {
     var cameraAlert by mutableStateOf(false)      // 안내 단계에 들어와 강조
     var eta by mutableStateOf("")
     var remain by mutableStateOf("")
+    var remainMin by mutableStateOf("")     // "19분 남음"
+    var remainDist by mutableStateOf("")    // "7.0 km"
+    var tripProgress by mutableStateOf(0f)  // 출발→도착 진행 0~1
     var guiding by mutableStateOf(false)
     var arrived by mutableStateOf(false)
     var night by mutableStateOf(false)

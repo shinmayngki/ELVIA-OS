@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
-        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = prefs.carIcon; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = carIconNow(); navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
@@ -224,11 +224,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (r != null && st.guiding) { navi.setRoute(emptyList(), r.coords); lastTraffic?.let { (tr, segs) -> if (tr === r) navi.setTraffic(tr, if (prefs.showTraffic) segs else emptyList()) } }
         else navi.showIdle(lastFix?.pos ?: here())
     }
-    private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.showBuildings(st.mode3d && prefs.buildings3d) }   // 사용자가 맞춘 배율은 그대로
+    private fun applyMode() { navi.zoom = prefs.driveZoom() + (if (st.mode3d) 0.3 else 0.0); navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.showBuildings(st.mode3d && prefs.buildings3d) }   // 사용자가 맞춘 배율은 그대로
 
     private fun startGuidance(r: Route, speedup: Double) {
         dest = r.coords.last(); detourAt = intent.getFloatExtra("detour", 0f).toDouble()
-        route = r; guidance = GuidanceEngine(r); progressM = 0.0; drPos = null; st.guiding = true; st.arrived = false
+        route = r; guidance = GuidanceEngine(r); progressM = 0.0; drPos = null; st.guiding = true; st.arrived = false; navi.changeCarIcon(carIconNow())
         sim = if (simulate) Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()) else null
         Log.i("ELVIA", "guidance start: ${r.length.roundToInt()} m, ${r.instructions.size} instructions")
         navi.setRoute(emptyList(), r.coords)
@@ -266,7 +266,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게 */
     private fun speedBeep(f: Simulator.SimFix, lim: Int?) {
         // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
-        val over0 = if (activeCam?.schoolZone == true) 0 else prefs.speedOver
+        val ov = prefs.speedOver
+        val over0 = if (activeCam?.schoolZone == true || lim == null) 0.0 else if (ov < 0) lim * -ov / 100.0 else ov.toDouble()   // 음수는 퍼센트
         if (prefs.speedBeep && lim != null && f.speedKmh > lim + over0 + 0.5) {
             val over = (f.speedKmh - lim) / lim
             val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
@@ -311,6 +312,9 @@ class MainActivity : ComponentActivity(), NaviActions {
         val cal = Calendar.getInstance().apply { add(Calendar.SECOND, gs.remainingS) }
         val h = cal.get(Calendar.HOUR_OF_DAY)
         st.eta = "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${"%02d".format(cal.get(Calendar.MINUTE))}"
+        st.remainMin = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} 남음"
+        st.remainDist = if (gs.remainingM >= 10_000) "${(gs.remainingM / 1000.0).roundToInt()} km" else "%.1f km".format(gs.remainingM / 1000.0)
+        st.tripProgress = (gs.progressM / r.length.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         camChip()
         if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this)
@@ -631,6 +635,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun fmt(d: Double): Pair<String, String> =
         if (d >= 1000) "%.1f".format(d / 1000) to "km" else ((d / 10).roundToInt() * 10).toString() to "m"
 
+    /** 자동: 대기 중엔 파란 점, 안내 중엔 흰 원 화살표 */
+    private fun carIconNow() = if (prefs.carIcon == "auto") (if (st.guiding) "loc-arrow" else "loc-dot") else prefs.carIcon
     private fun applyVoice() {
         val n = prefs.voiceName; if (n.isBlank()) { runCatching { tts?.defaultVoice?.let { if (it.locale.language == "ko") tts?.voice = it } }; return }
         runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
@@ -649,7 +655,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d; st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
         st.viaMode = false; st.searching = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
-        activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
+        activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
     //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──
     private var recognizer: android.speech.SpeechRecognizer? = null
@@ -987,6 +993,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString()
+        "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
+        "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
         "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "panelAlpha" -> prefs.panelAlpha
@@ -1005,6 +1013,14 @@ class MainActivity : ComponentActivity(), NaviActions {
             "buildings3d" -> { prefs.buildings3d = value == "true"; applyMode() }
             "showTraffic" -> { prefs.showTraffic = value == "true"; lastTraffic?.let { (r, segs) -> if (r === route) navi.setTraffic(r, if (prefs.showTraffic) segs else emptyList()) } }
             "guideItems" -> prefs.guideItems = value
+            "camSpeedVoice" -> { prefs.camSpeedVoice = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camSignal" -> { prefs.camSignal = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camLane" -> { prefs.camLane = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camParking" -> { prefs.camParking = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camSchool" -> { prefs.camSchool = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
+            "zoomLevel" -> { prefs.zoomLevel = value; applyMode(); navi.applyView() }
+            // 설정 초기화: 키·즐겨찾기·최근 목적지는 그대로 두고 화면·음성·알림 설정만 처음으로
+            "reset" -> { prefs.reset(); st.showSettings = false; speak("설정을 처음 상태로 되돌렸어요."); ui.postDelayed({ recreate() }, 600); return }
             "liveReroute" -> prefs.liveReroute = value == "true"
             "camLow" -> { prefs.camLow = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "camMid" -> { prefs.camMid = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
@@ -1023,7 +1039,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
             "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }
             "autoEnd" -> prefs.autoEnd = value == "true"
-            "carIcon" -> { prefs.carIcon = value; navi.changeCarIcon(value) }
+            "carIcon" -> { prefs.carIcon = value; navi.changeCarIcon(carIconNow()) }
             "panelAlpha" -> { prefs.panelAlpha = value; st.panelAlpha = value.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 1f }
             "naviWake" -> { prefs.naviWake = value == "true"; if (prefs.naviWake) wakeSchedule(500) else wakeStop() }
         }

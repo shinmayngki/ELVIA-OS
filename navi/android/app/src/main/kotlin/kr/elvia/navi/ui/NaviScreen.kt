@@ -58,7 +58,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
             SpeedCard(st, t, Modifier.offset(24.dp, 218.dp))
             CameraChip(st, t, Modifier.offset(136.dp, 218.dp))
-            EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 20.dp))
+            // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼
+            TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
         }
         if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
@@ -251,6 +252,42 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
                 append("도착 "); withStyle(SpanStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = t.tx)) { append(st.eta) }
             }, color = t.sb, fontSize = 15.sp)
             Text(st.remain, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    Row(m.width(620.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 경로 변경: 다른 경로 카드 열기
+        Column(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.quick("route") }.semantics { contentDescription = "경로 변경" },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Ico(Ic.route, 26.dp, t.at); Text("경로 변경", color = t.tx, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(buildAnnotatedString {
+                val ap = st.eta.substringBefore(" "); val hm = st.eta.substringAfter(" ")
+                withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)) { append("$ap ") }
+                withStyle(SpanStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)) { append(hm) }
+                withStyle(SpanStyle(fontSize = 16.sp, color = t.sb)) { append(" 도착   ") }
+                withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)) { append(st.remainDist) }
+            }, color = t.tx, maxLines = 1)
+            Text(st.remainMin, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(6.dp))
+            // 진행 막대: 지나온 만큼 경로 색으로 채움
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.sb.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(st.tripProgress.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.a))
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        // 오른쪽: 지금 시각 (20초마다 갱신)
+        var now by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { while (true) { now = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date()); kotlinx.coroutines.delay(20_000) } }
+        Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("현재", color = t.sb, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(now.substringAfter(" "), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text(now.substringBefore(" "), color = t.sb, fontSize = 13.sp)
         }
     }
 }
@@ -524,14 +561,33 @@ fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = 
 @Composable
 fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
     @Suppress("UNUSED_VARIABLE") val rev = st.settingsRev
+    // 기존 ELVIA 색 + 네이버식 묶음 카드·막대 + 카카오식 상자 버튼을 한 화면에: 왼쪽 분류, 오른쪽 내용
+    var tab by remember { mutableStateOf(0) }
+    val tabs = listOf("음성", "단속카메라", "지도", "길 안내", "차량·계정")
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(720.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}.padding(24.dp)
-            .verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("설정", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) { Ico(Ic.close, 24.dp, t.sb) }
+      Row(Modifier.width(1040.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}) {
+        Column(Modifier.width(220.dp).fillMaxHeight().background(t.ch).padding(horizontal = 14.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("설정", color = t.tx, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp, bottom = 12.dp))
+            tabs.forEachIndexed { i, name -> val on = i == tab
+                Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(12.dp)).background(if (on) t.a.copy(alpha = 0.16f) else Color.Transparent).clickable { tab = i },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(4.dp).height(26.dp).clip(RoundedCornerShape(2.dp)).background(if (on) t.a else Color.Transparent))
+                    Spacer(Modifier.width(12.dp))
+                    Text(name, color = if (on) t.at else t.tx, fontSize = 18.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium)
+                }
             }
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).border(1.5.dp, t.sb.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).clickable { a.showSettings(false) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { Ico(Ic.close, 20.dp, t.sb); Spacer(Modifier.width(6.dp)); Text("닫기", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        }
+        key(tab) { Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+            // 묶음 카드: 제목은 카드 밖 위에, 항목들은 한 카드 안에
+            @Composable fun Group(title: String, body: @Composable ColumnScope.() -> Unit) {
+                Text(title, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
+            }
             @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
                 val cur = a.settingValue(key)
                 Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -542,19 +598,21 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     }
                 }
             }
-            // 칸이 나뉜 한 줄 선택(자동/항상/사용 안함 등): 고른 칸만 흰 알약
+            // 큰 상자 버튼으로 고르기(3D/2D/정북 고정, 켜기/끄기 등): 고른 상자는 색으로 채우고, 나머지는 테두리만
             @Composable fun Seg(label: String, key: String, opts: List<Pair<String, String>>, sub: String = "") {
                 val cur = a.settingValue(key)
                 Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     opts.forEach { (v, name) -> val on = v == cur
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) t.a else Color.Transparent).clickable { a.setting(key, v) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text(name, color = if (on) t.p else t.tx, fontSize = 16.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1)
+                        Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(10.dp)).background(if (on) t.a else t.s)
+                            .border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.4f), RoundedCornerShape(10.dp)).clickable { a.setting(key, v) }, contentAlignment = Alignment.Center) {
+                            Text(name, color = if (on) t.p else t.tx, fontSize = 17.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }
             }
+            val onOff = listOf("true" to "켜기", "false" to "끄기")
             // 막대(슬라이더): 끌면 숫자만 바뀌고, 손을 떼면 적용(소리 들려주기·지도 다시 그리기)
             @Composable fun Bar(label: String, key: String, min: Float, max: Float, left: String, right: String, show: (Float) -> String) {
                 var v by remember(st.settingsRev) { mutableStateOf(a.settingValue(key).toFloatOrNull() ?: max) }
@@ -580,42 +638,78 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 }
             }
             val pct: (Float) -> String = { "${(it * 100).roundToInt()}%" }
-            H("내 차량")
-            Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
-            H("음성")
-            if (st.voices.size > 1) Choice("안내 음성 선택", "voiceName", st.voices)
-            else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 14.sp)
-            Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
-            Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
-            Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)
-            Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
-            Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-            Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘코코’로도 부를 수 있어요")
-            H("과속단속카메라 안내")
-            Text("카메라 제한속도별 첫 안내 거리 (목적지 없이 달릴 때도 안내)", color = t.sb, fontSize = 14.sp)
-            Seg("80km/h 이상", "camHigh", kr.elvia.navi.Settings.CAM_HIGH)
-            Seg("50km/h 이상 ~ 80km/h 미만", "camMid", kr.elvia.navi.Settings.CAM_MID)
-            Seg("50km/h 미만", "camLow", kr.elvia.navi.Settings.CAM_LOW)
-            Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
-            Choice("제한속도 초과 기준 (경고음)", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
-            Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
-            H("지도 설정")
-            Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
-            Seg("야간 모드", "dayNight", listOf("auto" to "자동", "night" to "항상", "day" to "사용 안함"))
-            Seg("지도 뷰 모드", "viewMode", listOf("3d" to "3D", "2d" to "2D", "north" to "정북 고정"))
-            Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
-            Toggle("주행선에 교통정보 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
-            Toggle("도로 제한속도 표시", "showLimit", "속도 아래 제한속도 표지")
-            Toggle("건물 입체 표현", "buildings3d", "3D 보기에서 건물을 입체로")
-            Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
-            Bar("지도 글자 크기", "textScale", 0.8f, 1.6f, "A", "A") { "${(it * 100).roundToInt()}%" }
-            H("길 안내")
-            Seg("안내 항목", "guideItems", listOf("cam" to "단속 정보만", "basic" to "기본 안내"), "단속 정보만: 회전 안내는 화면에만 보이고 말은 단속·도착만")
-            Toggle("실시간 교통상황에 따라 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
-            Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
-            H("계정")
-            Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
-            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)
-        }
+            when (tab) {
+              0 -> {
+                Group("안내 음성") {
+                    if (st.voices.size > 1) Choice("안내 음성 선택", "voiceName", st.voices)
+                    else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 14.sp)
+                    Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
+                    Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
+                    Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)
+                }
+                Group("소리") {
+                    Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
+                    Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
+                    Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘코코’로도 부를 수 있어요")
+                }
+              }
+              1 -> {
+                Group("과속 단속") {
+                    Seg("과속 단속 음성 안내", "camSpeedVoice", onOff)
+                    Text("카메라 제한속도별 첫 안내 거리 (목적지 없이 달릴 때도 안내)", color = t.sb, fontSize = 14.sp)
+                    Seg("80km/h 이상", "camHigh", kr.elvia.navi.Settings.CAM_HIGH)
+                    Seg("50km/h 이상 ~ 80km/h 미만", "camMid", kr.elvia.navi.Settings.CAM_MID)
+                    Seg("50km/h 미만", "camLow", kr.elvia.navi.Settings.CAM_LOW)
+                }
+                Group("과속 경고음") {
+                    Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
+                    Choice("경고음 발생 기준", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
+                    Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
+                }
+                Group("안내할 단속 종류") {
+                    Toggle("신호위반 단속", "camSignal")
+                    Toggle("버스전용차로·갓길 등 통행위반 단속", "camLane")
+                    Toggle("주정차 단속 구간", "camParking", "주행 중엔 대개 필요 없어 기본은 꺼져 있어요")
+                    Toggle("어린이 보호구역", "camSchool")
+                }
+              }
+              2 -> {
+                Group("지도 보기") {
+                    Seg("지도 뷰", "viewMode", listOf("3d" to "3D", "2d" to "2D", "north" to "정북 고정"))
+                    Seg("3D 건물 보기", "buildings3d", onOff)
+                    Seg("야간 모드", "dayNight", listOf("auto" to "자동", "night" to "항상 켜기", "day" to "끄기"))
+                    Seg("지도 확대 비율", "zoomLevel", listOf("near" to "가깝게", "mid" to "중간", "far" to "멀리"))
+                    Bar("지도 글자 크기", "textScale", 0.8f, 1.6f, "A", "A") { "${(it * 100).roundToInt()}%" }
+                }
+                Group("색과 표시") {
+                    Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
+                    Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
+                    Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
+                    Toggle("경로선에 교통정보 색상 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
+                    Toggle("도로 제한속도 표시", "showLimit", "속도 아래 제한속도 표지")
+                }
+              }
+              3 -> {
+                Group("안내 항목") {
+                    Seg("안내 항목", "guideItems", listOf("cam" to "단속 정보만", "basic" to "기본 안내"), "단속 정보만: 회전 안내는 화면에만 보이고 말은 단속·도착만")
+                }
+                Group("교통·주행") {
+                    Toggle("교통 상황에 따른 실시간 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
+                    Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
+                }
+              }
+              else -> {
+                Group("내 차량") { Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS) }
+                Group("계정") {
+                    Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
+                    if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)
+                }
+                Text("설정 초기화", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.5.dp, t.a, RoundedCornerShape(10.dp)).clickable { a.setting("reset", "1") }.padding(vertical = 14.dp))
+                Text("화면·음성·알림 설정만 처음 상태로 돌아가요. 네이버 키, 즐겨찾기, 최근 목적지는 그대로예요.", color = t.sb, fontSize = 13.sp)
+              }
+            }
+        } }
+      }
     }
 }

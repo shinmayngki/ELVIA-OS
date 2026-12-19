@@ -94,6 +94,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 add(LineLayer("route-traffic", "traffic").withProperties(lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
                     lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
                         org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
+                runCatching { s.addImage("loc-dot", locDot()); s.addImage("loc-dot-nav", locDot(nav = true)); s.addImage("loc-arrow", locArrow()) }   // 코드로 그린 현위치 표시
                 s.addLayer(SymbolLayer("car", "car").withProperties(iconImage(carIcon), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
@@ -128,8 +129,55 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
 
     /** 지도 글자 크기: 모든 글자 레이어의 크기에 배율을 곱한다 */
     /** 내 차 아이콘(지도 그림 파일 안의 이름). 바꾸면 지도를 다시 불러오지 않고 바로 적용 */
-    var carIcon = "car-arrow-glow"
+    var carIcon = "loc-dot"
     fun changeCarIcon(name: String) { carIcon = name; runCatching { style?.getLayer("car")?.setProperties(iconImage(name)) } }
+
+    /** 현위치 표시: 흰 테두리 파란 점 + 진행 방향으로 퍼지는 옅은 빛. nav=true(안내 중)는 점 안에 흰 화살촉을 넣어 방향을 더 분명히.
+     *  그림 파일 없이 코드로 그림(아이콘 회전은 지도 방향 기준이라 위쪽이 진행 방향) */
+    private fun locDot(nav: Boolean = false): android.graphics.Bitmap {
+        val dp = ctx.resources.displayMetrics.density
+        val n = (96 * dp).toInt(); val c = n / 2f
+        val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888).apply { density = ctx.resources.displayMetrics.densityDpi }   // 지도 엔진이 dp 크기로 그리게
+        val cv = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val blue = 0xFF2F7BFF.toInt()
+        // 진행 방향 빛(부채꼴): 점에서 위로 갈수록 옅어짐
+        p.shader = android.graphics.RadialGradient(c, c, n * 0.48f, intArrayOf(0x882F7BFF.toInt(), 0x002F7BFF), null, android.graphics.Shader.TileMode.CLAMP)
+        cv.drawArc(android.graphics.RectF(c - n * 0.48f, c - n * 0.48f, c + n * 0.48f, c + n * 0.48f), 270f - 32f, 64f, true, p)
+        p.shader = null
+        // 바닥 그림자
+        p.color = 0x40000000; cv.drawCircle(c, c + 1.5f * dp, 13.5f * dp, p)
+        // 흰 테두리 + 파란 점
+        p.color = android.graphics.Color.WHITE; cv.drawCircle(c, c, 13f * dp, p)
+        p.color = blue; cv.drawCircle(c, c, 9.5f * dp, p)
+        if (nav) {   // 안내 중: 흰 화살촉
+            val path = android.graphics.Path().apply { moveTo(c, c - 6f * dp); lineTo(c + 4.8f * dp, c + 4.8f * dp); lineTo(c, c + 2.2f * dp); lineTo(c - 4.8f * dp, c + 4.8f * dp); close() }
+            p.color = android.graphics.Color.WHITE; cv.drawPath(path, p)
+        }
+        return bmp
+    }
+
+    /** 안내 중 내 차: 흰 원판(그림자) 위에 굵은 파란 화살촉. 어두운 지도·밝은 지도 모두에서 잘 보이게 */
+    private fun locArrow(): android.graphics.Bitmap {
+        val dp = ctx.resources.displayMetrics.density
+        val n = (84 * dp).toInt(); val c = n / 2f
+        val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888).apply { density = ctx.resources.displayMetrics.densityDpi }
+        val cv = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        // 부드러운 그림자
+        p.shader = android.graphics.RadialGradient(c, c + 2 * dp, 34 * dp, intArrayOf(0x55000000, 0x00000000), floatArrayOf(0.6f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        cv.drawCircle(c, c + 2 * dp, 34 * dp, p); p.shader = null
+        // 흰 원판 + 옅은 파란 테두리
+        p.color = android.graphics.Color.WHITE; cv.drawCircle(c, c, 27 * dp, p)
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 2 * dp; p.color = 0x552F7BFF; cv.drawCircle(c, c, 27 * dp, p)
+        p.style = android.graphics.Paint.Style.FILL
+        // 파란 화살촉 (위쪽이 진행 방향), 아래는 안쪽으로 파인 모양
+        val path = android.graphics.Path().apply {
+            moveTo(c, c - 17 * dp); lineTo(c + 13 * dp, c + 14 * dp); lineTo(c, c + 6 * dp); lineTo(c - 13 * dp, c + 14 * dp); close() }
+        p.shader = android.graphics.LinearGradient(c, c - 17 * dp, c, c + 14 * dp, 0xFF4F95FF.toInt(), 0xFF1F5FE0.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        cv.drawPath(path, p); p.shader = null
+        return bmp
+    }
 
     /** 시험용 지도 점검 로그(인텐트 "mapcheck"일 때만) */
     var mapCheck = false

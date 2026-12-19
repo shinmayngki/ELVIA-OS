@@ -36,8 +36,13 @@ data class CameraAlert(
         get() = buildString {
             append("${stageMeters}미터 앞 ")
             append(if (camera.schoolZone) "어린이보호구역 " else "")
-            append(if (camera.limitKmh > 0) "과속 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
-                   else "신호 단속 카메라입니다")
+            append(when {
+                camera.limitKmh > 0 -> "과속 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
+                "신호" in camera.kind -> "신호 단속 카메라입니다"
+                "통행" in camera.kind -> "버스전용차로·갓길 등 통행위반 단속 구간입니다"
+                "주정차" in camera.kind -> "주정차 단속 구간입니다"
+                else -> "단속 카메라입니다"
+            })
             if (speeding) append(". 속도를 줄이세요")
         }
 }
@@ -123,7 +128,9 @@ class CameraAlertEngine(
         c.schoolZone && !settings.announceSchoolZone -> false
         c.limitKmh > 0 -> settings.announceSpeed || (c.schoolZone && settings.announceSchoolZone)
         "신호" in c.kind -> settings.announceSignal
-        else -> false  // 불법주정차·통행위반 카메라는 주행 안내 대상 아님
+        "통행" in c.kind -> settings.announceLane
+        "주정차" in c.kind -> settings.announceParking
+        else -> false
     }
 
     companion object {
