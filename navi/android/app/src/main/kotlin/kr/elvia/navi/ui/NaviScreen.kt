@@ -82,11 +82,10 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.showSettings) SettingsPanel(st, t, actions)
         if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
-        MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
+        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 마이크 바로 위에 한 덩어리로 붙인다: 화면 높이가 달라도 서로 겹치지 않음
+        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-136).dp))
         if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-136).dp))
         MicButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
-        // 현위치: 오른쪽 버튼 줄 맨 아래, 마이크 바로 위 (음성 대화 창이 뜨면 잠시 숨김)
-        if (st.voice == 0) LocateButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-22).dp, (-134).dp))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
@@ -214,7 +213,7 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
 
 @Composable
 fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Column(m, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(m.width(64.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         @Composable fun B(onClick: () -> Unit, content: @Composable () -> Unit) =
             Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
                 .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
@@ -227,6 +226,8 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
         B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
         B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
+        // 현위치: 줄 맨 아래. 음성 대화 창이 뜨면 자리는 두고 보이지 않게(다른 버튼이 움직이지 않도록)
+        if (st.voice == 0) LocateButton(st, t, a, Modifier) else Spacer(Modifier.size(64.dp))
     }
 }
 
