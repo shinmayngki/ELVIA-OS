@@ -16,7 +16,7 @@ TILES = sys.argv[2] if len(sys.argv) > 2 else "pmtiles://korea.pmtiles"
 SPRITE = "asset://sprite-{theme}"          # 앱에서는 내장 자산, 미리보기에서는 서버 주소로 교체
 CAMERAS = "asset://kr-cameras.geojson"
 STORES = "pmtiles://kr-stores.pmtiles"      # navi-stores Release (소상공인 상가정보)      # navi-cameras Release 결과물
-GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf"  # 앱 배포 시 내장 예정
+GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf"  # 웹 미리보기용. 앱은 내장 글리프(style/glyphs)를 기기 안 서버로 바꿔 씀
 
 THEMES = {
     "day": dict(

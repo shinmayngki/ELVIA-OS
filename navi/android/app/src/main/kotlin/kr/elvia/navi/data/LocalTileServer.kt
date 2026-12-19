@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
  * 기기 안의 지도 파일(.pmtiles)을 지도 엔진에 부분 읽기(Range)로 넘겨 주는 아주 작은 서버.
  * 127.0.0.1 에서만 열리고 밖에서는 접근할 수 없다. 인터넷 없이 동작.
  */
-class LocalTileServer(private val dir: File) {
+class LocalTileServer(private val dir: File, private val assets: android.content.res.AssetManager? = null) {
     private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = server.localPort
     @Volatile private var served = 0
@@ -38,8 +38,16 @@ class LocalTileServer(private val dir: File) {
             var range: String? = null
             while (true) { val h = inp.readLine() ?: return; if (h.isEmpty()) break; if (h.startsWith("Range:", true)) range = h.substringAfter(':').trim() }
             val name = req.split(" ").getOrNull(1)?.trimStart('/')?.substringBefore('?') ?: return
-            val f = File(dir, name)
             val out = s.getOutputStream()
+            // 글자 모양(글리프): 앱에 넣어 둔 것을 줌 → 인터넷 없이도 숫자·영문 라벨이 나옴
+            if (name.startsWith("glyphs/")) {
+                val path = java.net.URLDecoder.decode(name, "UTF-8")
+                val bytes = if (path.contains("..")) null else runCatching { assets?.open(path)?.use { it.readBytes() } }.getOrNull()
+                if (bytes == null) out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                else { out.write("HTTP/1.1 200 OK\r\nContent-Type: application/x-protobuf\r\nCache-Control: public, max-age=31536000, immutable\r\nContent-Length: ${bytes.size}\r\nConnection: keep-alive\r\n\r\n".toByteArray()); out.write(bytes) }
+                out.flush(); continue
+            }
+            val f = File(dir, name)
             if (!f.isFile || name.contains("..")) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray()); out.flush(); continue }
             val len = f.length()
             var a = 0L; var b = len - 1

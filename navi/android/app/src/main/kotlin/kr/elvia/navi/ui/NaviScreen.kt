@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -433,7 +434,8 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) runCatching { focus.requestFocus() } }
-    Column(m.width(420.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // 높이 상한: 틀(640) - 위 20 - 아래 마이크(72+20) - 여백 → 마이크와 겹치지 않고, 넘치는 목록은 안에서 스크롤
+    Column(m.width(420.dp).heightIn(max = 512.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
@@ -453,7 +455,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         }
         if (st.currentAddr.isNotBlank() && !st.searching)
             Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 14.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
-        Column(Modifier.fillMaxWidth().card(t, RoundedCornerShape(22.dp)).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).card(t, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(14.dp)) {
             if (st.searching) {
                 if (st.savePlace.isNotBlank()) Text(when (st.savePlace) { "home" -> "집으로 저장할 장소를 검색해 골라 주세요"; "work" -> "회사로 저장할 장소를 검색해 골라 주세요"; else -> "즐겨찾기에 넣을 장소를 검색해 골라 주세요" },
                     color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))

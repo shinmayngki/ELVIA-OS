@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
     private var rerouter: Rerouter? = null
+    @Volatile private var graphState = "loading"   // loading · ready · missing · failed
+    private var pendingPick: kr.elvia.navi.data.SearchResult? = null   // 도로망을 불러오는 동안 고른 목적지
     private val supervisor = elvia.navi.ai.Supervisor()
     private var dest: LatLon? = null
     private var detourAt = 0.0
@@ -103,8 +105,9 @@ class MainActivity : ComponentActivity(), NaviActions {
         Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
 
         simulate = !intent.getBooleanExtra("realgps", false)   // 테스트: 가상 주행 대신 GPS(에뮬레이터 NMEA)로 안내
-        mapView = MapView(this); mapView.onCreate(b)
-        tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
+        // 한글·한자는 기기 글꼴로 직접 그림 (글리프를 인터넷에서 받지 않음)
+        mapView = MapView(this, org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(this).localIdeographFontFamilyEnabled(true).localIdeographFontFamily("sans-serif")); mapView.onCreate(b)
+        tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir, assets).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
         navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = carIconNow(); navi.carSize = prefs.carIconSize; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
@@ -165,14 +168,20 @@ class MainActivity : ComponentActivity(), NaviActions {
             ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()) }
             // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
             listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
-                runCatching { val t = System.currentTimeMillis(); rerouter = Rerouter(elvia.navi.routing.Router(elvia.navi.routing.RoadGraph(gf)))
-                    Log.i("ELVIA", "road graph ${gf.name} loaded in ${System.currentTimeMillis() - t} ms") }.onFailure { Log.e("ELVIA", "graph load failed: $it") }
-            } ?: Log.w("ELVIA", "no road graph — reroute disabled")
+                runCatching { val t = System.currentTimeMillis(); rerouter = Rerouter(elvia.navi.routing.Router(elvia.navi.routing.RoadGraph(gf))); graphState = "ready"
+                    Log.i("ELVIA", "road graph ${gf.name} loaded in ${System.currentTimeMillis() - t} ms") }.onFailure { graphState = "failed"; Log.e("ELVIA", "graph load failed: $it")
+                    // 깨진 파일은 치워 두고 받기 화면을 띄움 → 다시 받으면 해결
+                    runCatching { gf.renameTo(java.io.File(gf.path + ".bad")) }
+                    ui.post { kr.elvia.navi.data.MapData(dataDir).missing().takeIf { it.isNotEmpty() }?.let { m -> st.needData = m.joinToString(" · ") { it.label } } } }
+            } ?: run { graphState = "missing"; Log.w("ELVIA", "no road graph — reroute disabled") }
+            // 불러오는 동안 목적지를 골랐으면 이제 이어서 계산
+            ui.post { pendingPick?.let { p -> pendingPick = null; if (rerouter != null) pick(p) else { st.searching = true; st.searchMsg = graphMsg(); speak("경로를 계산할 수 없어요.") } } }
             poi = kr.elvia.navi.data.PoiIndex(java.io.File(dataDir, "kr-poi.tsv")).also { Log.i("ELVIA", "poi loaded: ${it.all.size}") }
             safety = kr.elvia.navi.data.SafetyIndex(dataDir)
             // 주의 안내 데이터(휴게소·보호구역)가 아직 없으면 조용히 받아 둠 (작은 파일, 실패해도 그만)
             val md0 = kr.elvia.navi.data.MapData(dataDir)
-            if (md0.missing().isEmpty() && md0.missingOptional().isNotEmpty()) runCatching { if (md0.download { _, _, _ -> }) safety = kr.elvia.navi.data.SafetyIndex(dataDir) }
+            if (md0.missing().isEmpty() && md0.missingOptional().isNotEmpty())   // 따로 받음: 시작을 붙잡지 않게
+                Thread { runCatching { if (md0.download { _, _, _ -> }) safety = kr.elvia.navi.data.SafetyIndex(dataDir) } }.apply { isDaemon = true }.start()
             val simName = intent.getStringExtra("sim")
             if (intent.action == VOICE_DEST) pendingVoice = intent
             val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
@@ -304,6 +313,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 보호구역 안에서 제한속도를 모르면 어린이 30km/h로 봄 */
     private fun zoneLimit(lim: Int?): Int? = lim ?: if (zoneKind == "child") 30 else null
+
+    private fun graphMsg() = when (graphState) {
+        "loading" -> "도로망을 불러오는 중이에요(처음엔 몇 초 걸려요). 다 되면 바로 경로를 계산해요."
+        "failed" -> "도로망 파일을 읽지 못했어요. 받기 화면에서 도로망을 다시 받아 주세요."
+        else -> "도로망 데이터가 아직 없어요. 지도 데이터를 다 받은 뒤에 경로를 계산할 수 있어요."
+    }
 
     /** 목적지 없이 주행: 지도 따라가기 + 속도·단속카메라 */
     private fun freeDrive(f: Simulator.SimFix) {
@@ -506,7 +521,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             return
         }
         // 도로망이 없으면 눈에 보이게 알린다(전에는 보이지 않는 곳에만 적혀 반응이 없어 보였음)
-        val rr = rerouter ?: run { st.searching = true; st.searchMsg = "지도 데이터(도로망)를 다 받은 뒤에 경로를 계산할 수 있어요."; speak("지도 데이터를 다 받은 뒤에 안내할 수 있어요."); return }
+        val rr = rerouter ?: run {
+            st.searching = true; st.searchMsg = graphMsg()
+            if (graphState == "loading") { pendingPick = r; speak("도로망을 불러오는 중이에요. 잠시 뒤 바로 안내할게요.") }
+            else speak("경로를 계산할 수 없어요. 화면 안내를 봐 주세요.")
+            return }
         // 위치를 전혀 모르면(서울시청에서 출발하는 엉뚱한 경로 대신) 위치를 잡을 때까지 기다리라고 알림
         if (lastFix == null && approxPos == null && !intent.getBooleanExtra("simdrive", false)) {
             st.searching = true; st.searchMsg = "아직 내 위치를 모르겠어요. GPS가 잡히면 다시 골라 주세요."; speak("내 위치를 잡은 뒤에 안내할게요."); return }
@@ -657,7 +676,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 ui.post {
                     if (gen != routeGen || !st.guiding) return@post   // 그 사이 안내를 끝냈거나 새 경로를 골랐으면 버림
                     st.rerouting = false
-                    if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
+                    if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); voiceSay("새 경로를 찾지 못했어요", "잠시 후 다시 찾을게요. 지금 경로선은 그대로 보여 줘요.", 6000); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
                     Log.i("ELVIA", "REROUTE done in $ms ms: ${nr.length.roundToInt()} m, ${nr.instructions.size} instructions")
                     val nl = nl0 ?: nr; route = nl; guidance = GuidanceEngine(nl); progressM = 0.0; drPos = null; sim?.follow(nl)
                     navi.setRoute(emptyList(), nr.coords); setTraffic(nr, online?.traffic ?: emptyList())
@@ -928,7 +947,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             ui.post {
                 if (gen != routeGen) return@post
                 st.rerouting = false
-                if (nr == null) { speak("${v.name}을 경유하는 경로를 찾지 못했어요."); return@post }
+                if (nr == null) { voiceSay("${v.name} 경유 경로를 찾지 못했어요", "원래 경로로 계속 안내해요.", 6000); speak("${v.name}을 경유하는 경로를 찾지 못했어요."); return@post }
                 Log.i("ELVIA", "VIA ${v.name}: ${nr.length.roundToInt()} m")
                 speak("${v.name}을 경유합니다.")
                 startGuidanceKeepingDest(nr, d, online?.traffic ?: emptyList())

@@ -53,7 +53,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     fun load(themeKey: String, onReady: () -> Unit) {
         if (!failListener) { failListener = true; view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") } }   // 한 번만 등록
         // 새 스타일을 불러오는 동안 옛 스타일을 건드리면 지도 엔진이 앱을 끔 → 다 뜰 때까지 손대지 않음
-        style = null; glide?.cancel()
+        style = null; glide?.cancel(); carPos = null
         view.getMapAsync { m ->
             map = m
             if (!moveListener) { moveListener = true
@@ -68,6 +68,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             // 지도 파일: 앱 안의 작은 서버(부분 읽기)로, 서버가 없으면 파일 직접
             fun pm(n: String) = tiles?.let { "pmtiles://" + it.url(n) } ?: "pmtiles://file://${File(dataDir, n).absolutePath}"
             json = json.replace("pmtiles://korea.pmtiles", pm("korea.pmtiles")).replace("pmtiles://kr-stores.pmtiles", pm("kr-stores.pmtiles"))
+                .let { j -> tiles?.let { j.replace(Regex("\"glyphs\"\\s*:\\s*\"[^\"]*\""), "\"glyphs\": \"" + it.url("glyphs/{fontstack}/{range}.pbf") + "\"") } ?: j }
                 .replace("asset://kr-cameras.geojson", "file://${File(dataDir, "kr-cameras.geojson").absolutePath}")
             if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
@@ -242,16 +243,22 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         glide = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = dt; interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener { va -> val k = va.animatedFraction.toDouble()
-                follow(LatLon(from.lat + (pos.lat - from.lat) * k, from.lon + (pos.lon - from.lon) * k), (fromB + db * k + 360) % 360) }
+                follow(LatLon(from.lat + (pos.lat - from.lat) * k, from.lon + (pos.lon - from.lon) * k), (fromB + db * k + 360) % 360, carEvery = if (k >= 1.0) 0 else 33) }
             start()
         }
     }
 
     /** animMs>0: 버튼으로 시점을 바꿀 때 부드럽게 이동(주행 중 GPS 갱신은 0 = 즉시) */
-    fun follow(pos: LatLon, bearing: Double, animMs: Int = 0) {
+    private var carAt = 0L; private var carPos: LatLon? = null; private var carB = 0.0
+    /** carEvery: 미끄러지듯 움직이는 동안은 차 표시(GeoJSON)를 최대 30번/초만 다시 넣음 — 카메라는 매 프레임, 차 표시의 어긋남은 1px 미만 */
+    fun follow(pos: LatLon, bearing: Double, animMs: Int = 0, carEvery: Int = 0) {
         val m = map ?: return; val s = style ?: return
-        val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
-        s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f)
+        val now = android.os.SystemClock.uptimeMillis()
+        val same = carPos?.let { it.lat == pos.lat && it.lon == pos.lon } == true && Math.abs(((bearing - carB + 540) % 360) - 180) < 0.5
+        if (!same && (carEvery == 0 || now - carAt >= carEvery)) {
+            val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
+            s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f); carAt = now; carPos = pos; carB = bearing
+        }
         lastPos = pos; lastRawBearing = bearing
         if (!following) return          // 사용자가 지도를 둘러보는 중: 차 표시만 옮긴다
         val bearing = if (northUp) 0.0 else bearing
