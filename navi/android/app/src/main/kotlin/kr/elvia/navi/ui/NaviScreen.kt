@@ -59,10 +59,12 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     CompositionLocalProvider(LocalPanelAlpha provides st.panelAlpha) {
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
+        DesignFrame {
         if (st.guiding) {
             TurnCard(st, t, Modifier.offset(24.dp, 20.dp))
+            // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
             SpeedCard(st, t, Modifier.offset(24.dp, 218.dp))
-            CameraChip(st, t, Modifier.offset(24.dp, 310.dp))
+            CameraChip(st, t, Modifier.offset(136.dp, 218.dp))
             EtaCard(st, t, Modifier.align(Alignment.TopEnd).offset((-24).dp, 20.dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
         }
@@ -83,15 +85,33 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.showSettings) SettingsPanel(st, t, actions)
         if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
-        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 아래쪽에 한 덩어리로 붙인다: 화면 높이가 달라도 서로 겹치지 않음
+        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-20).dp))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다.
         val micY = if (st.guiding) (-108).dp else (-20).dp
         if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomStart).offset(108.dp, micY))
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
+        }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
+    }
+}
+
+/** 기준 화면(1280×640dp, 2:1)에 배치하고 창에 맞춰 통째로 확대·축소해 가운데에 둔다.
+ *  어떤 해상도·PIP·분할 화면에서도 버튼·창의 배치는 완전히 같고 크기만 같은 비율로 바뀐다(지도는 창 전체를 채움). */
+const val DESIGN_W = 1280f
+const val DESIGN_H = 640f
+@Composable
+private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val k = minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        Box(Modifier.align(Alignment.Center).requiredSize((DESIGN_W * k).dp, (DESIGN_H * k).dp)) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale)) {
+                Box(Modifier.fillMaxSize(), content = content)
+            }
+        }
     }
 }
 
@@ -183,16 +203,20 @@ fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
 
 @Composable
 fun SpeedCard(st: NaviState, t: Palette, m: Modifier) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(m.card(t, shape).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val over = st.limit != null && st.speed > st.limit!!
-        Text(buildAnnotatedString {
-            append("${st.speed}"); withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = t.sb)) { append(" km/h") }
-        }, color = if (over) t.r else t.tx, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
+    // 세로 알약: 위는 현재 속도(흰 테두리 원, 과속이면 빨강), 아래는 제한속도 표지. 지도가 비치는 반투명 바탕
+    val over = st.limit != null && st.speed > st.limit!!
+    Column(m.width(96.dp).card(t, RoundedCornerShape(48.dp)).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xE60B1117)).border(4.dp, if (over) Color(0xFFFF4D4F) else Color.White, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${st.speed}", color = if (over) Color(0xFFFF6B6B) else Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp)
+                Text("km/h", color = Color(0xFFB8C4CE), fontSize = 10.sp, fontWeight = FontWeight.Medium, lineHeight = 11.sp)
+            }
+        }
         st.limit?.takeIf { st.showLimit }?.let {
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White).border(6.dp, t.r, CircleShape), contentAlignment = Alignment.Center) {
-                Text("$it", color = Color(0xFF14202B), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).border(7.dp, Color(0xFFE53935), CircleShape), contentAlignment = Alignment.Center) {
+                Text("$it", color = Color(0xFF14202B), fontSize = if (it >= 100) 22.sp else 26.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }

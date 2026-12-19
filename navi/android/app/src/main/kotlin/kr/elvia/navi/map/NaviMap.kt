@@ -154,8 +154,10 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         lastBearing = (lastBearing + d * 0.35 + 360) % 360
         val dens = ctx.resources.displayMetrics.density
         val h = view.height.toDouble(); val w = view.width.toDouble()
-        // 지도 영역 안에서 차 위치: 가로 720/1280, 세로 505/664 (확정 디자인 Map 기준)
-        val left = (2 * 0.5625 * w - w).coerceAtLeast(0.0); val top = (2 * 0.76 * h - h).coerceAtLeast(0.0)
+        // 차 위치: 화면 UI와 같은 기준 틀(1280×640, 가운데 정렬) 안의 (720, 486) → 어떤 해상도·창 크기에서도 버튼·창과 같은 자리 관계
+        val k = minOf(w / 1280.0, h / 640.0); val ox = (w - 1280 * k) / 2; val oy = (h - 640 * k) / 2
+        val carX = ox + 720 * k; val carY = oy + 0.76 * 640 * k
+        val left = (2 * carX - w).coerceAtLeast(0.0); val top = (2 * carY - h).coerceAtLeast(0.0)
         m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
             .zoom(zoom).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build()))
         lastTarget = LatLng(pos.lat, pos.lon)
