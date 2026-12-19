@@ -75,7 +75,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
 interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic()
     fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
-    fun saveKeys(id: String, secret: String); fun showKeys(show: Boolean); fun downloadData()
+    fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
 }
 
 private fun Modifier.card(t: Palette, shape: Shape) =
@@ -289,11 +289,11 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                 }
                 Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(8.dp))
                 Text("최근 목적지", color = t.sb, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소를 넣어 보세요.", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(6.dp))
+                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(6.dp))
                 st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소 검색)", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소·장소 검색)", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { a.showKeys(true) }.padding(6.dp))
             if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
             if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
@@ -318,6 +318,7 @@ private fun PlaceRow(r: kr.elvia.navi.data.SearchResult, t: Palette, icon: Image
 @Composable
 fun KeyDialog(t: Palette, a: NaviActions) {
     var id by remember { mutableStateOf("") }; var sec by remember { mutableStateOf("") }
+    var sid by remember { mutableStateOf("") }; var ssec by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showKeys(false) }, contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("네이버 지도 키", color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
@@ -329,10 +330,14 @@ fun KeyDialog(t: Palette, a: NaviActions) {
                     decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = t.sb, fontSize = 17.sp); inner() } })
             F(id, { id = it }, "Client ID", false)
             F(sec, { sec = it }, "Client Secret", true)
+            Text("장소 이름 검색 (선택) · 네이버 개발자센터 > 애플리케이션 등록 > 검색 API의 Client ID·Secret. 비워 두면 기기 기본 검색으로 찾아요. 이미 넣은 키는 빈칸으로 두면 그대로 유지돼요.",
+                color = t.sb, fontSize = 13.sp)
+            F(sid, { sid = it }, "검색 API Client ID (선택)", false)
+            F(ssec, { ssec = it }, "검색 API Client Secret (선택)", true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("취소", color = t.tx, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
                 Text("저장", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if (id.isNotBlank() && sec.isNotBlank()) a.saveKeys(id, sec) }.padding(horizontal = 22.dp, vertical = 12.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if ((id.isNotBlank() && sec.isNotBlank()) || (sid.isNotBlank() && ssec.isNotBlank())) a.saveKeys(id, sec, sid, ssec) }.padding(horizontal = 22.dp, vertical = 12.dp))
             }
         }
     }

@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var simulate = true                               // 가상 주행 여부 (GPS 없으면 가상)
     private var lastAddrAt = 0L
     private lateinit var directions: kr.elvia.navi.data.NaverDirections
+    private lateinit var placeSearch: kr.elvia.navi.data.NaverPlaces
     private var lastSpeedWarn = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer)
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
+        placeSearch = kr.elvia.navi.data.NaverPlaces(this, keys)
         // 태블릿 첫 실행: 지도 데이터가 없으면 받기 화면
         val md = kr.elvia.navi.data.MapData(filesDir)
         if (!java.io.File(dataDir, "korea.pmtiles").exists()) { st.needData = md.missing().joinToString(" · ") { it.label }; Log.i("ELVIA", "map data missing: ${st.needData}") }
@@ -254,16 +256,21 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.searchBusy = true; st.searchMsg = ""
         Thread {
             val p = here()
-            val res = naver.geocode(query, p.lat, p.lon)
+            // 주소 모양이면 주소 검색 먼저, 장소 이름이면 장소 검색 먼저. 둘 다 합쳐서 보여 준다.
+            val address = kr.elvia.navi.data.NaverPlaces.addressLike(query)
+            val geo = if (keys.hasNaver) naver.geocode(query, p.lat, p.lon) else emptyList()
+            val named = if (address && geo.isNotEmpty()) emptyList() else placeSearch.search(query, p.lat, p.lon)
+            val res = (if (address) geo + named else named + geo).take(10)
             ui.post {
                 st.searchBusy = false; st.results = res
                 st.searchMsg = when {
-                    !keys.hasNaver -> "주소 검색은 네이버 지도 키가 있어야 해요. 아래 '키 설정'에서 넣어 주세요."
-                    res.isEmpty() && naver.lastError != null -> "검색하지 못했어요 (${naver.lastError}). 인터넷과 키를 확인해 주세요."
-                    res.isEmpty() -> "결과가 없어요. 도로명이나 지번 주소로 검색해 주세요."
+                    res.isEmpty() && !keys.hasNaver -> "찾지 못했어요. 네이버 지도 키를 넣으면 주소로도 찾을 수 있어요. 아래 '키 설정'에서 넣어 주세요."
+                    res.isEmpty() && (naver.lastError != null || placeSearch.lastError != null) ->
+                        "검색하지 못했어요 (${naver.lastError ?: placeSearch.lastError}). 인터넷과 키를 확인해 주세요."
+                    res.isEmpty() -> "결과가 없어요. 도로명 주소나 조금 더 자세한 이름으로 검색해 주세요."
                     else -> ""
                 }
-                Log.i("ELVIA", "SEARCH '$query' -> ${res.size} (${naver.lastError})")
+                Log.i("ELVIA", "SEARCH '$query' -> geo ${geo.size} place ${named.size} (${naver.lastError} / ${placeSearch.lastError})")
             }
         }.start()
     }
@@ -294,7 +301,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = "" } }
-    override fun saveKeys(id: String, secret: String) { keys.naverId = id; keys.naverSecret = secret; st.hasKeys = keys.hasNaver; st.showKeys = false; Log.i("ELVIA", "naver keys saved: ${keys.hasNaver}") }
+    override fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String) {
+        if (id.isNotBlank() && secret.isNotBlank()) { keys.naverId = id; keys.naverSecret = secret }
+        if (searchId.isNotBlank() && searchSecret.isNotBlank()) { keys.searchId = searchId; keys.searchSecret = searchSecret }
+        st.hasKeys = keys.hasNaver; st.showKeys = false
+        Log.i("ELVIA", "naver keys saved: maps=${keys.hasNaver} search=${keys.hasSearch}")
+    }
     override fun showKeys(show: Boolean) { st.showKeys = show }
     override fun downloadData() {
         if (st.dlBusy) return; st.dlBusy = true

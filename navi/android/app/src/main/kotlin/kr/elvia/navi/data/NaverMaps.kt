@@ -18,6 +18,10 @@ class ApiKeys(ctx: Context) {
     var naverId: String get() = prefs.getString("naver_id", "") ?: ""; set(v) { prefs.edit().putString("naver_id", v.trim()).apply() }
     var naverSecret: String get() = prefs.getString("naver_secret", "") ?: ""; set(v) { prefs.edit().putString("naver_secret", v.trim()).apply() }
     val hasNaver get() = naverId.isNotBlank() && naverSecret.isNotBlank()
+    /** 장소 이름 검색용 — 네이버 개발자센터 검색 API 키 (선택, Maps 키와 다름) */
+    var searchId: String get() = prefs.getString("search_id", "") ?: ""; set(v) { prefs.edit().putString("search_id", v.trim()).apply() }
+    var searchSecret: String get() = prefs.getString("search_secret", "") ?: ""; set(v) { prefs.edit().putString("search_secret", v.trim()).apply() }
+    val hasSearch get() = searchId.isNotBlank() && searchSecret.isNotBlank()
 }
 
 data class SearchResult(val name: String, val address: String, val lat: Double, val lon: Double, val distanceM: Double? = null)
