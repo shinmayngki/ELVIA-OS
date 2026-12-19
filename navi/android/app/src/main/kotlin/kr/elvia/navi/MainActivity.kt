@@ -275,6 +275,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         val moved = prev?.let { Route.dist(it, LatLon(loc.latitude, loc.longitude)) } ?: 0.0
         val gpsBrg = if (loc.hasBearing()) loc.bearing.toDouble()
             else if (prev != null && moved > 3) (Math.toDegrees(Math.atan2((loc.longitude - prev.lon) * Math.cos(Math.toRadians(prev.lat)), loc.latitude - prev.lat)) + 360) % 360 else null
+        // 속도는 있는데 위치가 그대로면 '얼어붙은' GPS (터널에서 일부 기기·가상 기기가 마지막 위치를 반복) → 끊긴 것으로 봄
+        if (prev != null && kmh > 15 && moved < 1.0 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
