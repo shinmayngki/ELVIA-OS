@@ -56,17 +56,38 @@ _D = {
  "day": dict(land='#EDF1F4', block='#E3E9EE', bldg='#D5DDE4', park='#CDEBD8', road='#FFFFFF', major='#F9FBFC', water='#9FCBF0', shore='#88BBE6', waterText='#2E6FA6', route='#19D195', lane='#B9C4CE', bldgSide='#C3CDD6', tree='#B5DEC3', minorCase='#D3DCE4', artCase='#C3CDD6', hwFill='#FCE7A6', hwCase='#E0BF66', label='#3C4A57', halo='#FFFFFF', parkText='#2F8A57', b3top='#F4F7FA', b3side='#C9D3DC', b3front='#DDE4EA'),
  "night": dict(land='#0F171F', block='#141E27', bldg='#1A2631', park='#132A21', road='#24313D', major='#2C3B49', water='#0D2840', shore='#163A58', waterText='#6E9CC4', route='#2EE6A6', lane='#4A5A68', bldgSide='#121B23', tree='#18372A', minorCase='#1C2731', artCase='#18222B', hwFill='#5A4A24', hwCase='#3A3018', label='#B8C6D2', halo='#0F171F', parkText='#5FAF84', b3top='#2A3846', b3side='#1A242E', b3front='#222E3A'),
 }
-_DV = {  # 테마별 덮어쓰기 (낮, 밤)
+_DV = {  # 테마별 덮어쓰기 (낮, 밤) — 바꿨을 때 한눈에 다르게 보이도록 바탕·도로·고속도로·물 색을 크게 다르게
  "default": ({}, {}),
- "contrast": (dict(land='#FFFFFF', block='#EDF1F5', bldg='#DDE4EB', road='#FFFFFF', major='#FFFFFF', water='#7DB8EC', shore='#3E8FD8', lane='#7F8C98'),
-              dict(land='#000000', block='#0B0F13', bldg='#121820', road='#4A5866', major='#6A7988', water='#00294D', shore='#0A4A80')),
- "simple": (dict(block='#E9EEF2', bldg='#E9EEF2', park='#DDEFE3'), dict(block='#0F171F', bldg='#0F171F', park='#111E19')),
- "warm": (dict(land='#F3EEE6', block='#EAE2D6', bldg='#DFD4C4', park='#D8E8C8', road='#FFFDF9', major='#FFFFFF', water='#A9D0EC', shore='#93C0E2'),
-          dict(land='#17130F', block='#211B15', bldg='#2A221A', park='#18241A', road='#3A3026', major='#45392D', water='#12283A')),
+ # 고대비: 흰 바탕 + 진한 도로 테두리 + 진한 파랑 고속도로 / 밤은 완전 검정 + 밝은 도로 + 노란 고속도로
+ "contrast": (dict(land='#FFFFFF', block='#F2F4F6', bldg='#E1E5EA', road='#FFFFFF', major='#FFFFFF', minorCase='#8C97A3', artCase='#5D6975', hwFill='#2F6FD6', hwCase='#163F86',
+                   water='#5FA8EE', shore='#1F6FC0', waterText='#0F4C8A', lane='#5D6975', label='#0B1117', halo='#FFFFFF', park='#BDE8C9'),
+              dict(land='#000000', block='#06090C', bldg='#10161C', road='#5C6B7A', major='#9AA9B8', minorCase='#2A333C', artCase='#3A4651', hwFill='#F2C230', hwCase='#8A6A0E',
+                   water='#00376A', shore='#0B5BA8', waterText='#8CC4FF', label='#FFFFFF', halo='#000000', lane='#7A8896')),
+ # 단순하게: 회색 한 톤, 건물·공원 색을 거의 없애 길만 보이게
+ "simple": (dict(land='#F1F2F3', block='#F1F2F3', bldg='#F1F2F3', b3top='#F1F2F3', b3front='#ECEDEE', b3side='#E2E4E6', park='#E8ECE9', tree='#E8ECE9', water='#C9D3DC', shore='#B5C1CC',
+                 road='#FFFFFF', major='#FFFFFF', minorCase='#D9DCDF', artCase='#C4C8CC', hwFill='#D5D9DE', hwCase='#A9B0B8', label='#4A5056', parkText='#6E7A72', waterText='#5F7385'),
+            dict(land='#16181A', block='#16181A', bldg='#16181A', b3top='#1E2023', b3front='#1A1C1F', b3side='#121416', park='#181C1A', tree='#181C1A', water='#20272E', shore='#2A333C',
+                 road='#2E3236', major='#3A3F44', minorCase='#202326', artCase='#25292D', hwFill='#4A5056', hwCase='#2C3034', label='#B4BAC0', halo='#16181A')),
+ # 따뜻한 색: 베이지 바탕 + 주황 고속도로 + 갈색 글자
+ "warm": (dict(land='#F4EBDC', block='#EBDFCB', bldg='#DFCDB2', b3top='#F3E7D4', b3front='#E6D6BE', b3side='#CDB797', park='#D5E4BC', tree='#C3D9A6', road='#FFFDF8', major='#FFF6E6',
+               minorCase='#DCCBB0', artCase='#C9AE86', hwFill='#F4A259', hwCase='#C46F23', water='#9CC9E3', shore='#7DB3D4', label='#5A3E24', halo='#FFF9EF', waterText='#2F6A8C', parkText='#4E7A32', lane='#C2A47E'),
+          dict(land='#1C150F', block='#251C14', bldg='#30251A', b3top='#3E3022', b3front='#352A1E', b3side='#231A12', park='#1E2715', tree='#22301A', road='#47392B', major='#5A4733',
+               minorCase='#2E241A', artCase='#3A2D1F', hwFill='#B5652A', hwCase='#6E3A14', water='#14293A', shore='#1E3D55', label='#E8D2B8', halo='#1C150F', lane='#6B563F')),
+ # 순정: 차가운 회청색 (차량 순정 내비 느낌)
  "oem": (dict(land='#DDE3E9', block='#D2D9E0', bldg='#C3CCD5', bldgSide='#AEB9C4', park='#C7DFCF', road='#FFFFFF', major='#FFFFFF', minorCase='#C2CBD4', artCase='#A9B5C1', hwFill='#E4ECF4', hwCase='#7F90A2', water='#9DC0DE', shore='#7FA8CC', waterText='#3F6688', label='#36414C', halo='#FFFFFF', b3top='#F7F9FB', b3side='#AEB9C4', b3front='#D3DAE1', parkText='#3F7A55', lane='#94A3B2'),
          dict(land='#0A0F14', block='#0F161D', bldg='#151E27', bldgSide='#0C1218', park='#0F1C17', road='#1E2833', major='#26323E', minorCase='#141C24', artCase='#121920', hwFill='#2E3B49', hwCase='#1A232D', water='#0B1A28', shore='#12283C', waterText='#4E7090', label='#9AA8B5', halo='#0A0F14', b3top='#24303C', b3side='#111921', b3front='#1B2530', parkText='#4F8A6A', lane='#3C4956')),
+ # 선명하게: 진한 초록 공원·파란 물·노란 고속도로·주황 간선도로 (색으로 길 종류가 바로 구분)
+ "vivid": (dict(land='#F7F7F2', block='#EFEFE8', bldg='#E2E1D8', park='#A9DDA0', tree='#8FCF86', water='#6EC1F5', shore='#3FA4E6', waterText='#11609A', road='#FFFFFF', major='#FFD9A0', artCase='#E0A24A',
+                minorCase='#D8D8CF', hwFill='#FFD23F', hwCase='#D49A00', label='#222222', halo='#FFFFFF', parkText='#1E7A2E'),
+           dict(land='#101418', block='#151A20', bldg='#1D242C', park='#123B1E', tree='#164A24', water='#08355E', shore='#0E5798', waterText='#7CC4FF', road='#2C343D', major='#7A5426', artCase='#4A3216',
+                minorCase='#1E252C', hwFill='#C89A12', hwCase='#6E5408', label='#F0F0F0', halo='#101418')),
+ # 보라 밤: 낮은 라벤더, 밤은 짙은 보라 + 분홍빛 고속도로
+ "violet": (dict(land='#EEEAF6', block='#E5E0F0', bldg='#D8D1E8', b3top='#F3F0FA', b3front='#DED8EC', b3side='#C4BBDB', park='#D3E6D6', water='#B3C4F0', shore='#8EA5E6', road='#FFFFFF', major='#FFFFFF',
+                 minorCase='#D2CBE2', artCase='#B9AED6', hwFill='#C9B3F2', hwCase='#8A6FCB', label='#3B3155', halo='#FFFFFF', waterText='#3F55A8', lane='#A89CC8'),
+            dict(land='#120E1F', block='#181329', bldg='#211A36', b3top='#2E2548', b3front='#271F3F', b3side='#18122A', park='#13221F', water='#141C45', shore='#22307A', road='#2C2443', major='#3A3058',
+                 minorCase='#1D1730', artCase='#251E3B', hwFill='#8E5BD6', hwCase='#4E2F86', label='#D8CFF0', halo='#120E1F', waterText='#8EA0F0', lane='#4D4270')),
 }
-DESIGN_THEMES = {"default": "ELVIA 기본", "contrast": "고대비", "simple": "단순하게", "warm": "따뜻한 색", "oem": "순정"}
+DESIGN_THEMES = {"default": "ELVIA 기본", "contrast": "고대비", "simple": "단순하게", "warm": "따뜻한 색", "oem": "순정", "vivid": "선명하게", "violet": "보라"}
 
 
 def _mix(a, b, f):

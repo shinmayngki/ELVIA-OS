@@ -22,6 +22,7 @@ class MapData(private val dir: File) {
     fun ready() = missing().isEmpty()
 
     /** progress(라벨, 받은 바이트, 전체 바이트) */
+    private var lastProg = 0L
     fun download(progress: (String, Long, Long) -> Unit): Boolean {
         val rel = runCatching {
             val c = URL("https://api.github.com/repos/shinmayngki/ELVIA-OS/releases?per_page=100").openConnection() as HttpURLConnection
@@ -48,7 +49,8 @@ class MapData(private val dir: File) {
                     RandomAccessFile(part, "rw").use { raf ->
                         if (!resume) raf.setLength(0)
                         raf.seek(raf.length()); val buf = ByteArray(1 shl 16)
-                        c.inputStream.use { inp -> while (true) { val n = inp.read(buf); if (n < 0) break; raf.write(buf, 0, n); progress(it.label, raf.length(), size) } }
+                        c.inputStream.use { inp -> while (true) { val n = inp.read(buf); if (n < 0) break; raf.write(buf, 0, n)
+                            val now = System.currentTimeMillis(); if (now - lastProg > 400) { lastProg = now; progress(it.label, raf.length(), size) } } }   // 화면 갱신은 0.4초마다만
                     }
                 }.onFailure { e -> Log.w("ELVIA", "download ${it.file} retry: $e"); Thread.sleep(2000) }
             }

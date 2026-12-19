@@ -78,7 +78,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var progressM = 0.0
     private var curPos: LatLon? = null       // 지금 안내 중인 위치 (가상 주행이면 가상 위치)
     private var lastNotifyAt = 0L
-    private var lastNotify = ""; private var optionRoutes: List<kr.elvia.navi.data.OnlineRoute> = emptyList()
+    private var mapDir: java.io.File? = null
+    private var routeGen = 0   // 경로 요청 세대: 늦게 끝난 계산이 새 상태를 덮어쓰지 않게
+    private var liveCheckAt = 0L
+    private var lastNotify = ""
 
     override fun onCreate(b: Bundle?) {
         setTheme(android.R.style.Theme_Material_Light_NoActionBar)   // 시작 화면(NaviLaunch)이 끝나면 원래 테마로
@@ -93,20 +96,22 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.mode3d = if (intent.hasExtra("mode")) intent.getStringExtra("mode") == "3d" else prefs.mode3d
         // 지도 데이터 위치: 앱 내부 폴더 우선, 없으면 외부 앱 폴더
         val dataDir = listOfNotNull(filesDir, getExternalFilesDir(null)).firstOrNull { java.io.File(it, "korea.pmtiles").exists() } ?: filesDir
+        mapDir = dataDir
         Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
 
         simulate = !intent.getBooleanExtra("realgps", false)   // 테스트: 가상 주행 대신 GPS(에뮬레이터 NMEA)로 안내
         mapView = MapView(this); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
-        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = prefs.carIcon; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
         placeSearch = kr.elvia.navi.data.NaverPlaces(this, keys)
         // 태블릿 첫 실행: 지도 데이터가 없으면 받기 화면
-        val md = kr.elvia.navi.data.MapData(filesDir)
-        if (!java.io.File(dataDir, "korea.pmtiles").exists()) { st.needData = md.missing().joinToString(" · ") { it.label }; Log.i("ELVIA", "map data missing: ${st.needData}") }
+        val md = kr.elvia.navi.data.MapData(dataDir)
+        // 지도는 있어도 도로망·카메라 등이 덜 받아졌으면 다시 받을 수 있게 받기 화면을 띄움
+        if (md.missing().isNotEmpty()) { st.needData = md.missing().joinToString(" · ") { it.label }; Log.i("ELVIA", "map data missing: ${st.needData}") }
         places = elvia.navi.ai.PlaceStore(java.io.File(filesDir, "places.txt"))
         // 처음 실행 안내: 기록이 없고 지도 데이터도 없는(새로 설치한) 기기에서만
         val firstRun = !onboardPrefs().getBoolean("done", false) && !java.io.File(dataDir, "korea.pmtiles").exists()
@@ -136,10 +141,20 @@ class MainActivity : ComponentActivity(), NaviActions {
             } else Log.i("ELVIA", "TTS Korean ok, engine=${tts?.defaultEngine}")
             tts?.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            tts?.setSpeechRate(prefs.speechRate)
+            // 안내 음성 고르기: 기기에 설치된 한국어 목소리 목록(인터넷이 필요한 목소리는 뒤로)
+            runCatching {
+                val vs = tts?.voices.orEmpty().filter { it.locale.language == "ko" && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+                    .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.name }))
+                st.voices = listOf("" to "기기 기본") + vs.mapIndexed { i, v -> v.name to "목소리 ${i + 1}${if (v.isNetworkConnectionRequired) " (인터넷)" else ""}" }
+                Log.i("ELVIA", "TTS voices ko=${vs.size}")
+            }
+            applyVoice()
         } }
 
         // 1) 지도를 먼저 띄움 (느린 기기에서 화면이 빨리 나오게) 2) 카메라·도로망은 뒤에서 읽음
         val t0 = System.currentTimeMillis()
+        applyMode()
         applyMode()
         navi.load(styleKey()) { mapReady = true; Log.i("ELVIA", "STARTUP map ready in ${System.currentTimeMillis() - t0} ms"); navi.showIdle(here()); maybeStart() }
         Thread {
@@ -201,8 +216,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     private fun autoNight() = when (prefs.dayNight) { "day" -> false; "night" -> true; else -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 19 } }
 
-    private fun styleKey() = (if (themeName == "blue") "" else "$themeName-") + "${if (st.night) "night" else "day"}${if (st.mode3d) "" else "-2d"}"
-    private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.zoom = if (st.mode3d) 16.8 else 16.4 }
+    // 항상 건물 입체가 들어 있는 스타일을 쓰고, 2D에서는 그 층만 숨긴다(3D/2D 전환 때 지도를 다시 불러오지 않게)
+    private fun styleKey() = (if (themeName == "blue") "" else "$themeName-") + (if (st.night) "night" else "day")
+    /** 지도 스타일을 다시 불러온 뒤 경로선·교통·차 위치를 되살림 */
+    private fun reloadMapNow() = navi.load(styleKey()) {
+        val r = route
+        if (r != null && st.guiding) { navi.setRoute(emptyList(), r.coords); lastTraffic?.let { (tr, segs) -> if (tr === r) navi.setTraffic(tr, if (prefs.showTraffic) segs else emptyList()) } }
+        else navi.showIdle(lastFix?.pos ?: here())
+    }
+    private fun applyMode() { navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.showBuildings(st.mode3d && prefs.buildings3d) }   // 사용자가 맞춘 배율은 그대로
 
     private fun startGuidance(r: Route, speedup: Double) {
         dest = r.coords.last(); detourAt = intent.getFloatExtra("detour", 0f).toDouble()
@@ -223,13 +245,9 @@ class MainActivity : ComponentActivity(), NaviActions {
         })
     }
 
-    private fun tick(f: Simulator.SimFix, inTunnel: Boolean = false) {
-        val r = route ?: return; val g = guidance ?: return
-        val (gs, anns) = g.update(f.pos, f.speedKmh)
-        progressM = gs.progressM; curPos = f.pos
-        anns.forEach { a ->
-            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(a.text) }, 450) } else speak(a.text)
-        }
+    /** 단속카메라(속도별 첫 안내 거리): 길 안내 중이든 그냥 주행 중이든 GPS마다 확인한다.
+     *  (전에는 길 안내 중에만 확인해서, 목적지 없이 달리면 카메라 안내가 전혀 나오지 않았음) */
+    private fun camTick(f: Simulator.SimFix) {
         camEngine?.onFix(Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs))?.forEach { a ->
             val first = activeCam?.id != a.camera.id
             fx.play(if (first && a.camera.schoolZone) "school_zone" else "cam_approach")      // 띵동 → 음성
@@ -240,6 +258,39 @@ class MainActivity : ComponentActivity(), NaviActions {
             val d = Route.dist(f.pos, LatLon(c.lat, c.lon))
             if (d > activeCamDist + 20 || d < 8) { activeCam = null; activeCamDist = Double.MAX_VALUE } else activeCamDist = minOf(activeCamDist, d)
         }
+    }
+    private fun camChip() {
+        st.cameraChip = activeCam?.let { "${if (it.limitKmh > 0) "단속" else "신호"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
+        st.cameraAlert = activeCam != null
+    }
+    /** 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게 */
+    private fun speedBeep(f: Simulator.SimFix, lim: Int?) {
+        // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
+        val over0 = if (activeCam?.schoolZone == true) 0 else prefs.speedOver
+        if (prefs.speedBeep && lim != null && f.speedKmh > lim + over0 + 0.5) {
+            val over = (f.speedKmh - lim) / lim
+            val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
+        }
+    }
+    /** 목적지 없이 주행: 지도 따라가기 + 속도·단속카메라 */
+    private fun freeDrive(f: Simulator.SimFix) {
+        navi.drive(f.pos, if (f.headingDeg.isNaN()) 0.0 else f.headingDeg)
+        camTick(f); camChip()
+        st.speed = f.speedKmh.roundToInt(); st.limit = activeCam?.limitKmh?.takeIf { it > 0 }
+        speedBeep(f, st.limit)
+    }
+
+    private fun tick(f: Simulator.SimFix, inTunnel: Boolean = false) {
+        val r = route ?: return; val g = guidance ?: return
+        val (gs, anns) = g.update(f.pos, f.speedKmh)
+        progressM = gs.progressM; curPos = f.pos
+        anns.forEach { a ->
+            if (prefs.guideItems == "cam" && a.instruction.sign != 4) return@forEach   // 단속 정보만: 회전 안내는 말하지 않음(화면에는 표시)
+            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(a.text) }, 450) } else speak(a.text)
+        }
+        camTick(f)
         // 화면 값
         st.speed = f.speedKmh.roundToInt(); st.limit = activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit   // 단속카메라 제한속도가 가장 정확
         gs.next?.let { n ->
@@ -256,29 +307,21 @@ class MainActivity : ComponentActivity(), NaviActions {
                 st.thenStreet = nextAfter.street.ifBlank { nextAfter.action }
             } else st.thenSign = null
         }
-        val mins = (gs.remainingS / 60.0).roundToInt()
+        val mins = (gs.remainingS / 60.0).roundToInt(); lastRemainS = gs.remainingS; liveTrafficCheck()
         val cal = Calendar.getInstance().apply { add(Calendar.SECOND, gs.remainingS) }
         val h = cal.get(Calendar.HOUR_OF_DAY)
         st.eta = "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${"%02d".format(cal.get(Calendar.MINUTE))}"
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
-        st.cameraChip = activeCam?.let { "${if (it.limitKmh > 0) "단속" else "신호"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
-        st.cameraAlert = activeCam != null
+        camChip()
         if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this)
             if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 5000) }
         // 알림 (뒤로 가 있어도 다음 안내가 보이게)
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
-        if (st.guiding && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
-        st.arrived = gs.arrived
-        // 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게
-        val lim = activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit
-        if (prefs.speedBeep && lim != null && f.speedKmh > lim + 1) {
-            val over = (f.speedKmh - lim) / lim
-            val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
-        }
-        checkOffRoute(f, gs, inTunnel)
-        navi.follow(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)
+        if (st.guiding && !gs.arrived && !st.arrived && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
+        st.arrived = st.arrived || gs.arrived
+        speedBeep(f, activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit)
+        if (!st.arrived) checkOffRoute(f, gs, inTunnel)   // 도착한 뒤에는 목적지로 다시 찾지 않음
+        navi.drive(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)   // 부드럽게 이어서 이동
         val t = System.currentTimeMillis()
         if (t - lastRouteDraw > 400) {
             lastRouteDraw = t
@@ -299,7 +342,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (loc.hasAccuracy() && loc.accuracy > 3000f) return
         approxPos = LatLon(loc.latitude, loc.longitude); st.approx = true
         Log.i("ELVIA", "APPROX location from $how acc=${if (loc.hasAccuracy()) loc.accuracy.roundToInt() else -1}")
-        if (!st.guiding) { navi.showIdle(approxPos!!); updateAddress(approxPos!!) }
+        if (!st.guiding && lastFix == null) { navi.showIdle(approxPos!!); updateAddress(approxPos!!) }   // GPS를 한 번이라도 잡았으면 대략 위치로 지도를 튀게 하지 않음
     }
 
     private fun startGps() {
@@ -308,7 +351,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7); return
         }
         runCatching {
-            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, { loc -> onLocation(loc) }, android.os.Looper.getMainLooper())
+            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, gpsListener, android.os.Looper.getMainLooper())
             Log.i("ELVIA", "GPS on")
         }.onFailure { Log.w("ELVIA", "GPS unavailable: $it") }
         // GPS를 잡기 전에도 대략 위치가 보이게: 마지막으로 알던 위치, Wi-Fi·기지국 위치
@@ -320,7 +363,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         runCatching {
             if (lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER))
-                lm.requestLocationUpdates(android.location.LocationManager.NETWORK_PROVIDER, 5000L, 0f, { loc -> onApprox(loc, "network") }, android.os.Looper.getMainLooper())
+                lm.requestLocationUpdates(android.location.LocationManager.NETWORK_PROVIDER, 5000L, 0f, netListener, android.os.Looper.getMainLooper())
             else Log.i("ELVIA", "network location off")
         }.onFailure { Log.w("ELVIA", "network location unavailable: $it") }
     }
@@ -343,14 +386,22 @@ class MainActivity : ComponentActivity(), NaviActions {
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
         lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false; st.gpsFix = true; st.approx = false
-        if (st.guiding && sim == null) tick(f) else if (!st.guiding) navi.showIdle(f.pos, f.headingDeg)
+        if (st.guiding && sim == null) tick(f) else if (!st.guiding) freeDrive(f)
         updateAddress(f.pos)
     }
 
     /** GPS 가 2초 넘게 끊기면(터널·지하차도) 경로를 따라 마지막 속도로 위치를 이어서 추정 */
+    // 위치 리스너는 필드로 들고 있다가 화면이 사라지면 해제(지도 받은 뒤 다시 만들 때 옛 화면이 계속 위치를 받지 않게)
+    private val gpsListener = android.location.LocationListener { loc -> onLocation(loc) }
+    private val netListener = android.location.LocationListener { loc -> onApprox(loc, "network") }
+    private var nightCheckAt = 0L
     private val gpsWatch = object : Runnable {
         override fun run() {
             ui.postDelayed(this, 500)
+            // 주야간 '자동': 1분마다 시간 확인, 바뀌면 지도 색 전환
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - nightCheckAt > 60_000) { nightCheckAt = nowMs
+                if (prefs.dayNight == "auto" && !intent.hasExtra("night")) { val n = autoNight(); if (n != st.night && mapReady) { st.night = n; reloadMapNow() } } }
             if (!st.guiding || sim != null || lastGpsAt == 0L) return
             val r = route ?: return; val g = guidance ?: return
             val gap = System.currentTimeMillis() - lastGpsAt
@@ -422,7 +473,10 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         // 도로망이 없으면 눈에 보이게 알린다(전에는 보이지 않는 곳에만 적혀 반응이 없어 보였음)
         val rr = rerouter ?: run { st.searching = true; st.searchMsg = "지도 데이터(도로망)를 다 받은 뒤에 경로를 계산할 수 있어요."; speak("지도 데이터를 다 받은 뒤에 안내할 수 있어요."); return }
-        st.searching = false; st.rerouting = true
+        // 위치를 전혀 모르면(서울시청에서 출발하는 엉뚱한 경로 대신) 위치를 잡을 때까지 기다리라고 알림
+        if (lastFix == null && approxPos == null && !intent.getBooleanExtra("simdrive", false)) {
+            st.searching = true; st.searchMsg = "아직 내 위치를 모르겠어요. GPS가 잡히면 다시 골라 주세요."; speak("내 위치를 잡은 뒤에 안내할게요."); return }
+        st.searching = false; st.rerouting = true; rr.mode = elvia.navi.routing.RouteMode.RECOMMEND; val gen = ++routeGen
         val from = here(); val hd = lastFix?.headingDeg ?: -1.0
         Thread {
             val t = System.currentTimeMillis()
@@ -431,8 +485,9 @@ class MainActivity : ComponentActivity(), NaviActions {
             val ms = System.currentTimeMillis() - t
             Log.i("ELVIA", "ROUTE source=${if (online != null) "naver-traffic" else "on-device"} (${directions.lastError})")
             ui.post {
+                if (gen != routeGen) return@post
                 st.rerouting = false
-                if (route == null) { speak("경로를 찾지 못했어요."); Log.w("ELVIA", "ROUTE failed to ${r.name}"); return@post }
+                if (route == null) { st.searching = true; st.searchMsg = "${r.name}까지 경로를 찾지 못했어요."; speak("경로를 찾지 못했어요."); Log.w("ELVIA", "ROUTE failed to ${r.name}"); return@post }
                 Log.i("ELVIA", "ROUTE to ${r.name}: ${route.length.roundToInt()} m in $ms ms")
                 places.addRecent(elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address), System.currentTimeMillis(),
                     Calendar.getInstance().get(Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -443,7 +498,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 destName = r.name
                 speak(if (online != null) "${r.name}까지 실시간 교통 정보로 안내를 시작합니다." else "${r.name}까지 안내를 시작합니다.")
                 startGuidance(route, intent.getFloatExtra("speedup", 1f).toDouble())
-                navi.setTraffic(route, online?.traffic ?: emptyList())
+                setTraffic(route, online?.traffic ?: emptyList())
             }
         }.start()
     }
@@ -524,7 +579,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun downloadData() {
         if (st.dlBusy) return; st.dlBusy = true
         Thread {
-            val ok = kr.elvia.navi.data.MapData(filesDir).download { label, got, total ->
+            val ok = kr.elvia.navi.data.MapData(mapDir ?: filesDir).download { label, got, total ->
                 ui.post { st.dlText = "$label  ${got / 1_000_000} / ${total / 1_000_000} MB"; st.dlProgress = if (total > 0) got.toFloat() / total else 0f }
             }
             ui.post { st.dlBusy = false; if (ok) { st.needData = ""; recreate() } else st.dlText = "받기가 멈췄어요. 인터넷을 확인하고 다시 눌러 주세요 (받은 부분부터 이어받아요)." }
@@ -551,20 +606,22 @@ class MainActivity : ComponentActivity(), NaviActions {
         else if (gs.offRouteM <= 8) lastOther = false
         val ds = supervisor.on(elvia.navi.ai.NaviEvent.Tick(now, f.speedKmh, gs.offRouteM, st.guiding, onOtherRoad = lastOther, inTunnel = inTunnel || st.gpsLost))
         if (ds.any { it is elvia.navi.ai.Decision.DoReroute } && !st.rerouting) {
-            st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return
+            st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return; val gen = ++routeGen
             Log.i("ELVIA", "REROUTE trigger off=${gs.offRouteM.roundToInt()} m otherRoad=$lastOther")
             fx.play("reroute")
             Thread {
                 val t = System.currentTimeMillis()
                 val online = if (keys.hasNaver) runCatching { directions.route(pos, d) }.getOrNull() else null
                 val nr = online?.route ?: runCatching { rr.reroute(pos, hd, d) }.getOrNull()
+                val nl0 = nr?.let { runCatching { rr.annotateLimits(it) }.getOrDefault(it) }   // 무거운 제한속도 붙이기는 뒤에서
                 val ms = System.currentTimeMillis() - t
                 ui.post {
+                    if (gen != routeGen || !st.guiding) return@post   // 그 사이 안내를 끝냈거나 새 경로를 골랐으면 버림
                     st.rerouting = false
                     if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
                     Log.i("ELVIA", "REROUTE done in $ms ms: ${nr.length.roundToInt()} m, ${nr.instructions.size} instructions")
-                    val nl = rr.annotateLimits(nr); route = nl; guidance = GuidanceEngine(nl); progressM = 0.0; drPos = null; sim?.follow(nl)
-                    navi.setRoute(emptyList(), nr.coords); navi.setTraffic(nr, online?.traffic ?: emptyList())
+                    val nl = nl0 ?: nr; route = nl; guidance = GuidanceEngine(nl); progressM = 0.0; drPos = null; sim?.follow(nl)
+                    navi.setRoute(emptyList(), nr.coords); setTraffic(nr, online?.traffic ?: emptyList())
                     speak("경로를 다시 찾았습니다.")
                 }
             }.start()
@@ -574,6 +631,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun fmt(d: Double): Pair<String, String> =
         if (d >= 1000) "%.1f".format(d / 1000) to "km" else ((d / 10).roundToInt() * 10).toString() to "m"
 
+    private fun applyVoice() {
+        val n = prefs.voiceName; if (n.isBlank()) { runCatching { tts?.defaultVoice?.let { if (it.locale.language == "ko") tts?.voice = it } }; return }
+        runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
+    }
     private fun speak(text: String) {
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
         tts?.speak(text, TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, text.hashCode().toString())
@@ -584,8 +645,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun zoomOut() { navi.zoom = (navi.currentZoom() - 0.5).coerceAtLeast(10.0); navi.applyZoom() }
     override fun north() { setting("northUp", (!prefs.northUp).toString()) }
     override fun recenter() { navi.recenter(); st.following = true }
-    override fun toggle3d() { st.mode3d = !st.mode3d; applyMode(); navi.applyView(); navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) }; navi.applyView() } }   // 기울기는 즉시, 스타일을 다 불러오면 한 번 더
-    override fun endGuidance() { st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop(); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
+    // 3D/2D: 지도를 다시 불러오지 않고 기울기와 건물 입체만 바꿈(즉시). 설정에도 저장
+    override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d; st.settingsRev++; applyMode(); navi.applyView() }
+    override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
+        st.viaMode = false; st.searching = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
+        activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
     //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──
     private var recognizer: android.speech.SpeechRecognizer? = null
@@ -805,27 +869,28 @@ class MainActivity : ComponentActivity(), NaviActions {
             "via" -> { st.viaMode = true; st.searching = true; st.searchMsg = "들를 곳을 검색하세요" }
         }
     }
-    override fun closePanels() { st.nearbyTitle = ""; st.nearby = emptyList(); st.routeOptions = emptyList(); optionRoutes = emptyList() }
+    override fun closePanels() { st.nearbyTitle = ""; st.nearby = emptyList(); st.routeOptions = emptyList(); opts = emptyList() }
     override fun pickNearby(r: kr.elvia.navi.data.SearchResult) { closePanels(); addVia(r) }
 
     /** 들를 곳 추가: 지금 위치 → 경유지 → 원래 목적지 */
     private fun addVia(v: kr.elvia.navi.data.SearchResult) {
         val d = dest ?: run { pick(v); return }; val rr = rerouter ?: return
         val from = curPos ?: here(); val hd = if (sim != null) -1.0 else lastFix?.headingDeg ?: -1.0
-        st.rerouting = true
+        st.rerouting = true; val gen = ++routeGen
         Thread {
             val via = LatLon(v.lat, v.lon)
             val online = if (keys.hasNaver) runCatching { directions.route(from, d, via = via) }.getOrNull() else null
-            val nr = online?.route ?: runCatching {
-                val a = rr.router.route(from.lat, from.lon, via.lat, via.lon, hd); val b = rr.router.route(via.lat, via.lon, d.lat, d.lon)
+            val nr = (online?.route ?: runCatching {
+                val a = rr.router.route(from.lat, from.lon, via.lat, via.lon, hd, rr.mode); val b = rr.router.route(via.lat, via.lon, d.lat, d.lon, mode = rr.mode)
                 if (a != null && b != null) rr.join(a, b) else null
-            }.getOrNull()
+            }.getOrNull()).let { x -> x?.let { runCatching { rr.annotateLimits(it) }.getOrDefault(it) } }
             ui.post {
+                if (gen != routeGen) return@post
                 st.rerouting = false
                 if (nr == null) { speak("${v.name}을 경유하는 경로를 찾지 못했어요."); return@post }
                 Log.i("ELVIA", "VIA ${v.name}: ${nr.length.roundToInt()} m")
                 speak("${v.name}을 경유합니다.")
-                startGuidanceKeepingDest(rr.annotateLimits(nr), d, online?.traffic ?: emptyList())
+                startGuidanceKeepingDest(nr, d, online?.traffic ?: emptyList())
             }
         }.start()
     }
@@ -833,39 +898,96 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun startGuidanceKeepingDest(r: Route, d: LatLon, traffic: List<kr.elvia.navi.data.Traffic>) {
         if (sim != null) { route = r; guidance = GuidanceEngine(r); progressM = 0.0; sim?.follow(r); navi.setRoute(emptyList(), r.coords) }
         else startGuidance(r, 1.0)
-        dest = d; navi.setTraffic(r, traffic)
+        dest = d; setTraffic(r, traffic)
     }
 
-    /** 경로 고르기: 추천·빠른·편한·무료 (네이버 1회 호출), 키 없으면 기기 안 경로 1개 */
+    /** 실시간 교통(네이버 키)과 기기 안 계산을 합친 경로 후보 하나 */
+    private class Opt(val name: String, val route: Route, val timeS: Int, val toll: Int?, val traffic: List<kr.elvia.navi.data.Traffic>, val mode: elvia.navi.routing.RouteMode?, val naver: String?)
+    private var opts: List<Opt> = emptyList()
+    private fun hm(s: Int): String { val m = (s / 60.0).roundToInt(); return if (m >= 60) "${m / 60}시간 ${m % 60}분" else "${m}분" }
+
+    /** 경로 고르기: 기기 안에서 추천·큰길 우선·거리 우선·무료 우선·고속도로 회피를 계산(인터넷 없이),
+     *  네이버 키가 있으면 실시간 추천·빠른 길·편한 길·무료·자동차전용 회피를 더한다. 같은 길은 하나로 합치고 첫 경로와 비교해 보여 줌 */
     private fun routeOptions() {
-        val d = dest ?: return; val from = curPos ?: here()
-        if (!keys.hasNaver) { st.routeOptions = listOf(kr.elvia.navi.ui.RouteChoice("현재 경로", "다른 경로는 네이버 지도 키를 넣으면 볼 수 있어요")); return }
-        st.rerouting = true
+        val d = dest ?: return; val from = curPos ?: here(); val rr = rerouter
+        val hd = if (sim != null) -1.0 else lastFix?.headingDeg ?: -1.0
+        st.rerouting = true; st.routeOptions = emptyList(); val gen = ++routeGen
         Thread {
-            val list = directions.routes(from, d, listOf("traoptimal", "trafast", "tracomfort", "traavoidtoll"))
+            val list = ArrayList<Opt>()
+            if (keys.hasNaver) runCatching {
+                val names = mapOf("traoptimal" to "실시간 추천", "trafast" to "빠른 길", "tracomfort" to "편한 길", "traavoidtoll" to "무료 우선", "traavoidcaronly" to "자동차전용 회피")
+                directions.routes(from, d, listOf("traoptimal", "trafast", "tracomfort", "traavoidtoll", "traavoidcaronly")).forEach { o ->
+                    list += Opt(names[o.option] ?: o.option, o.route, o.durationS, o.tollFare, o.traffic, null, o.option) }
+            }
+            if (rr != null) rr.router.routes(from.lat, from.lon, d.lat, d.lon, hd).forEach { (m, r) ->
+                list += Opt(if (keys.hasNaver) "${m.label}(기기)" else m.label, r, r.totalTimeS, null, emptyList(), m, null) }
+            // 거의 같은 길(거리 1% 안, 시간 1분 안)은 하나만
+            val uniq = ArrayList<Opt>()
+            for (o in list) if (uniq.none { Math.abs(it.route.length - o.route.length) < it.route.length * 0.01 && Math.abs(it.timeS - o.timeS) < 60 }) uniq += o
+            val annotated = uniq.map { o -> if (o.naver != null && rr != null) Opt(o.name, runCatching { rr.annotateLimits(o.route) }.getOrDefault(o.route), o.timeS, o.toll, o.traffic, null, o.naver) else o }
             ui.post {
-                st.rerouting = false; optionRoutes = list
-                val names = mapOf("traoptimal" to "추천", "trafast" to "빠른 길", "tracomfort" to "편한 길", "traavoidtoll" to "무료 도로")
-                st.routeOptions = if (list.isEmpty()) listOf(kr.elvia.navi.ui.RouteChoice("현재 경로", "다른 경로를 찾지 못했어요 (${directions.lastError})"))
-                    else list.map { o -> val m = o.durationS / 60
-                        kr.elvia.navi.ui.RouteChoice(names[o.option] ?: o.option, "${if (m >= 60) "${m / 60}시간 ${m % 60}분" else "${m}분"} · ${"%.1f".format(o.route.length / 1000)}km · 통행료 ${"%,d".format(o.tollFare)}원") }
-                Log.i("ELVIA", "ROUTE OPTIONS ${st.routeOptions.joinToString { it.label + " " + it.detail }}")
+                if (gen != routeGen) return@post
+                st.rerouting = false; opts = annotated
+                val base = annotated.firstOrNull()
+                st.routeOptions = if (annotated.isEmpty()) listOf(kr.elvia.navi.ui.RouteChoice("경로 없음", "다른 경로를 찾지 못했어요${if (keys.hasNaver) " (${directions.lastError})" else ""}"))
+                    else annotated.mapIndexed { i, o ->
+                        val km = o.route.length / 1000
+                        val cmp = if (i == 0 || base == null) "가장 먼저 추천" else {
+                            val dm = ((o.timeS - base.timeS) / 60.0).roundToInt(); val dk = km - base.route.length / 1000
+                            "${if (dm >= 0) "+" else ""}${dm}분 · ${if (dk >= 0) "+" else ""}${"%.1f".format(dk)}km" }
+                        kr.elvia.navi.ui.RouteChoice(o.name, "${"%.1f".format(km)}km${o.toll?.let { " · 통행료 ${"%,d".format(it)}원" } ?: ""}", hm(o.timeS), cmp, o.naver != null)
+                    }
+                Log.i("ELVIA", "ROUTE OPTIONS ${st.routeOptions.joinToString { it.label + " " + it.time + " " + it.detail }}")
             }
         }.start()
     }
     override fun pickRouteOption(i: Int) {
-        val o = optionRoutes.getOrNull(i); val d = dest; closePanels()
+        val o = opts.getOrNull(i); val d = dest; closePanels()
         if (o == null || d == null) return
-        speak("${mapOf("traoptimal" to "추천", "trafast" to "빠른", "tracomfort" to "편한", "traavoidtoll" to "무료 도로").getOrDefault(o.option, "")} 경로로 안내합니다.")
-        startGuidanceKeepingDest(rerouter?.annotateLimits(o.route) ?: o.route, d, o.traffic)
+        o.mode?.let { rerouter?.mode = it; prefs.routeMode = it.name }
+        speak("${o.name.substringBefore("(")} 경로로 안내합니다.")
+        routeGen++
+        startGuidanceKeepingDest(o.route, d, o.traffic)
     }
+
+    /** 경로선 위 실시간 교통 색 (설정에서 끌 수 있음). 지도를 다시 불러와도 되살리려고 기억해 둠 */
+    private var lastTraffic: Pair<Route, List<kr.elvia.navi.data.Traffic>>? = null
+    private fun setTraffic(r: Route, segs: List<kr.elvia.navi.data.Traffic>) {
+        lastTraffic = r to segs
+        navi.setTraffic(r, if (prefs.showTraffic) segs else emptyList())
+    }
+
+    /** 실시간 교통으로 더 빠른 길이 생겼는지 5분마다 확인 (네이버 키 + 설정 켬일 때만). 3분 이상 빠르면 바꾸고 알림 */
+    private fun liveTrafficCheck() {
+        if (!prefs.liveReroute || !keys.hasNaver || !st.guiding || st.arrived || st.rerouting) return
+        val now = System.currentTimeMillis(); if (now - liveCheckAt < 5 * 60_000) return; liveCheckAt = now
+        val d = dest ?: return; val pos = curPos ?: return; val remain = guidance?.let { st.remain } ?: return
+        val curS = lastRemainS; val gen = routeGen; val rr = rerouter
+        Thread {
+            val o = runCatching { directions.route(pos, d) }.getOrNull() ?: return@Thread
+            if (curS <= 0 || o.durationS > curS - 180) return@Thread
+            val nl = rr?.let { runCatching { it.annotateLimits(o.route) }.getOrNull() } ?: o.route
+            ui.post {
+                if (gen != routeGen || !st.guiding) return@post
+                routeGen++
+                route = nl; guidance = GuidanceEngine(nl); progressM = 0.0; drPos = null
+                navi.setRoute(emptyList(), nl.coords); setTraffic(nl, o.traffic)
+                speak("교통 상황이 바뀌어 ${((curS - o.durationS) / 60.0).roundToInt()}분 빠른 길로 바꿨어요.")
+                Log.i("ELVIA", "LIVE REROUTE ${curS}s -> ${o.durationS}s ($remain)")
+            }
+        }.start()
+    }
+    private var lastRemainS = 0
 
     // ── 설정 ──
     override fun showSettings(show: Boolean) { st.showSettings = show }
     override fun settingValue(key: String): String = when (key) {
-        "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
-        "guideVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.guideVolume) }!!
-        "warnVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.warnVolume) }!!
+        "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "carIcon" -> prefs.carIcon; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
+        "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
+        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
+        "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
+        "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString()
+        "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
         "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "panelAlpha" -> prefs.panelAlpha
         else -> ""
@@ -876,8 +998,22 @@ class MainActivity : ComponentActivity(), NaviActions {
             "theme" -> { prefs.theme = value; themeName = value; reloadMap = true }
             "routeColor" -> { prefs.routeColor = value; navi.routeColor = value; reloadMap = true }
             "dayNight" -> { prefs.dayNight = value; st.night = autoNight(); reloadMap = true }
-            "mode3d" -> { prefs.mode3d = value == "true"; st.mode3d = prefs.mode3d; applyMode(); reloadMap = true }
-            "guideVolume" -> { prefs.guideVolume = value.toFloat(); speak("안내 음량입니다.") }
+            "mode3d" -> { prefs.mode3d = value == "true"; st.mode3d = prefs.mode3d; applyMode(); navi.applyView() }
+            // 지도 뷰모드: 3D / 2D / 정북 고정(2D + 북쪽 위)
+            "viewMode" -> { prefs.northUp = value == "north"; prefs.mode3d = value == "3d"; st.mode3d = prefs.mode3d; st.northUp = prefs.northUp; navi.northUp = prefs.northUp
+                applyMode(); navi.recenter(); st.following = true }
+            "buildings3d" -> { prefs.buildings3d = value == "true"; applyMode() }
+            "showTraffic" -> { prefs.showTraffic = value == "true"; lastTraffic?.let { (r, segs) -> if (r === route) navi.setTraffic(r, if (prefs.showTraffic) segs else emptyList()) } }
+            "guideItems" -> prefs.guideItems = value
+            "liveReroute" -> prefs.liveReroute = value == "true"
+            "camLow" -> { prefs.camLow = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camMid" -> { prefs.camMid = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
+            "camHigh" -> { prefs.camHigh = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
+            "speedOver" -> { prefs.speedOver = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
+            "textScale" -> { prefs.textScaleF = value.toFloat(); navi.textScale = prefs.textScale(); reloadMap = true }
+            "speechRate" -> { prefs.speechRate = value.toFloat(); tts?.setSpeechRate(prefs.speechRate); tts?.stop(); speak("이 빠르기로 안내할게요.") }
+            "voiceName" -> { prefs.voiceName = value; applyVoice(); tts?.stop(); speak("이 목소리로 안내할게요.") }
+            "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }
             "chimeOnly" -> prefs.chimeOnly = value == "true"
@@ -887,12 +1023,13 @@ class MainActivity : ComponentActivity(), NaviActions {
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
             "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }
             "autoEnd" -> prefs.autoEnd = value == "true"
+            "carIcon" -> { prefs.carIcon = value; navi.changeCarIcon(value) }
             "panelAlpha" -> { prefs.panelAlpha = value; st.panelAlpha = value.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 1f }
             "naviWake" -> { prefs.naviWake = value == "true"; if (prefs.naviWake) wakeSchedule(500) else wakeStop() }
         }
         st.settingsRev++
         Log.i("ELVIA", "SETTING $key=$value")
-        if (reloadMap) navi.load(styleKey()) { route?.let { navi.setRoute(emptyList(), it.coords) } ?: navi.showIdle(here()) }
+        if (reloadMap) reloadMapNow()
     }
 
     override fun onStart() { super.onStart(); mapView.onStart() }
@@ -900,6 +1037,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onPause() { wakeVisible = false; wakeStop(); mapView.onPause(); super.onPause() }
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
-    override fun onDestroy() { ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
+    override fun onDestroy() {
+        runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
+        sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }

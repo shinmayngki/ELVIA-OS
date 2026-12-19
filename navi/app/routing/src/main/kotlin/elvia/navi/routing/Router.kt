@@ -17,7 +17,12 @@ data class Snap(val edge: Int, val along: Double, val edgeLen: Double, val dist:
  * - 비용: 이동 시간(초) + 회전 비용 (좌회전 8초, 우회전 3초, 유턴 금지)
  * - 출발점은 진행 방향과 맞는 도로로 붙임 (반대 차로로 잘못 붙지 않게)
  */
+/** 경로 종류: 추천(시간) · 큰길 우선 · 거리 우선 · 무료(유료도로 피함) · 고속도로 피함 */
+enum class RouteMode(val label: String) { RECOMMEND("추천"), MAIN_ROAD("큰길 우선"), SHORTEST("거리 우선"), FREE("무료 우선"), NO_HIGHWAY("고속도로 회피") }
+
 class Router(val g: RoadGraph) {
+    /** 지금 계산에 쓰는 경로 종류 (route(mode=…) 가 잠깐 바꿨다 되돌림) */
+    private var mode = RouteMode.RECOMMEND
     // 탐색용 배열은 처음 경로를 찾을 때 만듦 (앱 시작을 빠르게)
     private val dist by lazy { FloatArray(g.edgeCount) }; private val prev by lazy { IntArray(g.edgeCount) }
     private val stamp by lazy { IntArray(g.edgeCount) }; private val done by lazy { IntArray(g.edgeCount) }
@@ -71,7 +76,21 @@ class Router(val g: RoadGraph) {
         return -1
     }
 
-    private fun cost(e: Int): Float { val l = g.lengthM(e); return (l / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat() + PER_METER * l.toFloat() }
+    private fun cost(e: Int): Float {
+        val l = g.lengthM(e); val t = (l / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat(); val c = g.roadClass(e)
+        return when (mode) {
+            RouteMode.RECOMMEND -> t + PER_METER * l.toFloat()
+            // 거리 우선: 거의 거리만 (1m = 0.1, 시간은 조금만 섞어 골목 지름길 남발을 막음)
+            RouteMode.SHORTEST -> 0.1f * l.toFloat() + 0.15f * t
+            // 큰길 우선: 2차로 이하 생활도로(등급 9 이상)는 시간을 2.5배로 봄
+            RouteMode.MAIN_ROAD -> t * (if (c >= 11) 3f else if (c >= 9) 1.8f else 1f) + PER_METER * l.toFloat()
+            // 무료 우선: 유료 구간은 아주 비싸게 (다른 길이 없으면 그래도 지남)
+            RouteMode.FREE -> t * (if (g.flags(e) and 4 != 0) 20f else 1f) + PER_METER * l.toFloat()
+            RouteMode.NO_HIGHWAY -> t * (if (c <= 2) 20f else 1f) + PER_METER * l.toFloat()
+        }
+    }
+    /** A* 추정값: 남은 직선거리 × 1m 당 최소 비용 (실제보다 크지 않게) */
+    private fun hPerM(): Float = if (mode == RouteMode.SHORTEST) 0.1f else (1 / VMAX).toFloat() + PER_METER
     private fun bearingOut(e: Int): Double { val geo = g.geometry(e); val a = geo[0]; val b = geo[1]; return brg(a, b) }
     private fun bearingIn(e: Int): Double { val geo = g.geometry(e); val a = geo[geo.size - 2]; val b = geo[geo.size - 1]; return brg(a, b) }
     private fun brg(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
@@ -119,7 +138,7 @@ class Router(val g: RoadGraph) {
                 if (stamp[f] != gen || nd < dist[f]) {
                     dist[f] = nd; prev[f] = e; stamp[f] = gen
                     val dT = RoadGraph.meters(g.lat(tf), g.lon(tf), tLat, tLon)
-                    val h = (dT / VMAX).toFloat() + PER_METER * dT.toFloat()
+                    val h = hPerM() * dT.toFloat()
                     heap.push(f, nd + h)
                 }
             }
@@ -128,7 +147,23 @@ class Router(val g: RoadGraph) {
     }
 
     /** 위치 → 위치 경로를 길안내용 Route 로 */
-    fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0): Route? {
+    @Synchronized   // 탐색 배열을 함께 쓰므로 한 번에 하나만 (재탐색·경유지·경로 선택이 겹쳐도 안전)
+    fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0, mode: RouteMode = RouteMode.RECOMMEND): Route? {
+        val old = this.mode; this.mode = mode
+        try { return routeNow(fromLat, fromLon, toLat, toLon, heading) } finally { this.mode = old }
+    }
+
+    /** 여러 종류를 한 번에. 같은 길이 나오면 하나로 합침 */
+    fun routes(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0, modes: List<RouteMode> = RouteMode.values().toList()): List<Pair<RouteMode, Route>> {
+        val out = ArrayList<Pair<RouteMode, Route>>()
+        for (m in modes) {
+            val r = runCatching { route(fromLat, fromLon, toLat, toLon, heading, m) }.getOrNull() ?: continue
+            out += m to r
+        }
+        return out
+    }
+
+    private fun routeNow(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double): Route? {
         // 도로에서 조금 떨어진 곳(건물 안, 광장)도 가까운 도로로: 60m → 200m → 500m 넓혀 가며
         val a = snapWide(fromLat, fromLon, heading) ?: return null
         val b = snapWide(toLat, toLon) ?: return null

@@ -86,7 +86,7 @@ class CameraAlertEngine(
             val st = active[cam.id]
             if (st == null) {
                 if (!ahead || fix.speedKmh < 3.0) continue  // 정차 중엔 새로 시작하지 않음
-                val band = settings.bandFor(avgSpeed)
+                val band = if (settings.bandByLimit && cam.limitKmh > 0) settings.bandFor(cam.limitKmh.toDouble()) else settings.bandFor(avgSpeed)
                 if (dist - lead(fix) > band.firstAlertMeters) continue
                 // 처음 안내 거리 안으로 들어온 순간: 이미 지난 단계는 건너뛴다
                 val stages = settings.stagesFrom(band.firstAlertMeters)

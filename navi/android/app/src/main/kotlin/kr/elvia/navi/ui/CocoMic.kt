@@ -49,6 +49,13 @@ private val GREY = ColorMatrix().apply { setToSaturation(0f) }
 fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val listening = st.voice == 1
     val lit = st.voice == 1 || st.voice == 2           // 찾는 중에도 불빛은 유지(천천히)
+    // 대기 중에는 애니메이션을 만들지 않음(매 프레임 다시 그려 약한 GPU에서 지도·버튼이 굼떠지던 문제)
+    if (!lit) { Canvas(m.size(72.dp).clip(CircleShape).clickable(onClick = a::mic)
+            .semantics { contentDescription = "COCO 음성 목적지 검색" }
+            .drawWithContent { drawIntoCanvas { c ->
+                c.saveLayer(Rect(Offset.Zero, size), Paint().apply { colorFilter = ColorFilter.colorMatrix(GREY); alpha = 0.92f })
+                drawContent(); c.restore() } }) { coco(false, false, 0f, 0f, 0f) }
+        return }
     val clock = rememberInfiniteTransition(label = "coco")
     val spin by clock.animateFloat(0f, 360f, infiniteRepeatable(tween(if (listening) 2600 else 6000, easing = LinearEasing)), label = "spin")
     val phase by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "phase")

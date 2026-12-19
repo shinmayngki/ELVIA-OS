@@ -20,20 +20,45 @@ class Settings(ctx: Context) {
     var northUp: Boolean get() = p.getBoolean("northUp", false); set(v) = p.edit().putBoolean("northUp", v).apply()        // 지도 회전 안 함 (북쪽 위)
     var textSize: String get() = p.getString("textSize", "normal")!!; set(v) = p.edit().putString("textSize", v).apply()   // small/normal/large/xlarge
     var showLimit: Boolean get() = p.getBoolean("showLimit", true); set(v) = p.edit().putBoolean("showLimit", v).apply()   // 제한속도 표지
+    var carIcon: String get() = p.getString("carIcon", "car-arrow-glow") ?: "car-arrow-glow"; set(v) = p.edit().putString("carIcon", v).apply()   // 내 차 아이콘
     var panelAlpha: String get() = p.getString("panelAlpha", "0.7") ?: "0.7"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
     var naviWake: Boolean get() = p.getBoolean("gilWake", false); set(v) = p.edit().putBoolean("gilWake", v).apply()      // 선택: "코코"로 부르기 (기본은 비서 "엘비아"로 통일)
-    var autoEnd: Boolean get() = p.getBoolean("autoEnd", false); set(v) = p.edit().putBoolean("autoEnd", v).apply()       // 도착하면 안내 자동 종료
+    var autoEnd: Boolean get() = p.getBoolean("autoEnd", true); set(v) = p.edit().putBoolean("autoEnd", v).apply()        // 도착하면 안내 자동 종료 (말과 맞게 기본 켬)
+    // 단속카메라 첫 안내 거리: 카메라 제한속도별 (50 미만 / 50~80 / 80 이상)
+    var camLow: Int get() = p.getInt("camLow", 300); set(v) = p.edit().putInt("camLow", v).apply()
+    var camMid: Int get() = p.getInt("camMid", 600); set(v) = p.edit().putInt("camMid", v).apply()
+    var camHigh: Int get() = p.getInt("camHigh", 1000); set(v) = p.edit().putInt("camHigh", v).apply()
+    /** 과속 경고음 기준: 제한속도보다 이만큼(km/h) 넘으면. 0 = 즉시. 어린이보호구역은 항상 즉시 */
+    var speedOver: Int get() = p.getInt("speedOver", 3); set(v) = p.edit().putInt("speedOver", v).apply()
+    /** 지도 글자 배율 0.8~1.6 (막대로 조절) */
+    var textScaleF: Float get() = p.getFloat("textScaleF", textScaleOld()); set(v) = p.edit().putFloat("textScaleF", v).apply()
+    /** 안내 음성 이름("" = 기기 기본), 말 빠르기 0.7~1.5 */
+    var voiceName: String get() = p.getString("voiceName", "") ?: ""; set(v) = p.edit().putString("voiceName", v).apply()
+    var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
+    var buildings3d: Boolean get() = p.getBoolean("buildings3d", true); set(v) = p.edit().putBoolean("buildings3d", v).apply()
+    var showTraffic: Boolean get() = p.getBoolean("showTraffic", true); set(v) = p.edit().putBoolean("showTraffic", v).apply()
+    /** 안내 항목: basic = 길 안내 + 단속, cam = 단속 정보만(회전 안내는 말하지 않음) */
+    var guideItems: String get() = p.getString("guideItems", "basic") ?: "basic"; set(v) = p.edit().putString("guideItems", v).apply()
+    /** 네이버 키가 있을 때 5분마다 실시간 교통으로 더 빠른 길을 찾아 바꿈 */
+    var liveReroute: Boolean get() = p.getBoolean("liveReroute", true); set(v) = p.edit().putBoolean("liveReroute", v).apply()
+    /** 최근 고른 경로 종류 (기기 안 계산) */
+    var routeMode: String get() = p.getString("routeMode", "RECOMMEND") ?: "RECOMMEND"; set(v) = p.edit().putString("routeMode", v).apply()
 
-    fun textScale(): Float = when (textSize) { "small" -> 0.85f; "large" -> 1.2f; "xlarge" -> 1.4f; else -> 1f }
+    private fun textScaleOld(): Float = when (textSize) { "small" -> 0.85f; "large" -> 1.2f; "xlarge" -> 1.4f; else -> 1f }
+    fun textScale(): Float = textScaleF.coerceIn(0.8f, 1.6f)
 
-    fun cameraSettings(): CameraAlertSettings = when (cameraDistance) {
-        "near" -> CameraAlertSettings(bands = listOf(SpeedBand("저속", 40.0, 100), SpeedBand("보통", 80.0, 200), SpeedBand("고속", Double.POSITIVE_INFINITY, 300)))
-        "far" -> CameraAlertSettings(bands = listOf(SpeedBand("저속", 40.0, 300), SpeedBand("보통", 80.0, 500), SpeedBand("고속", Double.POSITIVE_INFINITY, 1000)))
-        else -> CameraAlertSettings()   // 100 / 300 / 500 m (사용자와 정한 기본)
-    }
+    /** 카메라 제한속도별 첫 안내 거리 (제한속도를 모르면 지금 속도로 구간을 고름) */
+    fun cameraSettings(): CameraAlertSettings = CameraAlertSettings(
+        bands = listOf(SpeedBand("50 미만", 50.0, camLow), SpeedBand("50~80", 80.0, camMid), SpeedBand("80 이상", Double.POSITIVE_INFINITY, camHigh)),
+        stepMeters = listOf(1000, 600, 300, 100), speedingToleranceKmh = speedOver.toDouble(), bandByLimit = true)
 
     companion object {
-        val THEMES = listOf("default" to "ELVIA 기본", "contrast" to "고대비", "simple" to "단순하게", "warm" to "따뜻한 색", "oem" to "순정", "blue" to "블루")
+        val THEMES = listOf("default" to "ELVIA 기본", "contrast" to "고대비", "simple" to "단순하게", "warm" to "따뜻한 색", "oem" to "순정", "vivid" to "선명하게", "violet" to "보라", "blue" to "블루")
+        val CAR_ICONS = listOf("car-arrow-glow" to "화살표(빛)", "car-arrow-beam" to "화살표(빔)", "car-arrow-ring" to "화살표(링)", "car-sedan" to "세단", "car-suv" to "SUV", "car-mpv" to "MPV", "car-sports" to "스포츠카")
+        val CAM_HIGH = listOf("2000" to "2km 전", "1000" to "1km 전", "500" to "500m 전")
+        val CAM_MID = listOf("1000" to "1km 전", "600" to "600m 전", "300" to "300m 전")
+        val CAM_LOW = listOf("1000" to "1km 전", "600" to "600m 전", "300" to "300m 전")
+        val SPEED_OVER = listOf("0" to "즉시", "3" to "3km/h 초과", "5" to "5km/h 초과", "10" to "10km/h 초과", "15" to "15km/h 초과", "20" to "20km/h 초과")
         val ROUTE_COLORS = listOf("" to "기본", "#19D195" to "초록", "#3B82F6" to "파랑", "#8B5CF6" to "보라", "#F59E0B" to "주황", "#22D3EE" to "하늘")
     }
 }

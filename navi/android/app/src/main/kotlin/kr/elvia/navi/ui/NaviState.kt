@@ -68,8 +68,9 @@ class NaviState {
     var routeOptions by mutableStateOf<List<RouteChoice>>(emptyList())
     var viaMode by mutableStateOf(false)                        // 검색 결과를 경유지로
     var gpsLost by mutableStateOf(false)
+    var voices by mutableStateOf<List<Pair<String, String>>>(emptyList())   // 고를 수 있는 한국어 안내 음성 (이름, 보이는 이름)
     var settingsRev by mutableStateOf(0)                        // 설정이 바뀌면 화면 다시 그림
 }
 
-/** 경로 고르기 한 줄: "추천 · 23분 · 12.4km · 통행료 0원" */
-data class RouteChoice(val label: String, val detail: String)
+/** 경로 고르기 카드: 이름 · 걸리는 시간 · 거리(통행료) · 첫 경로와 비교 */
+data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false)

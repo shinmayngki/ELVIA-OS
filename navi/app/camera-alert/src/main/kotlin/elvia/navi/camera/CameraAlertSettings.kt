@@ -29,11 +29,13 @@ data class CameraAlertSettings(
     val leadSeconds: Double = 1.2,
     /** 다른 내비 앱이 길안내 중이면 ELVIA 카메라 안내를 끈다 (중복 방지) */
     val muteWhileExternalNaviGuiding: Boolean = true,
+    /** true면 카메라 제한속도로 구간을 고름(제한속도별 안내 거리). 제한속도가 없는 카메라는 지금 속도로 */
+    val bandByLimit: Boolean = false,
 ) {
     init {
         require(bands.isNotEmpty()) { "속도 구간이 하나 이상 필요해요" }
         require(bands.zipWithNext().all { (a, b) -> a.belowKmh < b.belowKmh }) { "속도 구간은 낮은 속도부터 순서대로" }
-        require(bands.all { it.firstAlertMeters in 50..2000 }) { "안내 거리는 50~2000m" }
+        require(bands.all { it.firstAlertMeters in 50..3000 }) { "안내 거리는 50~2000m" }
     }
 
     fun bandFor(speedKmh: Double): SpeedBand = bands.first { speedKmh < it.belowKmh }

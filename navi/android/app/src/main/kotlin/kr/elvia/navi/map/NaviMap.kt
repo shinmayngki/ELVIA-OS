@@ -45,8 +45,15 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 설정의 경로 색 (비어 있으면 테마 기본) */
     var routeColor = ""
 
+    private var failListener = false
+    /** 건물 입체(3D 모드 + 설정 켬일 때만 보임) */
+    var buildings = true
+    fun showBuildings(on: Boolean) { buildings = on; runCatching { style?.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (on) Property.VISIBLE else Property.NONE)) } }
+
     fun load(themeKey: String, onReady: () -> Unit) {
-        view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") }
+        if (!failListener) { failListener = true; view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") } }   // 한 번만 등록
+        // 새 스타일을 불러오는 동안 옛 스타일을 건드리면 지도 엔진이 앱을 끔 → 다 뜰 때까지 손대지 않음
+        style = null; glide?.cancel()
         view.getMapAsync { m ->
             map = m
             if (!moveListener) { moveListener = true
@@ -65,6 +72,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
+                runCatching { s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE)) }
                 fun col(k: String, d: String): String {
                     if (routeColor.isNotBlank() && k == "line") return routeColor
                     if (routeColor.isNotBlank() && k == "case") return darker(routeColor)
@@ -86,7 +94,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 add(LineLayer("route-traffic", "traffic").withProperties(lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
                     lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
                         org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
-                s.addLayer(SymbolLayer("car", "car").withProperties(iconImage("car-arrow-glow"), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
+                s.addLayer(SymbolLayer("car", "car").withProperties(iconImage(carIcon), iconSize(1.0f), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
                 Log.i("ELVIA", "style ready: $themeKey sources=${s.sources.joinToString { it.id }} omt=${json.substringAfter("\"omt\"").take(160)}")
                 if (mapCheck) view.postDelayed({   // 지도 타일이 실제로 그려졌는지 확인 (시험할 때만: 화면 전체를 훑어 느려짐)
@@ -119,6 +127,10 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     }
 
     /** 지도 글자 크기: 모든 글자 레이어의 크기에 배율을 곱한다 */
+    /** 내 차 아이콘(지도 그림 파일 안의 이름). 바꾸면 지도를 다시 불러오지 않고 바로 적용 */
+    var carIcon = "car-arrow-glow"
+    fun changeCarIcon(name: String) { carIcon = name; runCatching { style?.getLayer("car")?.setProperties(iconImage(name)) } }
+
     /** 시험용 지도 점검 로그(인텐트 "mapcheck"일 때만) */
     var mapCheck = false
 
@@ -149,23 +161,44 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     fun currentZoom(): Double = map?.cameraPosition?.zoom ?: zoom
     fun applyZoom() {
         val p = lastPos
-        if (following && p != null) follow(p, lastRawBearing) else map?.animateCamera(CameraUpdateFactory.zoomTo(zoom), 200)
+        if (following && p != null) follow(p, lastRawBearing, 250) else map?.easeCamera(CameraUpdateFactory.zoomTo(zoom), 250)
     }
     /** 3D/2D 등 배율·기울기를 바꾼 뒤 즉시 화면에 반영(GPS 위치를 기다리지 않음) */
     fun applyView() {
         val m = map ?: return; val p = lastPos
-        if (following && p != null) { follow(p, lastRawBearing); return }
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).zoom(zoom).tilt(tilt).build()), 250)
+        if (following && p != null) { follow(p, lastRawBearing, 400); return }
+        m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).zoom(zoom).tilt(tilt).build()), 400)
     }
 
     /** 현위치 버튼: 다시 내 차를 따라간다 */
-    fun recenter() { following = true; lastPos?.let { follow(it, lastRawBearing) } }
+    fun recenter() { glide?.cancel(); following = true; lastPos?.let { follow(it, lastRawBearing, 450) } }
 
     /** 안내 전: 내 위치를 가운데쯤, 북쪽 위로 */
-    fun showIdle(pos: LatLon, heading: Double = 0.0) = follow(pos, if (heading.isNaN()) 0.0 else heading)
+    fun showIdle(pos: LatLon, heading: Double = 0.0) { glide?.cancel(); follow(pos, if (heading.isNaN()) 0.0 else heading) }
 
     /** 내 차 위치·방향으로 지도를 따라가게 (디자인처럼 차는 화면 아래쪽 약간 오른쪽) */
-    fun follow(pos: LatLon, bearing: Double) {
+    private var glide: android.animation.ValueAnimator? = null
+    private var lastDriveAt = 0L
+    /** GPS 갱신(약 1초 간격)마다 순간이동하지 않도록, 직전 위치에서 새 위치까지 다음 갱신 간격 동안 매 프레임 이어서 움직인다 */
+    fun drive(pos: LatLon, bearing: Double) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = (now - lastDriveAt).coerceIn(250L, 1200L); lastDriveAt = now
+        val from = lastPos; val fromB = lastRawBearing
+        glide?.cancel()
+        if (from == null || map == null) { follow(pos, bearing); return }
+        val far = Math.abs(from.lat - pos.lat) > 0.01 || Math.abs(from.lon - pos.lon) > 0.01   // 너무 멀면(경로 재설정·위치 튐) 바로 이동
+        if (far) { follow(pos, bearing); return }
+        val db = ((bearing - fromB + 540) % 360) - 180
+        glide = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = dt; interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { va -> val k = va.animatedFraction.toDouble()
+                follow(LatLon(from.lat + (pos.lat - from.lat) * k, from.lon + (pos.lon - from.lon) * k), (fromB + db * k + 360) % 360) }
+            start()
+        }
+    }
+
+    /** animMs>0: 버튼으로 시점을 바꿀 때 부드럽게 이동(주행 중 GPS 갱신은 0 = 즉시) */
+    fun follow(pos: LatLon, bearing: Double, animMs: Int = 0) {
         val m = map ?: return; val s = style ?: return
         val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
         s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f)
@@ -179,8 +212,9 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         val h = view.height.toDouble(); val w = view.width.toDouble()
         // 지도 영역 안에서 차 위치: 가로 720/1280, 세로 0.76 (확정 디자인 Map 기준, 창 비율 그대로)
         val left = (2 * 0.5625 * w - w).coerceAtLeast(0.0); val top = (2 * 0.76 * h - h).coerceAtLeast(0.0)
-        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
-            .zoom(zoom).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build()))
+        val cam = CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
+            .zoom(zoom).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build())
+        if (animMs > 0) m.easeCamera(cam, animMs) else m.moveCamera(cam)
         lastTarget = LatLng(pos.lat, pos.lon)
         if (dens <= 0) Log.w("ELVIA", "density?")
     }

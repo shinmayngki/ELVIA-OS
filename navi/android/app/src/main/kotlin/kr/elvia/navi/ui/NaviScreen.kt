@@ -39,6 +39,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** 확정 디자인 '01 주행 안내'. 지도 위 UI는 DesignFrame(1280×640 고정 틀)이 창에 맞춰 통째로 확대·축소한다. */
 @Composable
@@ -62,11 +63,16 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         }
         if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-        if (!st.guiding) HomePanel(st, t, actions, Modifier.offset(24.dp, 20.dp))
-        if (st.nearbyTitle.isNotBlank()) NearbyPanel(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp))
-        if (st.routeOptions.isNotEmpty()) RouteOptionsPanel(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp))
+        Fade(!st.guiding || st.searching, Modifier.offset(24.dp, 20.dp)) { HomePanel(st, t, actions, Modifier) }
+        // 목적지 없이 달릴 때도 속도·제한속도·단속카메라 (홈 패널 오른쪽)
+        if (!st.guiding && st.gpsFix && (st.speed > 0 || st.cameraChip != null)) {
+            SpeedCard(st, t, Modifier.offset(460.dp, 20.dp))
+            CameraChip(st, t, Modifier.offset(572.dp, 20.dp))
+        }
+        Fade(st.nearbyTitle.isNotBlank(), Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
+        Fade(st.routeOptions.isNotEmpty(), Modifier.align(Alignment.BottomCenter).offset(20.dp, (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -74,21 +80,29 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        if (st.showSettings) SettingsPanel(st, t, actions)
-        if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
-        if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-20).dp))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다.
         val micY = if (st.guiding) (-108).dp else (-20).dp
-        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomStart).offset(108.dp, micY))
+        Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
+        // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
+        Fade(st.showSettings, Modifier.fillMaxSize()) { SettingsPanel(st, t, actions) }
+        if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
+        if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
     }
 }
+
+/** 창이 갑자기 뜨고 사라지지 않게: 짧은 페이드 + 살짝 커지며 등장 */
+@Composable
+private fun Fade(visible: Boolean, m: Modifier, content: @Composable () -> Unit) =
+    androidx.compose.animation.AnimatedVisibility(visible, m,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(180), initialScale = 0.97f),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) { content() }
 
 /** 기준 화면(1280×640dp, 2:1)으로 크기를 맞춘다: 짧은 쪽이 기준에 꼭 맞도록 통째로 확대·축소하고(해상도·dpi·글꼴 크기 무관),
  *  각 요소는 창 가장자리에 붙는다. 그래서 어떤 화면에서도 가장자리로부터의 자리·크기 비율이 같고,
@@ -441,7 +455,7 @@ fun KeyDialog(t: Palette, a: NaviActions) {
 /** 첫 실행: 지도 데이터 받기 (약 650MB, 와이파이 권장, 끊기면 이어받기) */
 @Composable
 fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
         Column(Modifier.width(560.dp).card(t, RoundedCornerShape(24.dp), solid = true).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("지도 데이터 받기", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text("인터넷 없이도 길안내가 되도록 지도·가게·단속카메라·도로망을 이 기기에 저장해요. 약 650MB라 와이파이에서 받는 걸 추천해요. 중간에 끊겨도 받은 부분부터 이어받아요.",
@@ -455,14 +469,16 @@ fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
             }
             Text(if (st.dlBusy) "받는 중…" else "받기 시작", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (st.dlBusy) t.sb else t.a).clickable { a.downloadData() }.padding(horizontal = 28.dp, vertical = 14.dp))
+            if (!st.dlBusy && !st.needData.contains("지도 ·") && st.needData != "지도") Text("나중에", color = t.sb, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { st.needData = "" }.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
 }
 
 
 @Composable
-private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, body: @Composable () -> Unit) {
-    Column(m.width(460.dp).heightIn(max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, w: Dp = 460.dp, body: @Composable () -> Unit) {
+    Column(m.width(w).heightIn(max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { a.closePanels() }, contentAlignment = Alignment.Center) { Ico(Ic.close, 22.dp, t.sb) }
@@ -486,11 +502,20 @@ fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelB
 }
 
 @Composable
-fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m) {
-    st.routeOptions.forEachIndexed { i, c ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickRouteOption(i) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(c.label, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(96.dp))
-            Text(c.detail, color = t.tx, fontSize = 16.sp)
+fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m, w = 900.dp) {
+    if (st.rerouting && st.routeOptions.isEmpty()) Text("경로를 여러 가지로 계산하는 중…", color = t.sb, fontSize = 16.sp)
+    // 네이버 지도처럼 가로로 넘기는 카드: 이름 · 시간(크게) · 거리 · 첫 경로와 비교
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        st.routeOptions.forEachIndexed { i, c ->
+            Column(Modifier.width(220.dp).clip(RoundedCornerShape(16.dp)).background(t.ch)
+                .border(if (i == 0) 2.5.dp else 1.dp, if (i == 0) t.a else t.sb.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                .clickable { a.pickRouteOption(i) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(c.label + if (c.live) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (c.time.isNotBlank()) Text(c.time, color = t.tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 2)
+                if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(t.sb.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp))
+            }
         }
     }
 }
@@ -506,46 +531,88 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Text("설정", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) { Ico(Ic.close, 24.dp, t.sb) }
             }
-            @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
             @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
                 val cur = a.settingValue(key)
                 Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts.forEach { (v, name) -> val on = v == cur
                         Text(name, color = if (on) t.p else t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.45f), RoundedCornerShape(50)).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
                     }
+                }
+            }
+            // 칸이 나뉜 한 줄 선택(자동/항상/사용 안함 등): 고른 칸만 흰 알약
+            @Composable fun Seg(label: String, key: String, opts: List<Pair<String, String>>, sub: String = "") {
+                val cur = a.settingValue(key)
+                Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(4.dp)) {
+                    opts.forEach { (v, name) -> val on = v == cur
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) t.a else Color.Transparent).clickable { a.setting(key, v) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                            Text(name, color = if (on) t.p else t.tx, fontSize = 16.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            // 막대(슬라이더): 끌면 숫자만 바뀌고, 손을 떼면 적용(소리 들려주기·지도 다시 그리기)
+            @Composable fun Bar(label: String, key: String, min: Float, max: Float, left: String, right: String, show: (Float) -> String) {
+                var v by remember(st.settingsRev) { mutableStateOf(a.settingValue(key).toFloatOrNull() ?: max) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(show(v), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(left, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                    androidx.compose.material3.Slider(value = v, onValueChange = { v = it }, valueRange = min..max,
+                        onValueChangeFinished = { a.setting(key, "%.2f".format(java.util.Locale.US, v)) }, modifier = Modifier.weight(1f),
+                        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = t.a, inactiveTrackColor = t.sb.copy(alpha = 0.35f)))
+                    Text(right, color = t.sb, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 }
             }
             @Composable fun Toggle(label: String, key: String, sub: String = "") {
                 val on = a.settingValue(key) == "true"
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { a.setting(key, (!on).toString()) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold); if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp) }
-                    Box(Modifier.size(54.dp, 32.dp).clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+                    Box(Modifier.size(54.dp, 32.dp).clip(RoundedCornerShape(50)).background(if (on) t.a else t.sb.copy(alpha = 0.35f)).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.5f), RoundedCornerShape(50)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
                         Box(Modifier.padding(4.dp).size(24.dp).clip(CircleShape).background(Color.White))
                     }
                 }
             }
-            H("지도 화면")
-            Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
-            Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
-            Choice("주간·야간", "dayNight", listOf("auto" to "자동", "day" to "주간", "night" to "야간"))
-            Toggle("3D 지도", "mode3d")
-            Toggle("정북 고정", "northUp", "지도를 돌리지 않고 항상 북쪽을 위로")
-            Choice("창 투명도", "panelAlpha", listOf("1.0" to "불투명", "0.85" to "조금 비침", "0.7" to "반투명", "0.55" to "많이 비침"))
-            Choice("지도 글자 크기", "textSize", listOf("small" to "작게", "normal" to "보통", "large" to "크게", "xlarge" to "아주 크게"))
-            Toggle("제한속도 표시", "showLimit", "속도 옆에 도로 제한속도 표지")
-            H("안내 음성")
-            Choice("길 안내 음량", "guideVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
-            Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
+            val pct: (Float) -> String = { "${(it * 100).roundToInt()}%" }
+            H("내 차량")
+            Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
+            H("음성")
+            if (st.voices.size > 1) Choice("안내 음성 선택", "voiceName", st.voices)
+            else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 14.sp)
+            Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
+            Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
+            Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)
             Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
             Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
             Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘코코’로도 부를 수 있어요")
-            H("안전 알림")
-            Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
-            Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")
+            H("과속단속카메라 안내")
+            Text("카메라 제한속도별 첫 안내 거리 (목적지 없이 달릴 때도 안내)", color = t.sb, fontSize = 14.sp)
+            Seg("80km/h 이상", "camHigh", kr.elvia.navi.Settings.CAM_HIGH)
+            Seg("50km/h 이상 ~ 80km/h 미만", "camMid", kr.elvia.navi.Settings.CAM_MID)
+            Seg("50km/h 미만", "camLow", kr.elvia.navi.Settings.CAM_LOW)
+            Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
+            Choice("제한속도 초과 기준 (경고음)", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
+            Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
+            H("지도 설정")
+            Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
+            Seg("야간 모드", "dayNight", listOf("auto" to "자동", "night" to "항상", "day" to "사용 안함"))
+            Seg("지도 뷰 모드", "viewMode", listOf("3d" to "3D", "2d" to "2D", "north" to "정북 고정"))
+            Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
+            Toggle("주행선에 교통정보 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
+            Toggle("도로 제한속도 표시", "showLimit", "속도 아래 제한속도 표지")
+            Toggle("건물 입체 표현", "buildings3d", "3D 보기에서 건물을 입체로")
+            Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
+            Bar("지도 글자 크기", "textScale", 0.8f, 1.6f, "A", "A") { "${(it * 100).roundToInt()}%" }
             H("길 안내")
-            Toggle("도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 몇 초 뒤 안내를 끝냄")
+            Seg("안내 항목", "guideItems", listOf("cam" to "단속 정보만", "basic" to "기본 안내"), "단속 정보만: 회전 안내는 화면에만 보이고 말은 단속·도착만")
+            Toggle("실시간 교통상황에 따라 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
+            Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
             H("계정")
             Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
             if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)

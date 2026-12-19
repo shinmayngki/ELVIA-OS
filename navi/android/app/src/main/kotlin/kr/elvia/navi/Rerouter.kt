@@ -36,7 +36,9 @@ class Rerouter(val router: Router) {
         return distToRoute(LatLon(s.lat, s.lon), r, idx) > 15.0
     }
 
-    fun reroute(pos: LatLon, heading: Double, dest: LatLon): Route? = router.route(pos.lat, pos.lon, dest.lat, dest.lon, heading)
+    /** 사용자가 고른 경로 종류 (재탐색도 같은 종류로) */
+    @Volatile var mode: elvia.navi.routing.RouteMode = elvia.navi.routing.RouteMode.RECOMMEND
+    fun reroute(pos: LatLon, heading: Double, dest: LatLon): Route? = router.route(pos.lat, pos.lon, dest.lat, dest.lon, heading, mode)
 
     /** 가상 주행 테스트: 현재 위치에서 다음 갈림길 중 경로가 아닌 쪽으로 빠져 600m 달리는 우회로 */
     fun detour(pos: LatLon, heading: Double, main: Route, idx: Int): Route? {

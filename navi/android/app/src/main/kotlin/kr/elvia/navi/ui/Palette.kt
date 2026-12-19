@@ -11,7 +11,7 @@ data class Palette(
     companion object {
         val Day = Palette(
             bg = Color(0xFFEEF3F8), p = Color(0xF5FFFFFF), s = Color(0xFFFFFFFF), tx = Color(0xFF14202B), sb = Color(0xFF556675),
-            ln = Color(0xFFDCE4EC), ch = Color(0xFFF1F5F9), a = Color(0xFF19D195), at = Color(0xFF08805A), asoft = Color(0xFFDDF7EC),
+            ln = Color(0xFFDCE4EC), ch = Color(0xFFE3EAF1), a = Color(0xFF19D195), at = Color(0xFF08805A), asoft = Color(0xFFDDF7EC),
             shadow = Color(0x241E3246), r = Color(0xFFD93036), bar = Color(0xFFF7FAFC), barLn = Color(0xFFDCE4EC),
         )
         val Night = Palette(
