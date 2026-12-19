@@ -19,6 +19,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- ELVIA 비서: "엘비아, 대전역 안내해 줘" → 검색 후 몇 번째로 갈지 묻는다 -->
+            <intent-filter>
+                <action android:name="kr.elvia.navi.action.VOICE_DEST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <service android:name=".NaviService" android:exported="false" android:foregroundServiceType="location" />
     </application>

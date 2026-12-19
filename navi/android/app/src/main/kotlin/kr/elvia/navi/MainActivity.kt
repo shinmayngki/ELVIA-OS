@@ -33,6 +33,9 @@ import kotlin.math.roundToInt
  * ELVIA 내비게이션.
  * 가상 주행 테스트: adb shell am start -n kr.elvia.navi/.MainActivity --es sim city_cityhall_to_gangnam --es theme default --ez night false
  */
+/** ELVIA 비서가 목적지를 넘길 때 쓰는 동작 이름. extras: query(검색어), name·lat·lon(좌표를 이미 알 때). */
+const val VOICE_DEST = "kr.elvia.navi.action.VOICE_DEST"
+
 class MainActivity : ComponentActivity(), NaviActions {
     private val st = NaviState()
     private lateinit var mapView: MapView
@@ -148,6 +151,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             } ?: Log.w("ELVIA", "no road graph — reroute disabled")
             poi = kr.elvia.navi.data.PoiIndex(java.io.File(dataDir, "kr-poi.tsv")).also { Log.i("ELVIA", "poi loaded: ${it.all.size}") }
             val simName = intent.getStringExtra("sim")
+            if (intent.action == VOICE_DEST) pendingVoice = intent
             val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
             ui.post {
                 dataReady = true
@@ -167,7 +171,33 @@ class MainActivity : ComponentActivity(), NaviActions {
         }.start()
     }
 
-    private fun maybeStart() { if (mapReady && dataReady) { pendingStart?.invoke(); pendingStart = null } }
+    private fun maybeStart() {
+        if (!(mapReady && dataReady)) return
+        pendingStart?.invoke(); pendingStart = null
+        pendingVoice?.let { pendingVoice = null; voiceIntent(it) }
+    }
+
+    // ── ELVIA 비서가 보낸 목적지: "엘비아, 대전역 안내해 줘" → 비서가 kr.elvia.navi.action.VOICE_DEST로 넘겨준다 ──
+    private var pendingVoice: android.content.Intent? = null
+    override fun onNewIntent(i: android.content.Intent) {
+        super.onNewIntent(i); setIntent(i)
+        if (i.action == VOICE_DEST) { if (mapReady && dataReady) voiceIntent(i) else pendingVoice = i }
+    }
+    /** query만 있으면 검색 후 "몇 번째 장소로 안내할까요?", 좌표까지 있으면 바로 안내, 아무것도 없으면 마이크를 연다. */
+    private fun voiceIntent(i: android.content.Intent) {
+        val q = i.getStringExtra("query")?.trim().orEmpty()
+        val name = i.getStringExtra("name")?.trim().orEmpty()
+        val lat = i.getDoubleExtra("lat", Double.NaN); val lon = i.getDoubleExtra("lon", Double.NaN)
+        Log.i("ELVIA", "VOICE from assistant q='$q' name='$name' point=${!lat.isNaN() && !lon.isNaN()}")
+        if (st.guiding && q.isEmpty() && lat.isNaN()) return
+        voiceCancel(); wakeStop()
+        if (lat in -90.0..90.0 && lon in -180.0..180.0) {
+            val r = kr.elvia.navi.data.SearchResult(name.ifBlank { q }.ifBlank { "목적지" }, "", lat, lon)
+            voiceSay("${VoiceDest.towards(r.name)} 경로 안내해 드릴게요", "ELVIA 비서가 보낸 목적지", 7000)
+            pick(r)
+        } else if (q.isNotEmpty()) destHeard(q)
+        else mic()
+    }
     private fun autoNight() = when (prefs.dayNight) { "day" -> false; "night" -> true; else -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it < 7 || it >= 19 } }
 
     private fun styleKey() = (if (themeName == "blue") "" else "$themeName-") + "${if (st.night) "night" else "day"}${if (st.mode3d) "" else "-2d"}"
@@ -579,7 +609,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         search(dest)
     }
 
-    // ── "내비야" 호출: 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
+    // ── 선택 호출어 "길동무": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
     private var wakeRec: android.speech.SpeechRecognizer? = null
     private var wakeVisible = false
     private var wakeErrors = 0
@@ -608,7 +638,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 val rest = VoiceDest.wake(p) ?: return
                 wakeRest = rest
                 ui.removeCallbacks(wakeFire)
-                // "내비야"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
+                // "길동무"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
                 if (rest.isEmpty()) ui.postDelayed(wakeFire, 700)
             }
             override fun onResults(b: android.os.Bundle?) {
@@ -639,11 +669,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         try { r.startListening(i) } catch (e: RuntimeException) { wakeErrors++; wakeSchedule(3000) }
     }
-    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "내비야"만이면 마이크를 연다. */
+    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "길동무"만이면 마이크를 연다. */
     private fun wakeGo(rest: String) {
         wakeStop()
         if (st.voice != 0 || voiceChoose != null) return
-        Log.i("ELVIA", "WAKE 내비야 rest='$rest'")
+        Log.i("ELVIA", "WAKE 길동무 rest='$rest'")
         if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) } else mic()
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */

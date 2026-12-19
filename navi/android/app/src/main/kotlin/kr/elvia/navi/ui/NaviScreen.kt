@@ -507,7 +507,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
             Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
             Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-            Toggle("‘내비야’로 부르기", "naviWake", "화면이 켜져 있을 때 ‘내비야’ 하고 부르면 마이크가 열려요")
+            Toggle("‘길동무’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘길동무’로도 부를 수 있어요")
             H("안전 알림")
             Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
             Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")
