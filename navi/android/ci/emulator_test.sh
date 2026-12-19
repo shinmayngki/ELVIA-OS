@@ -35,6 +35,29 @@ run city_day        6 5 --es sim city_cityhall_to_gangnam --es theme default --e
 run city_night      4 5 --es sim city_cityhall_to_gangnam --es theme default --ez night true  --ef speedup 5
 run residential_day 5 5 --es sim residential_suwon_school_to_station --es theme default --ez night false --ef speedup 5
 run highway_3d      5 5 --es sim highway_pangyo_to_yeongtong --es theme default --ez night false --es mode 3d --ef speedup 6 --ef over 1.15
+# 빠른 메뉴·설정
+run quick_fuel      2 4 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1 --es quick fuel
+run quick_parking   1 4 --es sim city_cityhall_to_gangnam --es theme default --ez night true --ef speedup 1 --es quick parking
+run quick_route     1 4 --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 1 --es quick route
+run settings        1 4 --es theme default --ez night false --ez settings true
+# 뒤에서도 안내 (홈으로 나간 뒤 음성 안내가 계속되는지)
+adb logcat -c
+adb shell am start -S -W -n $PKG/.MainActivity --es sim city_cityhall_to_gangnam --es theme default --ez night false --ef speedup 4
+sleep 12; adb shell input keyevent KEYCODE_HOME; sleep 25
+adb exec-out screencap -p > "$OUT/background_home.png"
+adb shell dumpsys activity services $PKG | grep -E "NaviService|isForeground" > "$OUT/background_service.txt" || true
+adb logcat -d -v time ELVIA:I AndroidRuntime:E '*:S' > "$OUT/background.log"
+adb shell am force-stop $PKG
+# 실제 GPS 처럼: 위치를 1초마다 넣고 20초째부터 8초 끊음 (터널) → 예상 위치로 계속 안내되는지
+adb logcat -c
+adb emu geo fix 126.9779 37.5663
+adb shell am start -S -W -n $PKG/.MainActivity --es sim city_cityhall_to_gangnam --es theme default --ez night false --ez realgps true
+sleep 6
+python3 ../navi/android/ci/feed_gps.py ../navi/android/app/src/main/assets/routes/city_cityhall_to_gangnam.json 45 40 20 8 > "$OUT/gps_feed.txt" &
+FEED=$!; sleep 24; adb exec-out screencap -p > "$OUT/gps_tunnel_1.png"; sleep 3; adb exec-out screencap -p > "$OUT/gps_tunnel_2.png"; wait $FEED
+adb exec-out screencap -p > "$OUT/gps_tunnel_3.png"
+adb logcat -d -v time ELVIA:I AndroidRuntime:E '*:S' > "$OUT/gps_tunnel.log"
+adb shell am force-stop $PKG
 run oem_night       3 5 --es sim city_cityhall_to_gangnam --es theme oem --ez night true --ef speedup 5
 # FYT 14인치 7870 (1920×1080)
 adb shell wm size 1920x1080; adb shell wm density 160

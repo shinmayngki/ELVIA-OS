@@ -65,4 +65,35 @@ class Rerouter(val router: Router) {
     }
 
     private fun bearing(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
+
+    /** 경유지: 두 경로 잇기 (앞 경로의 '도착'을 '경유지' 안내로 바꿈) */
+    fun join(a: Route, b: Route): Route {
+        val off = a.coords.size - 1
+        val ia = a.instructions.map { if (it.sign == 4) it.copy(sign = 5, text = "경유지") else it }
+        val ib = b.instructions.map { it.copy(fromIdx = it.fromIdx + off, toIdx = it.toIdx + off) }
+        return Route(a.coords + b.coords.drop(1), ia + ib,
+            a.maxSpeed + b.maxSpeed.map { Triple(it.first + off, it.second + off, it.third) },
+            a.streets + b.streets.map { Triple(it.first + off, it.second + off, it.third) })
+    }
+
+    /**
+     * 네이버 경로에 제한속도 붙이기: 경로 점을 기기 도로망에 맞춰 보고 OSM 에 제한속도가 적힌 도로만 채움
+     * (적히지 않은 도로는 표시하지 않음 — 틀린 숫자를 보여 주지 않으려고)
+     */
+    fun annotateLimits(r: Route): Route {
+        if (r.maxSpeed.any { it.third != null }) return r
+        val g = router.g; val out = ArrayList<Triple<Int, Int, Int?>>()
+        var i = 0
+        while (i < r.coords.size - 1) {
+            val a = r.coords[i]; val b = r.coords[i + 1]
+            val hd = (Math.toDegrees(atan2((b.lon - a.lon) * cos(Math.toRadians(a.lat)), b.lat - a.lat)) + 360) % 360
+            val m = LatLon((a.lat + b.lat) / 2, (a.lon + b.lon) / 2)
+            val s = router.snap(m.lat, m.lon, hd, 15.0)
+            val lim = s?.takeIf { g.speedTagged(it.edge) }?.let { g.speedKmh(it.edge) }
+            if (out.isNotEmpty() && out.last().third == lim && out.last().second == i) out[out.size - 1] = Triple(out.last().first, i + 1, lim)
+            else out += Triple(i, i + 1, lim)
+            i++
+        }
+        return r.copy(maxSpeed = out)
+    }
 }

@@ -1,27 +1,54 @@
 package kr.elvia.navi.data
 
+import android.util.JsonReader
 import android.util.Log
 import elvia.navi.camera.Camera
-import org.json.JSONObject
 import java.io.File
 
-/** 경찰청 단속카메라 표준데이터(kr-cameras.geojson, navi-cameras 릴리스) 읽기 */
+/**
+ * 경찰청 단속카메라 표준데이터(kr-cameras.geojson, navi-cameras 릴리스) 읽기.
+ * 파일 전체를 문자열로 올리지 않고 흘려 읽음 → 느린 기기에서 시작이 빠르고 메모리를 적게 씀
+ */
 object Cameras {
     fun load(f: File): List<Camera> {
         if (!f.exists()) { Log.w("ELVIA", "cameras missing: $f"); return emptyList() }
-        val feats = JSONObject(f.readText()).getJSONArray("features")
-        val out = ArrayList<Camera>(feats.length())
-        for (i in 0 until feats.length()) {
-            val ft = feats.getJSONObject(i); val p = ft.getJSONObject("properties"); val c = ft.getJSONObject("geometry").getJSONArray("coordinates")
-            val kind = p.optString("단속종류")
-            val limit = p.optString("제한속도").toIntOrNull() ?: 0
-            out += Camera(
-                id = p.optString("무인교통단속카메라관리번호", "c$i"), lat = c.getDouble(1), lon = c.getDouble(0),
-                limitKmh = if (kind.contains("속도") || p.optString("과속경고") == "1" && !kind.contains("신호")) limit else 0,
-                kind = kind, schoolZone = p.optString("보호구역").contains("어린이"),
-            )
-        }
-        Log.i("ELVIA", "cameras loaded: ${out.size}")
+        val t = System.currentTimeMillis()
+        val out = ArrayList<Camera>(30_000)
+        runCatching {
+            JsonReader(f.bufferedReader(bufferSize = 1 shl 16)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    if (r.nextName() != "features") { r.skipValue(); continue }
+                    r.beginArray()
+                    var i = 0
+                    while (r.hasNext()) { readFeature(r, i++)?.let { out += it } }
+                    r.endArray()
+                }
+                r.endObject()
+            }
+        }.onFailure { Log.e("ELVIA", "cameras parse: $it") }
+        Log.i("ELVIA", "cameras loaded: ${out.size} in ${System.currentTimeMillis() - t} ms")
         return out
+    }
+
+    private fun readFeature(r: JsonReader, i: Int): Camera? {
+        var lat = Double.NaN; var lon = Double.NaN
+        val p = HashMap<String, String>()
+        r.beginObject()
+        while (r.hasNext()) when (r.nextName()) {
+            "geometry" -> { r.beginObject(); while (r.hasNext()) { if (r.nextName() == "coordinates") { r.beginArray(); lon = r.nextDouble(); lat = r.nextDouble(); while (r.hasNext()) r.skipValue(); r.endArray() } else r.skipValue() }; r.endObject() }
+            "properties" -> { r.beginObject(); while (r.hasNext()) { val k = r.nextName(); if (r.peek() == android.util.JsonToken.NULL) { r.nextNull(); continue }
+                if (r.peek() == android.util.JsonToken.BEGIN_OBJECT || r.peek() == android.util.JsonToken.BEGIN_ARRAY) r.skipValue() else p[k] = r.nextString() }; r.endObject() }
+            else -> r.skipValue()
+        }
+        r.endObject()
+        if (lat.isNaN()) return null
+        val kind = p["단속종류"] ?: ""
+        val limit = p["제한속도"]?.toIntOrNull() ?: 0
+        return Camera(
+            id = p["무인교통단속카메라관리번호"] ?: "c$i", lat = lat, lon = lon,
+            limitKmh = if (kind.contains("속도") || p["과속경고"] == "1" && !kind.contains("신호")) limit else 0,
+            kind = kind, schoolZone = (p["보호구역"] ?: "").contains("어린이"),
+        )
     }
 }

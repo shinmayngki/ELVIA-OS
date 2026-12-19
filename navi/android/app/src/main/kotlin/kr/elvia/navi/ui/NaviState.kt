@@ -42,4 +42,15 @@ class NaviState {
     var dlProgress by mutableStateOf(0f)
     var deviceInfo by mutableStateOf("")
     var ttsWarn by mutableStateOf("")
+    // 빠른 메뉴·설정
+    var showSettings by mutableStateOf(false)
+    var nearbyTitle by mutableStateOf("")                       // "주유소" 등, 비어 있으면 닫힘
+    var nearby by mutableStateOf<List<kr.elvia.navi.data.SearchResult>>(emptyList())
+    var routeOptions by mutableStateOf<List<RouteChoice>>(emptyList())
+    var viaMode by mutableStateOf(false)                        // 검색 결과를 경유지로
+    var gpsLost by mutableStateOf(false)
+    var settingsRev by mutableStateOf(0)                        // 설정이 바뀌면 화면 다시 그림
 }
+
+/** 경로 고르기 한 줄: "추천 · 23분 · 12.4km · 통행료 0원" */
+data class RouteChoice(val label: String, val detail: String)

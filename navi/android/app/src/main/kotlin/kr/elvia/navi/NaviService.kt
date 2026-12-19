@@ -8,11 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.location.Location
-import android.location.LocationManager
 import android.os.Build
 import android.os.IBinder
-import android.os.Looper
 import android.util.Log
 
 /**
@@ -20,28 +17,22 @@ import android.util.Log
  * 알림에 다음 안내("300m 우회전 · 청계천로")를 보여 준다. 안내를 끝내면 멈춘다.
  */
 class NaviService : Service() {
-    private var lm: LocationManager? = null
-    private val listener = android.location.LocationListener { loc -> onFix?.invoke(loc) }
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val n = build(this, intent?.getStringExtra("text") ?: "길안내 중")
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(ID, n)
-        if (lm == null) runCatching {
-            lm = getSystemService(LOCATION_SERVICE) as LocationManager
-            lm!!.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
-            Log.i("ELVIA", "NaviService: background GPS on")
-        }.onFailure { Log.w("ELVIA", "NaviService GPS: $it") }
+        runCatching { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(ID, n) }
+            .onFailure { Log.w("ELVIA", "NaviService foreground refused: $it"); stopSelf(); return START_NOT_STICKY }
+        // 위치는 화면 쪽 GPS 수신기가 그대로 받음 — 이 서비스가 앱을 '포그라운드(위치)'로 유지해 뒤로 가도 끊기지 않음
+        Log.i("ELVIA", "NaviService: foreground guidance on")
         return START_STICKY
     }
 
-    override fun onDestroy() { runCatching { lm?.removeUpdates(listener) }; lm = null; super.onDestroy() }
+    override fun onDestroy() { Log.i("ELVIA", "NaviService: stopped"); super.onDestroy() }
 
     companion object {
         private const val ID = 7870; private const val CH = "elvia_guidance"
-        /** 서비스가 받은 위치 → 화면(MainActivity)으로 */
-        @Volatile var onFix: ((Location) -> Unit)? = null
 
         private fun build(c: Context, text: String): Notification {
             val nm = c.getSystemService(NOTIFICATION_SERVICE) as NotificationManager

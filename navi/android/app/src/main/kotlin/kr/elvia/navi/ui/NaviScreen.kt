@@ -4,6 +4,8 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +67,11 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("경로를 다시 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         if (!st.guiding) HomePanel(st, t, actions, Modifier.offset(24.dp, 20.dp))
+        if (st.nearbyTitle.isNotBlank()) NearbyPanel(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-110).dp))
+        if (st.routeOptions.isNotEmpty()) RouteOptionsPanel(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-110).dp))
+        if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        if (st.showSettings) SettingsPanel(st, t, actions)
         if (st.showKeys) KeyDialog(t, actions)
         if (st.needData.isNotBlank()) DataPanel(st, t, actions)
         MapButtons(st, t, actions, Modifier.align(Alignment.TopEnd).offset((-24).dp, 140.dp))
@@ -76,6 +83,9 @@ interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun toggle3d(); fun endGuidance(); fun mic()
     fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean)
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
+    /** 빠른 메뉴: fuel / parking / route / via */
+    fun quick(kind: String); fun closePanels(); fun pickNearby(r: kr.elvia.navi.data.SearchResult); fun pickRouteOption(i: Int)
+    fun showSettings(show: Boolean); fun setting(key: String, value: String); fun settingValue(key: String): String
 }
 
 private fun Modifier.card(t: Palette, shape: Shape) =
@@ -197,6 +207,7 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         B(a::zoomIn) { Ico(Ic.plus, 26.dp, t.tx) }
         B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
         B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+        B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
     }
 }
 
@@ -209,7 +220,8 @@ fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Ico(icon, 22.dp, c); Spacer(Modifier.height(2.dp)); Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
-        Q(Ic.fuel, "주유소"); Q(Ic.parking, "주차장"); Q(Ic.route, "경로"); Q(Ic.via, "경유지"); Q(Ic.close, "안내 종료", t.r, a::endGuidance)
+        Q(Ic.fuel, "주유소") { a.quick("fuel") }; Q(Ic.parking, "주차장") { a.quick("parking") }
+        Q(Ic.route, "경로") { a.quick("route") }; Q(Ic.via, "경유지") { a.quick("via") }; Q(Ic.close, "안내 종료", t.r, a::endGuidance)
     }
 }
 
@@ -361,6 +373,93 @@ fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
             }
             Text(if (st.dlBusy) "받는 중…" else "받기 시작", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (st.dlBusy) t.sb else t.a).clickable { a.downloadData() }.padding(horizontal = 28.dp, vertical = 14.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, body: @Composable () -> Unit) {
+    Column(m.width(460.dp).heightIn(max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { a.closePanels() }, contentAlignment = Alignment.Center) { Ico(Ic.close, 22.dp, t.sb) }
+        }
+        body()
+    }
+}
+
+/** 주변 주유소·주차장 (경로 앞쪽 우선) — 누르면 경유지로 들름 */
+@Composable
+fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 주변 ${st.nearbyTitle}", a, m) {
+    if (st.nearby.isEmpty()) Text("가까운 ${st.nearbyTitle}을(를) 찾지 못했어요.", color = t.sb, fontSize = 16.sp)
+    androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(st.nearby.size) { i -> val r = st.nearby[i]
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickNearby(r) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(r.name, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1); if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 14.sp, maxLines = 1) }
+                Text("들르기", color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m) {
+    st.routeOptions.forEachIndexed { i, c ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickRouteOption(i) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(c.label, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(96.dp))
+            Text(c.detail, color = t.tx, fontSize = 16.sp)
+        }
+    }
+}
+
+/** 설정: 지도 화면 · 안내 음성 · 안전 알림 · 키 */
+@Composable
+fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
+    @Suppress("UNUSED_VARIABLE") val rev = st.settingsRev
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) {
+        Column(Modifier.width(720.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(24.dp)
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("설정", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) { Ico(Ic.close, 24.dp, t.sb) }
+            }
+            @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
+                val cur = a.settingValue(key)
+                Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    opts.forEach { (v, name) -> val on = v == cur
+                        Text(name, color = if (on) t.p else t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
+                    }
+                }
+            }
+            @Composable fun Toggle(label: String, key: String, sub: String = "") {
+                val on = a.settingValue(key) == "true"
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { a.setting(key, (!on).toString()) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold); if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp) }
+                    Box(Modifier.size(54.dp, 32.dp).clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+                        Box(Modifier.padding(4.dp).size(24.dp).clip(CircleShape).background(Color.White))
+                    }
+                }
+            }
+            H("지도 화면")
+            Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
+            Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
+            Choice("주간·야간", "dayNight", listOf("auto" to "자동", "day" to "주간", "night" to "야간"))
+            Toggle("3D 지도", "mode3d")
+            H("안내 음성")
+            Choice("길 안내 음량", "guideVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
+            Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
+            Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
+            Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
+            H("안전 알림")
+            Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
+            Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")
+            H("계정")
+            Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
+            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)
         }
     }
 }

@@ -31,6 +31,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var lastBearing = 0.0
     private var lastTarget: LatLng? = null
 
+    private fun darker(hex: String): String = runCatching { val c = android.graphics.Color.parseColor(hex)
+        "#%02X%02X%02X".format((android.graphics.Color.red(c) * 0.62).toInt(), (android.graphics.Color.green(c) * 0.62).toInt(), (android.graphics.Color.blue(c) * 0.62).toInt()) }.getOrDefault(hex)
+
+    /** 설정의 경로 색 (비어 있으면 테마 기본) */
+    var routeColor = ""
+
     fun load(themeKey: String, onReady: () -> Unit) {
         view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") }
         view.getMapAsync { m ->
@@ -45,7 +51,11 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 .replace("asset://kr-cameras.geojson", "file://${File(dataDir, "kr-cameras.geojson").absolutePath}")
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
-                fun col(k: String, d: String) = route?.optString(k, d) ?: d
+                fun col(k: String, d: String): String {
+                    if (routeColor.isNotBlank() && k == "line") return routeColor
+                    if (routeColor.isNotBlank() && k == "case") return darker(routeColor)
+                    return route?.optString(k, d) ?: d
+                }
                 s.addSource(GeoJsonSource("route-done")); s.addSource(GeoJsonSource("route")); s.addSource(GeoJsonSource("car"))
                 val w = org.maplibre.android.style.expressions.Expression.interpolate(
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),

@@ -21,21 +21,33 @@ class NaverDirections(private val keys: ApiKeys) {
     var calls = 0; private set
 
     /** option: traoptimal(추천) / trafast(빠른) / tracomfort(편한) / traavoidtoll(무료도로) */
-    fun route(from: LatLon, to: LatLon, option: String = "traoptimal"): OnlineRoute? {
-        if (!keys.hasNaver) { lastError = "키 없음"; return null }
+    fun route(from: LatLon, to: LatLon, option: String = "traoptimal", via: LatLon? = null): OnlineRoute? =
+        routes(from, to, listOf(option), via).firstOrNull()
+
+    /** 한 번 호출로 여러 경로 (호출 1회 = 무료 사용량 1회). 같은 길은 하나만 */
+    fun routes(from: LatLon, to: LatLon, options: List<String>, via: LatLon? = null): List<OnlineRoute> {
+        if (!keys.hasNaver) { lastError = "키 없음"; return emptyList() }
         val j = runCatching {
-            val c = URL("https://maps.apigw.ntruss.com/map-direction/v1/driving?start=${from.lon},${from.lat}&goal=${to.lon},${to.lat}&option=$option")
+            val w = via?.let { "&waypoints=${it.lon},${it.lat}" } ?: ""
+            val c = URL("https://maps.apigw.ntruss.com/map-direction/v1/driving?start=${from.lon},${from.lat}&goal=${to.lon},${to.lat}$w&option=${options.joinToString(":")}")
                 .openConnection() as HttpURLConnection
             c.connectTimeout = 4000; c.readTimeout = 6000
             c.setRequestProperty("x-ncp-apigw-api-key-id", keys.naverId); c.setRequestProperty("x-ncp-apigw-api-key", keys.naverSecret)
             calls++
             val code = c.responseCode; val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-            if (code !in 200..299) { lastError = "HTTP $code"; Log.w("ELVIA", "directions -> $code ${body.take(160)}"); return null }
+            if (code !in 200..299) { lastError = "HTTP $code"; Log.w("ELVIA", "directions -> $code ${body.take(160)}"); return emptyList() }
             JSONObject(body)
-        }.getOrElse { lastError = it.javaClass.simpleName; return null }
-        if (j.optInt("code", -1) != 0) { lastError = "code ${j.optInt("code")} ${j.optString("message")}"; return null }
-        val r = j.optJSONObject("route")?.optJSONArray(option)?.optJSONObject(0) ?: run { lastError = "경로 없음"; return null }
-        return parse(r, option)
+        }.getOrElse { lastError = it.javaClass.simpleName; return emptyList() }
+        if (j.optInt("code", -1) != 0) { lastError = "code ${j.optInt("code")} ${j.optString("message")}"; return emptyList() }
+        lastError = null
+        val out = ArrayList<OnlineRoute>()
+        for (o in options) {
+            val r = j.optJSONObject("route")?.optJSONArray(o)?.optJSONObject(0) ?: continue
+            val p = runCatching { parse(r, o) }.getOrNull() ?: continue
+            if (out.none { Math.abs(it.route.length - p.route.length) < 30 && it.durationS == p.durationS }) out += p
+        }
+        if (out.isEmpty()) lastError = "경로 없음"
+        return out
     }
 
     fun parse(r: JSONObject, option: String): OnlineRoute {
