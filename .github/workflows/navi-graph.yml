@@ -38,6 +38,9 @@ jobs:
             w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road \
             r/type=restriction
           osmium extract -O -b 126.70,37.05,127.35,37.75 kr-rr.osm.pbf -o capital-rr.osm.pbf --set-bounds -s complete_ways
+          osmium tags-filter -O -o kr-amenity.osm.pbf "$SRC" nw/amenity=fuel,charging_station,parking
+          python3 ../navi/routing/graph/build_poi.py kr-amenity.osm.pbf kr-poi.tsv
+          cut -f1 kr-poi.tsv | sort | uniq -c
           ls -la *.pbf
       - name: Build graphs (capital region for tests, then nationwide)
         run: |
@@ -63,7 +66,7 @@ jobs:
           cd work
           TAG=navi-graph-$(date -u +%Y%m%d)
           gh release view $TAG -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create $TAG -R "$GITHUB_REPOSITORY" --title "ELVIA 기기 안 경로 계산용 도로망 $(date -u +%Y-%m-%d)" --notes "build_graph.py: 도로·일방통행·제한속도·회전제한, 격자 색인"
-          for f in kr-roads.elvg capital.elvg graph.log routing-report-capital.txt routing-report-korea.txt; do [ -f $f ] && gh release upload $TAG -R "$GITHUB_REPOSITORY" --clobber $f; done
+          for f in kr-roads.elvg capital.elvg kr-poi.tsv graph.log routing-report-capital.txt routing-report-korea.txt; do [ -f $f ] && gh release upload $TAG -R "$GITHUB_REPOSITORY" --clobber $f; done
       - name: Upload logs on failure
         if: failure()
         env: { GH_TOKEN: '${{ github.token }}' }

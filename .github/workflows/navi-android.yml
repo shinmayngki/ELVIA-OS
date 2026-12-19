@@ -52,6 +52,7 @@ jobs:
           gh release download "$C" -R "$GITHUB_REPOSITORY" -p kr-cameras.geojson
           G=$(gh release list -R "$GITHUB_REPOSITORY" -L 80 --json tagName -q '.[].tagName' | grep '^navi-graph-' | sort | tail -1)
           gh release download "$G" -R "$GITHUB_REPOSITORY" -p capital.elvg -D data
+          gh release download "$G" -R "$GITHUB_REPOSITORY" -p kr-poi.tsv -D data || true
           URL=$(gh api repos/protomaps/go-pmtiles/releases/latest -q '.assets[].browser_download_url' | grep -i 'linux_x86_64.tar.gz' | head -1)
           curl -sSL "$URL" | tar xz pmtiles
           BBOX=126.85,37.18,127.20,37.62

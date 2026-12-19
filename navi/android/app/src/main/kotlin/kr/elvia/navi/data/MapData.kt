@@ -16,6 +16,7 @@ class MapData(private val dir: File) {
     val items = listOf(
         Item("navi-tiles-", "korea.pmtiles", "지도"), Item("navi-stores-", "kr-stores.pmtiles", "가게 정보"),
         Item("navi-cameras-", "kr-cameras.geojson", "단속카메라"), Item("navi-graph-", "kr-roads.elvg", "도로망(경로 계산)"),
+        Item("navi-graph-", "kr-poi.tsv", "주유소·주차장"),
     )
     fun missing() = items.filter { !File(dir, it.file).exists() }
     fun ready() = missing().isEmpty()
