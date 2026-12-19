@@ -56,6 +56,7 @@ fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
 private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     val t = if (st.night) Palette.Night else Palette.Day
     // 상단 상태바·하단 독은 ELVIA OS(시스템)가 그린다 → 앱은 지도 화면만 (디자인 좌표에서 위 56, 아래 80 을 뺀 위치)
+    CompositionLocalProvider(LocalPanelAlpha provides st.panelAlpha) {
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
         if (st.guiding) {
@@ -82,12 +83,15 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         if (st.showSettings) SettingsPanel(st, t, actions)
         if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
-        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 마이크 바로 위에 한 덩어리로 붙인다: 화면 높이가 달라도 서로 겹치지 않음
-        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-136).dp))
-        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-136).dp))
-        MicButton(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-24).dp, (-20).dp))
+        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 아래쪽에 한 덩어리로 붙인다: 화면 높이가 달라도 서로 겹치지 않음
+        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-20).dp))
+        // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다.
+        val micY = if (st.guiding) (-108).dp else (-20).dp
+        if (st.voice != 0) VoiceBubble(st, t, actions, Modifier.align(Alignment.BottomStart).offset(108.dp, micY))
+        MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
+    }
     }
 }
 
@@ -102,8 +106,17 @@ interface NaviActions {
     fun onboard(action: String)
 }
 
-private fun Modifier.card(t: Palette, shape: Shape) =
-    this.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(t.p).border(1.dp, t.ln, shape)
+/** 지도 위 창의 불투명도(설정 → 창 투명도). 설정·키 입력·지도 받기 같은 대화상자는 solid=true로 늘 불투명. */
+private val LocalPanelAlpha = androidx.compose.runtime.compositionLocalOf { 1f }
+
+@Composable
+private fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Modifier {
+    val k = if (solid) 1f else LocalPanelAlpha.current
+    // 비치는 창에는 그림자를 줄인다(그림자가 비쳐 얼룩처 보이지 않도록)
+    val sh = if (k >= 0.99f) 16.dp else (16f * (k - 0.4f) / 0.6f * 0.5f).coerceAtLeast(0f).dp
+    return this.shadow(sh, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape)
+        .background(t.p.copy(alpha = t.p.alpha * k)).border(1.dp, t.ln, shape)
+}
 
 @Composable private fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false) =
     Icon(v, null, Modifier.size(size).graphicsLayer { if (flip) scaleX = -1f }, tint = tint)
@@ -226,12 +239,12 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
         B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
         B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
-        // 현위치: 줄 맨 아래. 음성 대화 창이 뜨면 자리는 두고 보이지 않게(다른 버튼이 움직이지 않도록)
-        if (st.voice == 0) LocateButton(st, t, a, Modifier) else Spacer(Modifier.size(64.dp))
+        // 현위치: 줄 맨 아래
+        LocateButton(st, t, a, Modifier)
     }
 }
 
-/** 현위치: 오른쪽 버튼 줄 맨 아래(마이크 위). 굵은 강조 테두리로 늘 잘 보이고, 지도를 손으로 움직였으면
+/** 현위치: 오른쪽 버튼 줄 맨 아래. 굵은 강조 테두리로 늘 잘 보이고, 지도를 손으로 움직였으면
  *  강조색으로 채워지며 은은히 깜빡여 "눌러서 내 차로 돌아가기"를 알린다. */
 @Composable
 fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
@@ -379,7 +392,7 @@ fun KeyDialog(t: Palette, a: NaviActions) {
     var id by remember { mutableStateOf("") }; var sec by remember { mutableStateOf("") }
     var sid by remember { mutableStateOf("") }; var ssec by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showKeys(false) }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("네이버 지도 키", color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             Text("네이버 클라우드 콘솔 > Maps > Application 의 Client ID와 Client Secret을 넣어 주세요. 주소 검색·현재 위치 주소에만 쓰고, 이 기기 안에만 암호화해서 저장해요.", color = t.sb, fontSize = 14.sp)
             @Composable fun F(v: String, on: (String) -> Unit, hint: String, secret: Boolean) =
@@ -407,7 +420,7 @@ fun KeyDialog(t: Palette, a: NaviActions) {
 @Composable
 fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(560.dp).card(t, RoundedCornerShape(24.dp)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.width(560.dp).card(t, RoundedCornerShape(24.dp), solid = true).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("지도 데이터 받기", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text("인터넷 없이도 길안내가 되도록 지도·가게·단속카메라·도로망을 이 기기에 저장해요. 약 650MB라 와이파이에서 받는 걸 추천해요. 중간에 끊겨도 받은 부분부터 이어받아요.",
                 color = t.sb, fontSize = 15.sp)
@@ -465,7 +478,7 @@ fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = 
 fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
     @Suppress("UNUSED_VARIABLE") val rev = st.settingsRev
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(720.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(24.dp)
+        Column(Modifier.width(720.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}.padding(24.dp)
             .verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("설정", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -497,6 +510,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("주간·야간", "dayNight", listOf("auto" to "자동", "day" to "주간", "night" to "야간"))
             Toggle("3D 지도", "mode3d")
             Toggle("정북 고정", "northUp", "지도를 돌리지 않고 항상 북쪽을 위로")
+            Choice("창 투명도", "panelAlpha", listOf("1.0" to "불투명", "0.85" to "조금 비침", "0.7" to "반투명", "0.55" to "많이 비침"))
             Choice("지도 글자 크기", "textSize", listOf("small" to "작게", "normal" to "보통", "large" to "크게", "xlarge" to "아주 크게"))
             Toggle("제한속도 표시", "showLimit", "속도 옆에 도로 제한속도 표지")
             H("안내 음성")

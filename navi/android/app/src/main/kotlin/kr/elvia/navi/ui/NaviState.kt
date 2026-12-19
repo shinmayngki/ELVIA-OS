@@ -30,6 +30,7 @@ class NaviState {
     var following by mutableStateOf(true)         // false 면 현위치 버튼 강조
     var northUp by mutableStateOf(false)
     var showLimit by mutableStateOf(true)
+    var panelAlpha by mutableStateOf(0.7f)        // 지도 위 창 불투명도(설정: 창 투명도)
     var lastSpeech by mutableStateOf("")
     var rerouting by mutableStateOf(false)
     // 검색·목적지

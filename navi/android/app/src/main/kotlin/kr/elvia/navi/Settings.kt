@@ -20,6 +20,7 @@ class Settings(ctx: Context) {
     var northUp: Boolean get() = p.getBoolean("northUp", false); set(v) = p.edit().putBoolean("northUp", v).apply()        // 지도 회전 안 함 (북쪽 위)
     var textSize: String get() = p.getString("textSize", "normal")!!; set(v) = p.edit().putString("textSize", v).apply()   // small/normal/large/xlarge
     var showLimit: Boolean get() = p.getBoolean("showLimit", true); set(v) = p.edit().putBoolean("showLimit", v).apply()   // 제한속도 표지
+    var panelAlpha: String get() = p.getString("panelAlpha", "0.7") ?: "0.7"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
     var naviWake: Boolean get() = p.getBoolean("gilWake", false); set(v) = p.edit().putBoolean("gilWake", v).apply()      // 선택: "코코"로 부르기 (기본은 비서 "엘비아"로 통일)
     var autoEnd: Boolean get() = p.getBoolean("autoEnd", false); set(v) = p.edit().putBoolean("autoEnd", v).apply()       // 도착하면 안내 자동 종료
 

@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
         navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
         placeSearch = kr.elvia.navi.data.NaverPlaces(this, keys)
@@ -846,7 +847,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "guideVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.guideVolume) }!!
         "warnVolume" -> listOf("0.4", "0.7", "1.0").minByOrNull { Math.abs(it.toFloat() - prefs.warnVolume) }!!
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
-        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString()
+        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "panelAlpha" -> prefs.panelAlpha
         else -> ""
     }
     override fun setting(key: String, value: String) {
@@ -866,6 +867,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
             "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }
             "autoEnd" -> prefs.autoEnd = value == "true"
+            "panelAlpha" -> { prefs.panelAlpha = value; st.panelAlpha = value.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 1f }
             "naviWake" -> { prefs.naviWake = value == "true"; if (prefs.naviWake) wakeSchedule(500) else wakeStop() }
         }
         st.settingsRev++

@@ -54,7 +54,7 @@ fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val phase by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "phase")
     val level = if (listening) st.voiceLevel else 0f
     Canvas(
-        m.size(104.dp).clip(CircleShape).clickable(onClick = a::mic)
+        m.size(72.dp).clip(CircleShape).clickable(onClick = a::mic)
             .semantics { contentDescription = if (listening) "COCO 듣는 중 · 눌러서 취소" else "COCO 음성 목적지 검색" }
             .drawWithContent {
                 if (lit) drawContent()
@@ -106,7 +106,7 @@ private fun DrawScope.coco(lit: Boolean, listening: Boolean, spin: Float, phase:
     // 이름: COCO
     drawIntoCanvas { cv ->
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE; textSize = 11.5f * u; letterSpacing = 0.22f
+            color = android.graphics.Color.WHITE; textSize = 13.5f * u; letterSpacing = 0.18f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             textAlign = android.graphics.Paint.Align.CENTER
             setShadowLayer(4f * u, 0f, 0f, if (lit) 0xFF3FE6FF.toInt() else 0x00000000)
