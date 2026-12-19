@@ -40,4 +40,6 @@ class NaviState {
     var dlBusy by mutableStateOf(false)
     var dlText by mutableStateOf("")
     var dlProgress by mutableStateOf(0f)
+    var deviceInfo by mutableStateOf("")
+    var ttsWarn by mutableStateOf("")
 }

@@ -36,6 +36,19 @@ import java.util.Locale
 /** 확정 디자인 '01 주행 안내' (1280×800 기준, 1dp = 디자인 1px) */
 @Composable
 fun NaviScreen(st: NaviState, mapView: View, actions: NaviActions) {
+    // 화면 크기 맞춤: 디자인 기준(지도 영역 1280×664)보다 낮거나 좁은 화면(예: 12.3인치 1920×720, 7인치)이면 카드·버튼을 비율대로 줄임
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val portrait = maxHeight > maxWidth
+        val scale = if (portrait) (maxWidth.value / 800f).coerceIn(0.6f, 1.6f) else minOf(maxHeight.value / 664f, maxWidth.value / 1100f).coerceIn(0.6f, 1.6f)
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale)) {
+            NaviContent(st, mapView, actions)
+        }
+    }
+}
+
+@Composable
+private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     val t = if (st.night) Palette.Night else Palette.Day
     // 상단 상태바·하단 독은 ELVIA OS(시스템)가 그린다 → 앱은 지도 화면만 (디자인 좌표에서 위 56, 아래 80 을 뺀 위치)
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
@@ -282,6 +295,8 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             Spacer(Modifier.height(6.dp))
             Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소 검색)", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { a.showKeys(true) }.padding(6.dp))
+            if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
         }
     }
 }

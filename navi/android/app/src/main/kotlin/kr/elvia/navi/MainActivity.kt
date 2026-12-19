@@ -91,8 +91,20 @@ class MainActivity : ComponentActivity(), NaviActions {
         setContent { NaviScreen(st, mapView, this) }
         startGps()
         fx = SoundFx(this)
-        tts = TextToSpeech(this) { ok -> if (ok == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.KOREAN
+        // 기기 정보 (FYT 헤드유닛 등 시험용): 해상도·밀도·안드로이드·칩셋
+        resources.displayMetrics.let { dm ->
+            val rm = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
+            st.deviceInfo = "기기 ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · ${rm.widthPixels}×${rm.heightPixels} · ${dm.densityDpi}dpi · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.HARDWARE}/${android.os.Build.BOARD}"
+            Log.i("ELVIA", "DEVICE ${st.deviceInfo}")
+            runCatching { java.io.File(filesDir, "device.txt").writeText(st.deviceInfo) }
+        }
+        tts = TextToSpeech(this) { ok -> if (ok != TextToSpeech.SUCCESS) { st.ttsWarn = "음성 엔진을 시작하지 못했어요. 화면 안내만 나와요."; return@TextToSpeech }
+            run {
+            val lr = tts?.setLanguage(Locale.KOREAN) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            if (lr == TextToSpeech.LANG_MISSING_DATA || lr == TextToSpeech.LANG_NOT_SUPPORTED) {
+                st.ttsWarn = "한국어 음성이 없어요. Play 스토어에서 'Google 음성 인식 및 합성'을 설치하고 한국어 음성을 받아 주세요."
+                Log.w("ELVIA", "TTS Korean missing ($lr), engine=${tts?.defaultEngine}")
+            } else Log.i("ELVIA", "TTS Korean ok, engine=${tts?.defaultEngine}")
             tts?.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
         } }
