@@ -1,5 +1,5 @@
 name: ELVIA Navi safety data
-# 주의 안내용 공공 데이터: 고속도로 휴게소·졸음쉼터(OSM), 어린이·노인·장애인 보호구역(공공데이터포털 표준데이터).
+# 주의 안내용 공공 데이터: 고속도로 휴게소·졸음쉼터(OSM), 이름 검색용 장소(OSM), 어린이·노인·장애인 보호구역(공공데이터포털 표준데이터).
 # 결과는 Release(navi-safety-YYYYMMDD). 앱은 지도 데이터와 함께 받는다(없어도 앱은 동작).
 on:
   workflow_dispatch:
@@ -34,6 +34,11 @@ jobs:
           gh release download "$T" -R "$GITHUB_REPOSITORY" -p 'south-korea-latest.osm.pbf'
           osmium tags-filter -O -o rest.osm.pbf south-korea-latest.osm.pbf nw/highway=services,rest_area
           python3 ../navi/safety/build_rest.py rest.osm.pbf ../out/kr-rest.tsv
+          # 이름으로 찾을 장소(역·공항·터미널·대학·병원·관광지 등): 키 없이도 '대전역'을 정확히 찾게
+          osmium tags-filter -O -o places.osm.pbf south-korea-latest.osm.pbf \
+            nw/railway=station,halt nw/aeroway=aerodrome nw/amenity=bus_station,ferry_terminal,university,college,hospital,townhall,school \
+            nw/tourism=attraction,museum,theme_park,zoo,aquarium nw/leisure=stadium,park nw/shop=mall,department_store n/place=city,town,village,suburb,quarter,borough
+          python3 ../navi/safety/build_places.py places.osm.pbf ../out/kr-places.tsv
       - name: Protection zones from data.go.kr
         continue-on-error: true
         run: |
@@ -48,5 +53,5 @@ jobs:
           gh release delete "$TAG" -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
             --title "ELVIA 내비 주의 안내 데이터 $(date -u +%Y-%m-%d)" \
-            --notes "휴게소·졸음쉼터: © OpenStreetMap contributors (ODbL). 보호구역: 공공데이터포털 전국어린이보호구역표준데이터·전국노인장애인보호구역표준데이터(공공누리). 자동 생성." \
+            --notes "휴게소·졸음쉼터·장소 이름: © OpenStreetMap contributors (ODbL). 보호구역: 공공데이터포털 전국어린이보호구역표준데이터·전국노인장애인보호구역표준데이터(공공누리). 자동 생성." \
             *

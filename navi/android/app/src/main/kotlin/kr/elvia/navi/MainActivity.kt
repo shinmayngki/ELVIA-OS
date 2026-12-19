@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var prefs: Settings
     private var poi: kr.elvia.navi.data.PoiIndex? = null
     private var safety: kr.elvia.navi.data.SafetyIndex? = null
+    @Volatile private var placeIdx: kr.elvia.navi.data.PlaceIndex? = null   // 오프라인 장소 이름 검색 (역·공항·터미널 등)
     private val spoken = HashMap<String, Long>()   // 주의 안내를 말한 시각 (같은 곳을 되풀이하지 않게)
     private var zoneKind: String? = null
     private var mapReady = false; private var dataReady = false
@@ -178,10 +179,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             ui.post { pendingPick?.let { p -> pendingPick = null; if (rerouter != null) pick(p) else { st.searching = true; st.searchMsg = graphMsg(); speak("경로를 계산할 수 없어요.") } } }
             poi = kr.elvia.navi.data.PoiIndex(java.io.File(dataDir, "kr-poi.tsv")).also { Log.i("ELVIA", "poi loaded: ${it.all.size}") }
             safety = kr.elvia.navi.data.SafetyIndex(dataDir)
+            placeIdx = kr.elvia.navi.data.PlaceIndex(java.io.File(dataDir, "kr-places.tsv")).also { Log.i("ELVIA", "places loaded: ${it.size}") }
             // 주의 안내 데이터(휴게소·보호구역)가 아직 없으면 조용히 받아 둠 (작은 파일, 실패해도 그만)
             val md0 = kr.elvia.navi.data.MapData(dataDir)
             if (md0.missing().isEmpty() && md0.missingOptional().isNotEmpty())   // 따로 받음: 시작을 붙잡지 않게
-                Thread { runCatching { if (md0.download { _, _, _ -> }) safety = kr.elvia.navi.data.SafetyIndex(dataDir) } }.apply { isDaemon = true }.start()
+                Thread { runCatching { if (md0.download { _, _, _ -> }) { safety = kr.elvia.navi.data.SafetyIndex(dataDir); placeIdx = kr.elvia.navi.data.PlaceIndex(java.io.File(dataDir, "kr-places.tsv")) } } }.apply { isDaemon = true }.start()
             val simName = intent.getStringExtra("sim")
             if (intent.action == VOICE_DEST) pendingVoice = intent
             val r = simName?.let { runCatching { RouteJson.parse(assets.open("routes/$it.json").bufferedReader().readText()) }.getOrNull() }
@@ -496,6 +498,14 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     // 검색 화면
     private var searchGen = 0
+    @Volatile private var exactTop = false   // 맨 위 결과가 말한 이름과 정확히 같은지 (음성으로 바로 안내해도 되는지)
+    /** 같은 곳(200m 안, 이름 같음 또는 한쪽이 다른 쪽을 포함)이 여러 출처에서 겹치면 앞의 것만 */
+    private fun dedupe(l: List<kr.elvia.navi.data.SearchResult>): List<kr.elvia.navi.data.SearchResult> {
+        val out = ArrayList<kr.elvia.navi.data.SearchResult>()
+        for (r in l) if (out.none { o -> kr.elvia.navi.data.NaverPlaces.meters(o.lat, o.lon, r.lat, r.lon) < 200 &&
+                kr.elvia.navi.data.PlaceIndex.norm(o.name).let { a -> val b = kr.elvia.navi.data.PlaceIndex.norm(r.name); a.contains(b) || b.contains(a) } }) out += r
+        return out
+    }
     override fun search(q: String) {
         val query = q.trim(); if (query.isEmpty()) return
         st.searchBusy = true; st.searchMsg = ""; val sg = ++searchGen
@@ -504,8 +514,13 @@ class MainActivity : ComponentActivity(), NaviActions {
             // 주소 모양이면 주소 검색 먼저, 장소 이름이면 장소 검색 먼저. 둘 다 합쳐서 보여 준다.
             val address = kr.elvia.navi.data.NaverPlaces.addressLike(query)
             val geo = if (keys.hasNaver) naver.geocode(query, p.lat, p.lon) else emptyList()
+            // 기기 안 장소 이름 색인을 먼저: 이름이 정확히 같은 곳(예: 대전역)을 맨 앞에
+            val off = if (address) emptyList() else placeIdx?.find(query, p).orEmpty()
+            val exact = off.filter { it.exact }.map { it.result }; val near = off.filterNot { it.exact }.map { it.result }
             val named = if (address && geo.isNotEmpty()) emptyList() else placeSearch.search(query, p.lat, p.lon)
-            val res = (if (address) geo + named else named + geo).take(10)
+            val online = if (address) geo + named else named + geo
+            val res = dedupe(exact + online + near).take(10)
+            exactTop = exact.isNotEmpty() && res.firstOrNull() == exact.first()
             ui.post {
                 if (sg != searchGen) return@post   // 더 나중에 한 검색이 있으면 옛 결과는 버림
                 st.searchBusy = false; st.results = res
@@ -886,7 +901,13 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (!voicePick) return
         voicePick = false
         if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’을(를) 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
-        if (res.size == 1) {
+        // 바로 안내는 이름이 말한 것과 같을 때만: 결과가 하나여도 이름이 다르면(대전역 → '대전') 목록을 보여 주고 묻는다
+        val q = kr.elvia.navi.data.PlaceIndex.norm(st.voiceQuery)
+        fun same(r: kr.elvia.navi.data.SearchResult) = kr.elvia.navi.data.PlaceIndex.norm(r.name).let { it == q || it == q + "역" }
+        val second = res.getOrNull(1)
+        val sure = same(res[0]) && (exactTop || res.size == 1) &&
+            (second == null || !same(second) || kr.elvia.navi.data.NaverPlaces.meters(res[0].lat, res[0].lon, second.lat, second.lon) < 600)
+        if (sure) {
             val r = res[0]
             voiceSay("${VoiceDest.towards(r.name)} 경로 안내해 드릴게요", r.address, 7000)
             pick(r); return
