@@ -44,7 +44,7 @@ class SafetyIndex(dir: File) {
         return around(restGrid, p, 2).filter { it.kind in kinds }.mapNotNull { s ->
             val d = dist(p, s); if (d > maxM || d < 150) return@mapNotNull null
             val b = bearing(p, s); val diff = abs(((b - heading + 540) % 360) - 180)
-            if (diff > 20 || abs(d * sin(Math.toRadians(diff))) > 300) null else s to d
+            if (diff > 20 || abs(d * sin(Math.toRadians(diff))) > 120) null else s to d   // 옆 도로(평행한 국도) 쉼터는 빼고
         }.minByOrNull { it.second }
     }
 

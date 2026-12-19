@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var tts: TextToSpeech? = null
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
-    private var rerouter: Rerouter? = null
+    @Volatile private var rerouter: Rerouter? = null
     @Volatile private var graphState = "loading"   // loading · ready · missing · failed
     private var pendingPick: kr.elvia.navi.data.SearchResult? = null   // 도로망을 불러오는 동안 고른 목적지
     private val supervisor = elvia.navi.ai.Supervisor()
@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
     private var guidance: GuidanceEngine? = null
-    private var camEngine: CameraAlertEngine? = null
+    @Volatile private var camEngine: CameraAlertEngine? = null
     private var sim: Simulator? = null
     private var activeCam: Camera? = null
     private var activeCamDist = Double.MAX_VALUE
@@ -72,8 +72,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var lastRouteDraw = 0L
     private var lastLog = 0L
     private lateinit var prefs: Settings
-    private var poi: kr.elvia.navi.data.PoiIndex? = null
-    private var safety: kr.elvia.navi.data.SafetyIndex? = null
+    @Volatile private var poi: kr.elvia.navi.data.PoiIndex? = null
+    @Volatile private var safety: kr.elvia.navi.data.SafetyIndex? = null
     @Volatile private var placeIdx: kr.elvia.navi.data.PlaceIndex? = null   // 오프라인 장소 이름 검색 (역·공항·터미널 등)
     private val spoken = HashMap<String, Long>()   // 주의 안내를 말한 시각 (같은 곳을 되풀이하지 않게)
     private var zoneKind: String? = null
@@ -140,6 +140,12 @@ class MainActivity : ComponentActivity(), NaviActions {
             runCatching { java.io.File(filesDir, "device.txt").writeText(st.deviceInfo) }
         }
         tts = TextToSpeech(this) { ok -> if (ok != TextToSpeech.SUCCESS) { st.ttsWarn = "음성 엔진을 시작하지 못했어요. 화면 안내만 나와요."; return@TextToSpeech }
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {   // 말하는 동안만 음악을 줄임
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { if (tts?.isSpeaking != true) fx.speechEnd() }
+                @Deprecated("") override fun onError(id: String?) { fx.speechEnd() }
+                override fun onStop(id: String?, interrupted: Boolean) { fx.speechEnd() }
+            })
             run {
             val lr = tts?.setLanguage(Locale.KOREAN) ?: TextToSpeech.LANG_NOT_SUPPORTED
             if (lr == TextToSpeech.LANG_MISSING_DATA || lr == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -171,6 +177,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
                 runCatching { val t = System.currentTimeMillis(); rerouter = Rerouter(elvia.navi.routing.Router(elvia.navi.routing.RoadGraph(gf))); graphState = "ready"
                     Log.i("ELVIA", "road graph ${gf.name} loaded in ${System.currentTimeMillis() - t} ms") }.onFailure { graphState = "failed"; Log.e("ELVIA", "graph load failed: $it")
+                    if (it is OutOfMemoryError) return@onFailure   // 메모리 부족은 파일 문제가 아님: 지우고 다시 받으면 무한 반복
                     // 깨진 파일은 치워 두고 받기 화면을 띄움 → 다시 받으면 해결
                     runCatching { gf.renameTo(java.io.File(gf.path + ".bad")) }
                     ui.post { kr.elvia.navi.data.MapData(dataDir).missing().takeIf { it.isNotEmpty() }?.let { m -> st.needData = m.joinToString(" · ") { it.label } } } }
@@ -209,13 +216,14 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (!(mapReady && dataReady)) return
         pendingStart?.invoke(); pendingStart = null
         pendingVoice?.let { pendingVoice = null; voiceIntent(it) }
+        if (intent.action == VOICE_DEST) setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN))   // 다시 만들어질 때 같은 목적지를 또 안내하지 않게
     }
 
     // ── ELVIA 비서가 보낸 목적지: "엘비아, 대전역 안내해 줘" → 비서가 kr.elvia.navi.action.VOICE_DEST로 넘겨준다 ──
     private var pendingVoice: android.content.Intent? = null
     override fun onNewIntent(i: android.content.Intent) {
         super.onNewIntent(i); setIntent(i)
-        if (i.action == VOICE_DEST) { if (mapReady && dataReady) voiceIntent(i) else pendingVoice = i }
+        if (i.action == VOICE_DEST) { if (mapReady && dataReady) { voiceIntent(i); setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN)) } else pendingVoice = i }
     }
     /** query만 있으면 검색 후 "몇 번째 장소로 안내할까요?", 좌표까지 있으면 바로 안내, 아무것도 없으면 마이크를 연다. */
     private fun voiceIntent(i: android.content.Intent) {
@@ -301,9 +309,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         val sx = safety ?: return; val now = System.currentTimeMillis()
         val kinds = buildSet { if (prefs.zoneChild) add("child"); if (prefs.zoneSenior) { add("senior"); add("disabled") } }
         val z = if (kinds.isEmpty()) null else sx.zoneAt(f.pos, if (zoneKind != null) 360.0 else 300.0, kinds)   // 나갈 때는 조금 더 멀리서 (깜빡임 방지)
+        val entered = zoneKind == null && z != null   // 보호구역이 이어지는 동안(학교가 여러 개)엔 다시 말하지 않음
         zoneKind = z?.first?.kind
         st.zoneChip = z?.let { kr.elvia.navi.data.SafetyIndex.zoneLabel(it.first.kind) }
-        if (z != null && f.speedKmh > 10 && now - (spoken[z.first.id] ?: 0L) > 10 * 60_000) {
+        // 시속 80km 넘게 달리면(고속도로·고가) 근처 학교 때문에 말하지 않음
+        if (z != null && entered && f.speedKmh in 10.0..80.0 && now - (spoken[z.first.id] ?: 0L) > 10 * 60_000) {
             spoken[z.first.id] = now
             fx.play("cam_approach"); ui.postDelayed({ speak("${kr.elvia.navi.data.SafetyIndex.zoneLabel(z.first.kind)}입니다. 속도를 줄여 주세요.") }, 500)
         }
@@ -317,7 +327,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
     }
     /** 보호구역 안에서 제한속도를 모르면 어린이 30km/h로 봄 */
-    private fun zoneLimit(lim: Int?): Int? = lim ?: if (zoneKind == "child") 30 else null
+    private fun zoneLimit(lim: Int?): Int? = lim ?: if (zoneKind == "child" && (lastFix?.speedKmh ?: 0.0) < 70) 30 else null   // 빠른 도로가 학교 옆을 지날 때 30km/h 경고가 울리지 않게
 
     /** 진행 방향: 실제로 달리면서 얻은 방향이 있을 때만 (없으면 -1 = 어느 쪽으로든 출발 가능) */
     private fun heading(): Double = if (lastGoodHeading >= 0) lastFix?.headingDeg ?: -1.0 else -1.0
@@ -520,9 +530,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             val named = if (address && geo.isNotEmpty()) emptyList() else placeSearch.search(query, p.lat, p.lon)
             val online = if (address) geo + named else named + geo
             val res = dedupe(exact + online + near).take(10)
-            exactTop = exact.isNotEmpty() && res.firstOrNull() == exact.first()
+            val top = exact.isNotEmpty() && res.firstOrNull() == exact.first()
             ui.post {
                 if (sg != searchGen) return@post   // 더 나중에 한 검색이 있으면 옛 결과는 버림
+                exactTop = top
                 st.searchBusy = false; st.results = res
                 st.searchMsg = when {
                     res.isEmpty() && !keys.hasNaver -> "찾지 못했어요. 네이버 지도 키를 넣으면 주소로도 찾을 수 있어요. 아래 '키 설정'에서 넣어 주세요."
@@ -548,7 +559,8 @@ class MainActivity : ComponentActivity(), NaviActions {
             return
         }
         // 도로망이 없으면 눈에 보이게 알린다(전에는 보이지 않는 곳에만 적혀 반응이 없어 보였음)
-        val rr = rerouter ?: run {
+        val rr = rerouter ?: if (graphState == "ready") rerouter else null
+        if (rr == null) run {
             st.searching = true; st.searchMsg = graphMsg()
             if (graphState == "loading") { pendingPick = r; speak("도로망을 불러오는 중이에요. 잠시 뒤 바로 안내할게요.") }
             else speak("경로를 계산할 수 없어요. 화면 안내를 봐 주세요.")
@@ -584,11 +596,12 @@ class MainActivity : ComponentActivity(), NaviActions {
         }.start()
     }
 
-    override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = ""; st.savePlace = "" } }
+    override fun openSearch(open: Boolean) { st.searching = open; if (!open) { st.results = emptyList(); st.searchMsg = ""; st.savePlace = ""; pendingPick = null } }
     /** 돋보기: 목적지 입력 창(집·회사·즐겨찾기·최근 목적지)을 열고 입력 칸에 커서 */
     override fun openPanel() { closePanels(); st.panelOpen = true; st.searchFocus++ }
     /** X: 입력 창과 결과를 모두 닫음 → 경로가 없으면 안전운전 모드 */
     override fun closePanel() { st.panelOpen = false; st.viaMode = false; st.voiceQuery = ""; openSearch(false)
+        searchGen++; voicePick = false; pendingPick = null   // X: 진행 중인 (음성) 검색·대기 중인 목적지도 취소
         currentFocus?.let { v -> (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0) } }
     private fun asResult(p: elvia.navi.ai.Place) = kr.elvia.navi.data.SearchResult(p.name, p.address, p.lat, p.lon)
     override fun placeButton(kind: String, change: Boolean) {
@@ -724,7 +737,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
     }
     private fun speak(text: String) {
-        Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
+        Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text; fx.speechStart()
         tts?.speak(text, TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, text.hashCode().toString())
     }
 
@@ -738,7 +751,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (st.mode3d && prefs.northUp) { prefs.northUp = false; navi.northUp = false; st.northUp = false }   // 3D는 진행 방향 위 (설정 '지도 뷰'와 맞춤)
         st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
-        st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
+        pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
         st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
@@ -794,12 +807,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     private val wakeFire = Runnable { wakeGo(wakeRest) }
     private fun wakeSchedule(ms: Long) { ui.removeCallbacks(wakeLoop); ui.postDelayed(wakeLoop, ms) }
     private fun wakeStop() { ui.removeCallbacks(wakeLoop); ui.removeCallbacks(wakeFire); runCatching { wakeRec?.cancel() } }
-    private fun wakeAllowed() = wakeVisible && prefs.naviWake && st.voice == 0 && voiceChoose == null && !voicePick &&
+    /** ELVIA 비서가 깔려 있으면 비서가 '코코'·'엘비아'를 대신 듣는다. 내비까지 기기 음성인식기를 붙잡고 있으면
+     *  비서 마이크가 '사용 중(8)' 오류로 실패해서, 이때는 내비의 '코코' 대기를 쓰지 않는다. */
+    private val assistantInstalled by lazy { runCatching { packageManager.getPackageInfo("com.k3.assistant", 0); true }.getOrDefault(false) }
+    private fun wakeAllowed() = wakeVisible && prefs.naviWake && !assistantInstalled && st.voice == 0 && voiceChoose == null && !voicePick &&
         tts?.isSpeaking != true &&
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
         android.speech.SpeechRecognizer.isRecognitionAvailable(this)
     private fun wakeListen() {
-        if (!wakeVisible || !prefs.naviWake) return
+        if (!wakeVisible || !prefs.naviWake || assistantInstalled) return
         if (!wakeAllowed()) { wakeSchedule(1500); return }
         val r = wakeRec ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { wakeRec = it }
         r.setRecognitionListener(object : android.speech.RecognitionListener {
@@ -903,7 +919,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’을(를) 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
         // 바로 안내는 이름이 말한 것과 같을 때만: 결과가 하나여도 이름이 다르면(대전역 → '대전') 목록을 보여 주고 묻는다
         val q = kr.elvia.navi.data.PlaceIndex.norm(st.voiceQuery)
-        fun same(r: kr.elvia.navi.data.SearchResult) = kr.elvia.navi.data.PlaceIndex.norm(r.name).let { it == q || it == q + "역" }
+        fun same(r: kr.elvia.navi.data.SearchResult) = !r.guessedName && kr.elvia.navi.data.PlaceIndex.norm(r.name).let { it == q || it == q + "역" }
         val second = res.getOrNull(1)
         val sure = same(res[0]) && (exactTop || res.size == 1) &&
             (second == null || !same(second) || kr.elvia.navi.data.NaverPlaces.meters(res[0].lat, res[0].lon, second.lat, second.lon) < 600)
@@ -967,7 +983,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
     }
     override fun closePanels() { st.nearbyTitle = ""; st.nearby = emptyList(); st.routeOptions = emptyList(); opts = emptyList()
-        if (optionsBusy) { optionsBusy = false; optionsGen++; st.rerouting = false } }   // 계산 중에 닫으면 나중에 다시 뜨지 않게
+        if (optionsBusy) { optionsBusy = false; optionsGen++ } }   // 계산 중에 닫으면 나중에 다시 뜨지 않게
     private var optionsBusy = false; private var optionsGen = 0
     override fun pickNearby(r: kr.elvia.navi.data.SearchResult) { closePanels(); addVia(r) }
 
@@ -1027,8 +1043,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             for (o in list) if (uniq.none { Math.abs(it.route.length - o.route.length) < it.route.length * 0.01 && Math.abs(it.timeS - o.timeS) < 60 }) uniq += o
             val annotated = uniq.map { o -> if (o.naver != null && rr != null) Opt(o.name, runCatching { rr.annotateLimits(o.route) }.getOrDefault(o.route), o.timeS, o.toll, o.traffic, null, o.naver) else o }
             ui.post {
-                if (gen != optionsGen || rg != routeGen || !st.guiding) return@post   // 닫았거나 그 사이 안내가 바뀜
-                optionsBusy = false; opts = annotated
+                if (gen != optionsGen) return@post   // 닫았음
+                optionsBusy = false
+                if (rg != routeGen || !st.guiding) { st.routeOptions = emptyList(); return@post }   // 그 사이 경로가 바뀜 → '계산 중' 카드도 치움
+                opts = annotated
                 val base = annotated.firstOrNull()
                 st.routeOptions = if (annotated.isEmpty()) listOf(kr.elvia.navi.ui.RouteChoice("경로 없음", "다른 경로를 찾지 못했어요${if (keys.hasNaver) " (${directions.lastError})" else ""}"))
                     else annotated.mapIndexed { i, o ->

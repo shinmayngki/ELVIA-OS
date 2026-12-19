@@ -42,9 +42,10 @@ class NaverPlaces(private val ctx: Context, private val keys: ApiKeys) {
     private fun device(query: String, lat: Double, lon: Double): List<SearchResult> = runCatching {
         if (!Geocoder.isPresent()) return emptyList()
         Geocoder(ctx, Locale.KOREA).getFromLocationName(query, 5).orEmpty().filter { it.hasLatitude() && it.hasLongitude() }.map { a ->
-            val feature = a.featureName?.takeIf { !it.matches(Regex("[0-9-]+")) } ?: query
+            val real = a.featureName?.takeIf { !it.matches(Regex("[0-9-]+")) }
             val line = a.getAddressLine(0)?.removePrefix("대한민국")?.trim().orEmpty()
-            SearchResult(feature, line, a.latitude, a.longitude, meters(lat, lon, a.latitude, a.longitude))
+            // 이름이 없으면 검색어를 이름으로 붙이지만, 진짜 이름이 아니므로 음성 '바로 안내'에서는 믿지 않음
+            SearchResult(real ?: query, line, a.latitude, a.longitude, meters(lat, lon, a.latitude, a.longitude), guessedName = real == null)
         }
     }.getOrElse { emptyList() }
 

@@ -26,7 +26,7 @@ class ApiKeys(ctx: Context) {
     val hasSearch get() = searchId.isNotBlank() && searchSecret.isNotBlank()
 }
 
-data class SearchResult(val name: String, val address: String, val lat: Double, val lon: Double, val distanceM: Double? = null)
+data class SearchResult(val name: String, val address: String, val lat: Double, val lon: Double, val distanceM: Double? = null, val guessedName: Boolean = false)
 
 /**
  * 네이버 클라우드 Maps 무료 API (대표 계정 월 300만 건 무료):

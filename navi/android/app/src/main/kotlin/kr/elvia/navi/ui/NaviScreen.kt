@@ -434,7 +434,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     var q by remember { mutableStateOf("") }
     LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) runCatching { focus.requestFocus() } }
+    LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) { runCatching { focus.requestFocus() }; st.searchFocus = 0 } }   // 한 번 쓰면 지움 → 다시 그릴 때 키보드가 또 뜨지 않게
     // 높이 상한: 아래 마이크·음성 말풍선 위에서 멈춤(안내 중엔 마이크가 더 위) → 겹치지 않고, 넘치는 목록은 안에서 스크롤
     Column(m.width(420.dp).heightIn(max = if (st.guiding) 370.dp else 466.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
@@ -697,7 +697,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("소리") {
                     Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
                     Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-                    Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘코코’로도 부를 수 있어요")
+                    Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. ELVIA 비서가 없을 때 켜면 내비 화면에서 ‘코코’로 부를 수 있어요 (비서가 있으면 비서가 ‘코코’도 알아들어서 이 기능은 쉬어요)")
                 }
               }
               1 -> {
