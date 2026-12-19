@@ -36,7 +36,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * EDAS 마이크: ELVIA 비서 마이크와 같은 짜임(남색 원판 · 청록→보라 네온 고리 · 흰 마이크 · 양옆 음파 막대 · 아래 이름)을
+ * COCO 마이크: ELVIA 비서 마이크와 같은 짜임(남색 원판 · 청록→보라 네온 고리 · 흰 마이크 · 양옆 음파 막대 · 아래 이름 COCO)을
  * 코드로 그린다(비서의 그림 파일은 쓰지 않는다). 대기 중에는 흑백, 듣는 중에는 고리가 돌며 목소리 크기에 맞춰 숨 쉬고 막대가 춤춘다.
  */
 private val CYAN = Color(0xFF3FE6FF)
@@ -49,13 +49,13 @@ private val GREY = ColorMatrix().apply { setToSaturation(0f) }
 fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val listening = st.voice == 1
     val lit = st.voice == 1 || st.voice == 2           // 찾는 중에도 불빛은 유지(천천히)
-    val clock = rememberInfiniteTransition(label = "edas")
+    val clock = rememberInfiniteTransition(label = "coco")
     val spin by clock.animateFloat(0f, 360f, infiniteRepeatable(tween(if (listening) 2600 else 6000, easing = LinearEasing)), label = "spin")
     val phase by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "phase")
     val level = if (listening) st.voiceLevel else 0f
     Canvas(
         m.size(104.dp).clip(CircleShape).clickable(onClick = a::mic)
-            .semantics { contentDescription = if (listening) "EDAS 듣는 중 · 눌러서 취소" else "EDAS 음성 목적지 검색" }
+            .semantics { contentDescription = if (listening) "COCO 듣는 중 · 눌러서 취소" else "COCO 음성 목적지 검색" }
             .drawWithContent {
                 if (lit) drawContent()
                 else drawIntoCanvas { c ->        // 대기: 비서처럼 흑백
@@ -63,10 +63,10 @@ fun MicButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     drawContent(); c.restore()
                 }
             }
-    ) { edas(lit, listening, if (lit) spin else 0f, phase, level) }
+    ) { coco(lit, listening, if (lit) spin else 0f, phase, level) }
 }
 
-private fun DrawScope.edas(lit: Boolean, listening: Boolean, spin: Float, phase: Float, level: Float) {
+private fun DrawScope.coco(lit: Boolean, listening: Boolean, spin: Float, phase: Float, level: Float) {
     val r = size.minDimension / 2f
     val c = center
     val breathe = if (listening) 1f + 0.05f * level + 0.015f * sin(phase * 2 * PI).toFloat() else 1f
@@ -103,7 +103,7 @@ private fun DrawScope.edas(lit: Boolean, listening: Boolean, spin: Float, phase:
         val col = if (side < 0) lerp(CYAN, BLUE, i / 4f) else lerp(VIOLET, MAGENTA, i / 4f)
         drawLine(col, Offset(x, c.y - 9f * u - h / 2), Offset(x, c.y - 9f * u + h / 2), 2.2f * u, StrokeCap.Round)
     }
-    // 이름: EDAS
+    // 이름: COCO
     drawIntoCanvas { cv ->
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE; textSize = 11.5f * u; letterSpacing = 0.22f
@@ -111,7 +111,7 @@ private fun DrawScope.edas(lit: Boolean, listening: Boolean, spin: Float, phase:
             textAlign = android.graphics.Paint.Align.CENTER
             setShadowLayer(4f * u, 0f, 0f, if (lit) 0xFF3FE6FF.toInt() else 0x00000000)
         }
-        cv.nativeCanvas.drawText("EDAS", c.x + 1.2f * u, c.y + 30f * u, p)
+        cv.nativeCanvas.drawText("COCO", c.x + 1.2f * u, c.y + 30f * u, p)
     }
 }
 

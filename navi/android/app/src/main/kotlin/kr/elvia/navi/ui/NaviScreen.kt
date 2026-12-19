@@ -265,7 +265,7 @@ fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
 fun VoiceBubble(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     Column(m.widthIn(min = 260.dp, max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("EDAS", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("COCO", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
             Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 14.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
         }
@@ -503,7 +503,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             Choice("경고음 음량", "warnVolume", listOf("0.4" to "작게", "0.7" to "보통", "1.0" to "크게"))
             Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
             Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-            Toggle("‘에다스’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘에다스’로도 부를 수 있어요")
+            Toggle("‘코코’로 부르기", "naviWake", "기본은 비서를 ‘엘비아’로 불러 목적지를 말하면 돼요. 켜면 내비 화면에서 ‘코코’로도 부를 수 있어요")
             H("안전 알림")
             Choice("단속카메라 첫 안내 거리", "cameraDistance", listOf("near" to "가깝게 100·200·300m", "normal" to "보통 100·300·500m", "far" to "멀리 300·500·1000m"))
             Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복")

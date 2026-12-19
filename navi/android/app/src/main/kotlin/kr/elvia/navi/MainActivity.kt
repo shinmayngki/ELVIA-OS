@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         search(dest)
     }
 
-    // ── 선택 호출어 "에다스": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
+    // ── 선택 호출어 "코코": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
     private var wakeRec: android.speech.SpeechRecognizer? = null
     private var wakeVisible = false
     private var wakeErrors = 0
@@ -638,7 +638,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 val rest = VoiceDest.wake(p) ?: return
                 wakeRest = rest
                 ui.removeCallbacks(wakeFire)
-                // "에다스"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
+                // "코코"만 들렸으면 잠깐 기다렸다가 바로 연다(뒤에 목적지를 이어 말하면 끝까지 듣는다)
                 if (rest.isEmpty()) ui.postDelayed(wakeFire, 700)
             }
             override fun onResults(b: android.os.Bundle?) {
@@ -669,11 +669,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         try { r.startListening(i) } catch (e: RuntimeException) { wakeErrors++; wakeSchedule(3000) }
     }
-    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "에다스"만이면 마이크를 연다. */
+    /** 호출됨: 뒤에 목적지까지 말했으면 바로 검색, "코코"만이면 마이크를 연다. */
     private fun wakeGo(rest: String) {
         wakeStop()
         if (st.voice != 0 || voiceChoose != null) return
-        Log.i("ELVIA", "WAKE 에다스 rest='$rest'")
+        Log.i("ELVIA", "WAKE 코코 rest='$rest'")
         if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) } else mic()
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
