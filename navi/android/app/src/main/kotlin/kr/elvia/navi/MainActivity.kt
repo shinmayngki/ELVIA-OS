@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onCreate(b: Bundle?) {
         setTheme(android.R.style.Theme_Material_Light_NoActionBar)   // 시작 화면(NaviLaunch)이 끝나면 원래 테마로
         super.onCreate(b)
+        runCatching {   // ELVIA 비서가 보내는 목적지(방송): 내비가 켜져 있으면 화면 전환 없이 바로 받음
+            val f = android.content.IntentFilter("${VOICE_DEST}_BCAST")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, f, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(voiceReceiver, f)
+        }
         MapLibre.getInstance(this)
         org.maplibre.android.log.Logger.setVerbosity(if (intent.getBooleanExtra("verbose", false)) org.maplibre.android.log.Logger.VERBOSE else org.maplibre.android.log.Logger.WARN)
         // 상태바·내비게이션바(독)는 OS 것을 그대로 둔다 — 앱은 그 사이 지도 화면만
@@ -215,7 +219,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun maybeStart() {
         if (!(mapReady && dataReady)) return
         pendingStart?.invoke(); pendingStart = null
-        pendingVoice?.let { pendingVoice = null; voiceIntent(it) }
+        pendingVoice?.let { pendingVoice = null; voiceOnce(it) }
         if (intent.action == VOICE_DEST) setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN))   // 다시 만들어질 때 같은 목적지를 또 안내하지 않게
     }
 
@@ -223,9 +227,23 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var pendingVoice: android.content.Intent? = null
     override fun onNewIntent(i: android.content.Intent) {
         super.onNewIntent(i); setIntent(i)
-        if (i.action == VOICE_DEST) { if (mapReady && dataReady) { voiceIntent(i); setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN)) } else pendingVoice = i }
+        if (i.action == VOICE_DEST) { if (mapReady && dataReady) { voiceOnce(i); setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN)) } else pendingVoice = i }
     }
     /** query만 있으면 검색 후 "몇 번째 장소로 안내할까요?", 좌표까지 있으면 바로 안내, 아무것도 없으면 마이크를 연다. */
+    // 비서는 같은 목적지를 방송과 화면 전환 두 길로 보낸다(전환이 막혀도 켜져 있는 내비엔 닿게). rid로 한 번만 처리.
+    private var lastVoiceRid: String? = null
+    private fun voiceOnce(i: android.content.Intent) {
+        val rid = i.getStringExtra("rid")
+        if (rid != null && rid == lastVoiceRid) return
+        lastVoiceRid = rid
+        voiceIntent(i)
+    }
+    private val voiceReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            val copy = android.content.Intent(i).setAction(VOICE_DEST)
+            if (mapReady && dataReady) voiceOnce(copy) else pendingVoice = copy
+        }
+    }
     private fun voiceIntent(i: android.content.Intent) {
         val q = i.getStringExtra("query")?.trim().orEmpty()
         val name = i.getStringExtra("name")?.trim().orEmpty()
@@ -1179,6 +1197,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
+        runCatching { unregisterReceiver(voiceReceiver) }
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
         sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
