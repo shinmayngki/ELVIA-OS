@@ -697,7 +697,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("소리") {
                     Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
                     Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
-                    Toggle("‘코코’로 부르기", "naviWake", "켜면 내비 화면에서 ‘코코’로 불러 목적지를 말할 수 있어요. ELVIA 비서와 따로 동작해요 (비서가 명령을 듣는 동안만 잠깐 쉬어요)")
+                    Toggle("‘코코’로 부르기", "naviWake", "켜면 내비 화면에서 ‘코코’로 불러 목적지를 말할 수 있어요. ELVIA 비서가 켜져 있으면 마이크를 서로 뺏지 않게 비서가 ‘코코’를 대신 듣고 내비를 깨워요")
                 }
               }
               1 -> {
