@@ -21,6 +21,8 @@ class NaviService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 0.2.8: 앱이 강제 종료된 뒤 시스템이 서비스만 다시 띄우면(intent 없음) 안내 화면이 없으므로 '길안내 중' 알림을 남기지 않고 끝냄
+        if (intent == null) { Log.i("ELVIA", "NaviService: restarted without guidance → stop"); stopSelf(); return START_NOT_STICKY }
         val n = build(this, intent?.getStringExtra("text") ?: "길안내 중")
         runCatching { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(ID, n) }
             .onFailure { Log.w("ELVIA", "NaviService foreground refused: $it"); stopSelf(); return START_NOT_STICKY }

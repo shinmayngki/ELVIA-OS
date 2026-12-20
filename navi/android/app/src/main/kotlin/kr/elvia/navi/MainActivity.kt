@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var pendingPick: kr.elvia.navi.data.SearchResult? = null   // 도로망을 불러오는 동안 고른 목적지
     private val supervisor = elvia.navi.ai.Supervisor()
     private var dest: LatLon? = null
+    // 0.2.8: 재탐색·실시간 교통 재계산도 사용자가 고른 경로 종류와 남은 경유지를 그대로 씀(전에는 기본 경로로 바뀌고 경유지가 빠짐)
+    private var naverOpt = "traoptimal"; private var viaPoint: LatLon? = null
+    private fun optFor(m: elvia.navi.routing.RouteMode) = when (m) { elvia.navi.routing.RouteMode.FREE -> "traavoidtoll"; elvia.navi.routing.RouteMode.NO_HIGHWAY -> "traavoidcaronly"; else -> "traoptimal" }
     private var detourAt = 0.0
     private var detourDone = false
     private var lastOtherCheck = 0L
@@ -80,7 +83,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var mapReady = false; private var dataReady = false
     private var pendingStart: (() -> Unit)? = null
     // 실제 GPS 처리
-    private var lastGpsAt = 0L; private var lastGoodHeading = -1.0; private var drPos: Double? = null; private var drSpeed = 0.0
+    private var lastGpsAt = 0L; private var lastGoodHeading = -1.0; private var drPos: Double? = null; private var drSpeed = 0.0; private var lastLocNanos = 0L
     private var progressM = 0.0
     private var curPos: LatLon? = null       // 지금 안내 중인 위치 (가상 주행이면 가상 위치)
     private var lastNotifyAt = 0L
@@ -501,17 +504,22 @@ class MainActivity : ComponentActivity(), NaviActions {
      */
     private fun onLocation(loc: android.location.Location) {
         if (loc.hasAccuracy() && loc.accuracy > 50f) { Log.i("ELVIA", "GPS drop acc=${loc.accuracy}"); return }
-        val kmh = if (loc.hasSpeed()) loc.speed * 3.6 else 0.0
         val prev = lastFix?.pos
         // 방향: GPS 가 주면 그 값, 안 주면(일부 헤드유닛) 앞 위치→지금 위치로 계산. 5km/h 아래에선 이전 방향 유지
         val moved = prev?.let { Route.dist(it, LatLon(loc.latitude, loc.longitude)) } ?: 0.0
+        // 0.2.8: 두 점 사이 실제 시간(초). 갱신 간격이 1초가 아닐 수 있음(5~10Hz 기기)
+        val dt = if (lastLocNanos > 0 && loc.elapsedRealtimeNanos > lastLocNanos) (loc.elapsedRealtimeNanos - lastLocNanos) / 1e9 else 0.0
+        // 0.2.8: 속도를 안 주는 헤드유닛은 이동 거리 ÷ 시간으로 계산(전에는 0 → 방향·과속 경고·재탐색이 안 됨)
+        val kmh = if (loc.hasSpeed()) loc.speed * 3.6
+            else if (prev != null && dt in 0.2..5.0) (moved / dt * 3.6).let { v -> (lastFix?.speedKmh ?: v) * 0.4 + v * 0.6 }.coerceIn(0.0, 250.0) else 0.0
         val gpsBrg = if (loc.hasBearing()) loc.bearing.toDouble()
             else if (prev != null && moved > 3) (Math.toDegrees(Math.atan2((loc.longitude - prev.lon) * Math.cos(Math.toRadians(prev.lat)), loc.latitude - prev.lat)) + 360) % 360 else null
         // 속도는 있는데 위치가 그대로면 '얼어붙은' GPS (터널에서 일부 기기·가상 기기가 마지막 위치를 반복) → 끊긴 것으로 봄
-        if (prev != null && kmh > 15 && moved < 1.0 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
+        if (prev != null && loc.hasSpeed() && kmh > 15 && dt >= 0.7 && moved < kmh / 3.6 * dt * 0.1 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
+        lastLocNanos = loc.elapsedRealtimeNanos
         lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false; st.gpsFix = true; st.approx = false
         if (st.guiding && sim == null) tick(f) else if (!st.guiding) freeDrive(f)
         updateAddress(f.pos)
@@ -534,9 +542,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             val gap = System.currentTimeMillis() - lastGpsAt
             if (gap < 2000) return
             if (!st.gpsLost) { st.gpsLost = true; fx.play(if (drSpeed > 20) "tunnel" else "gps_lost"); Log.i("ELVIA", "GPS lost → dead reckoning at ${drSpeed.roundToInt()} km/h") }
-            if (gap > 120_000) return                                                        // 2분 넘으면 추정 멈춤
+            if (gap > 60_000) return                                                         // 0.2.8: 1분 넘으면 추정 멈춤(전 2분)
             val d0 = drPos ?: progressM
-            val d = (d0 + drSpeed / 3.6 * 0.5).coerceAtMost(r.length); drPos = d
+            // 0.2.8: 추정 위치로는 도착 처리하지 않음 — 목적지 60m 앞에서 멈춤(터널에서 GPS가 끊긴 채 '도착했습니다'·안내 종료 방지)
+            val d = (d0 + drSpeed / 3.6 * 0.5).coerceAtMost(maxOf(d0, r.length - 60.0)); drPos = d
             val i = idxOf(r, d); val a = r.coords[i]; val b = r.coords[i + 1]
             val seg = (r.cum[i + 1] - r.cum[i]).coerceAtLeast(0.01); val k = ((d - r.cum[i]) / seg).coerceIn(0.0, 1.0)
             val p = LatLon(a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k)
@@ -643,11 +652,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 위치를 전혀 모르면(서울시청에서 출발하는 엉뚱한 경로 대신) 위치를 잡을 때까지 기다리라고 알림
         if (lastFix == null && approxPos == null && !intent.getBooleanExtra("simdrive", false)) {
             st.searching = true; st.searchMsg = "아직 내 위치를 모르겠어요. GPS가 잡히면 다시 골라 주세요."; speak("내 위치를 잡은 뒤에 안내할게요."); return }
-        st.searching = false; st.panelOpen = false; st.rerouting = true; rr.mode = runCatching { elvia.navi.routing.RouteMode.valueOf(prefs.routeMode) }.getOrDefault(elvia.navi.routing.RouteMode.RECOMMEND); val gen = ++routeGen   // 마지막에 고른 경로 종류를 기억
+        st.searching = false; st.panelOpen = false; st.rerouting = true; rr.mode = runCatching { elvia.navi.routing.RouteMode.valueOf(prefs.routeMode) }.getOrDefault(elvia.navi.routing.RouteMode.RECOMMEND); naverOpt = optFor(rr.mode); viaPoint = null; val gen = ++routeGen   // 마지막에 고른 경로 종류를 기억
         val from = here(); val hd = heading()
         Thread {
             val t = System.currentTimeMillis()
-            val online = if (keys.hasNaver) runCatching { directions.route(from, LatLon(r.lat, r.lon)) }.getOrNull() else null
+            val online = if (keys.hasNaver) runCatching { directions.route(from, LatLon(r.lat, r.lon), naverOpt) }.getOrNull() else null
             val route = (online?.route ?: runCatching { rr.router.route(from.lat, from.lon, r.lat, r.lon, hd, rr.mode) }.getOrNull())?.let { rr.annotateLimits(it) }
             val ms = System.currentTimeMillis() - t
             Log.i("ELVIA", "ROUTE source=${if (online != null) "naver-traffic" else "on-device"} (${directions.lastError})")
@@ -770,6 +779,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 경로 이탈 판단 → 재탐색 (Supervisor 규칙: 다른 도로 1초, 25m 2초, 터널 대기) */
     private fun checkOffRoute(f: Simulator.SimFix, gs: elvia.navi.guidance.GuidanceState, inTunnel: Boolean = false) {
         val r = route ?: return; val rr = rerouter ?: return
+        viaPoint?.let { if (Route.dist(it, f.pos) < 60) viaPoint = null }   // 경유지를 지나면 재탐색에서 뺌
         // 가상 주행 테스트: 정해진 지점에서 일부러 다른 길로 빠짐
         if (detourAt > 0 && !detourDone && gs.progressM >= detourAt) {
             detourDone = true
@@ -786,8 +796,12 @@ class MainActivity : ComponentActivity(), NaviActions {
             fx.play("reroute")
             Thread {
                 val t = System.currentTimeMillis()
-                val online = if (keys.hasNaver) runCatching { directions.route(pos, d) }.getOrNull() else null
-                val nr = online?.route ?: runCatching { rr.reroute(pos, hd, d) }.getOrNull()
+                val via = viaPoint
+                val online = if (keys.hasNaver) runCatching { directions.route(pos, d, naverOpt, via) }.getOrNull() else null
+                val nr = online?.route ?: runCatching {
+                    if (via == null) rr.reroute(pos, hd, d)
+                    else { val a = rr.reroute(pos, hd, via); val b = rr.router.route(via.lat, via.lon, d.lat, d.lon, mode = rr.mode); if (a != null && b != null) rr.join(a, b) else rr.reroute(pos, hd, d) }
+                }.getOrNull()
                 val nl0 = nr?.let { runCatching { rr.annotateLimits(it) }.getOrDefault(it) }   // 무거운 제한속도 붙이기는 뒤에서
                 val ms = System.currentTimeMillis() - t
                 ui.post {
@@ -830,7 +844,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
-        st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
+        st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; viaPoint = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
     // ── 마이크: 앱 안에서 듣고(대기=회색, 듣는 중=불빛), 버튼 위 창으로 대화한다.
     //    목적지를 말하면 번호 붙은 검색 결과를 보여 주고 "몇 번째 장소로 안내할까요?"라고 물은 뒤, 대답한 번호로 안내한다 ──
@@ -869,6 +883,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
     private fun destHeard(heard: String) {
+        if (voiceCommand(heard)) return
         val dest = VoiceDest.parse(heard)
         if (dest.isEmpty()) { voiceSay("어디로 갈까요?", "마이크를 눌러 목적지를 말씀해 주세요"); return }
         ui.removeCallbacks(hideVoice)
@@ -877,8 +892,31 @@ class MainActivity : ComponentActivity(), NaviActions {
         search(dest)
     }
 
+    /**
+     * 0.2.8: '집으로 가자', '회사 가자', '안내 종료해 줘'는 장소 검색이 아니라 바로 실행(전에는 '집'을 검색하거나 '안내 종료'를 장소로 찾음).
+     * 이미 들어 있는 한국어 명령 해석기(IntentParser)를 먼저 쓰고, 해당 없으면 기존 목적지 검색.
+     */
+    private fun voiceCommand(heard: String): Boolean {
+        val cmd = runCatching { elvia.navi.ai.IntentParser.parse(heard) }.getOrNull() ?: return false
+        when (cmd) {
+            is elvia.navi.ai.NaviCommand.GoHome, is elvia.navi.ai.NaviCommand.GoWork -> {
+                val kind = if (cmd is elvia.navi.ai.NaviCommand.GoHome) "home" else "work"
+                val name = if (kind == "home") "집" else "회사"
+                if (places.favorites[kind] == null) { voiceSay("$name 주소가 아직 없어요", "아래 ‘$name’ 버튼을 길게 눌러 저장해 주세요"); return true }
+                voiceSay("${name}${if (kind == "home") "으로" else "로"} 안내할게요", "“$heard”", 2500); placeButton(kind, false); return true
+            }
+            is elvia.navi.ai.NaviCommand.CancelGuidance -> {
+                if (st.guiding) { endGuidance(); voiceSay("안내를 종료했어요", "", 2500) } else voiceSay("지금은 안내 중이 아니에요", "", 2500)
+                return true
+            }
+            else -> return false
+        }
+    }
+
     // ── 선택 호출어 "코코": 화면이 보일 때만, 다른 음성 대화가 없을 때 짧게 반복해서 듣는다 ──
     private var wakeRec: android.speech.SpeechRecognizer? = null
+    /** 0.2.8: 이 오류 뒤엔 같은 인식기를 다시 쓰면 계속 실패(클라이언트·사용 중·서버·연결 끊김·언어 미지원) */
+    private val staleErrors = setOf(android.speech.SpeechRecognizer.ERROR_CLIENT, android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY, android.speech.SpeechRecognizer.ERROR_SERVER, 11, 12, 13)
     private var wakeVisible = false
     private var wakeErrors = 0
     private var wakeRest = ""
@@ -936,6 +974,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             override fun onError(e: Int) {
                 if (st.voice != 0) return                 // 호출되어 이미 대화 중
                 wakeErrors++
+                if (e in staleErrors) { runCatching { wakeRec?.destroy() }; wakeRec = null }   // 0.2.8: 고장 난 인식기를 다시 쓰지 않고 새로 만듦
                 val ms = when (e) {
                     android.speech.SpeechRecognizer.ERROR_NO_MATCH, android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> { wakeErrors = 0; 200L }
                     android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> return
@@ -959,12 +998,14 @@ class MainActivity : ComponentActivity(), NaviActions {
         wakeStop(); runCatching { wakeRec?.destroy() }; wakeRec = null   // 0.2.7: 호출 인식기를 완전히 놓은 뒤 명령을 들음(겹치면 '사용 중(8)' 오류)
         if (st.voice != 0 || voiceChoose != null) return
         Log.i("ELVIA", "WAKE 코코 rest='$rest'")
-        if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) }
+        if (voiceCommand(rest)) { fx.play("mic_open") }
+        else if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) }
         else { st.voice = 1; st.voiceText = "무엇을 도와드릴까요?"; st.voiceSub = "목적지를 말씀해 주세요"; ui.postDelayed({ if (st.voice == 1) { st.voice = 0; mic() } }, 250) }
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
     private fun listen() {
         val choosing = voiceChoose != null
+        wakeStop(); runCatching { wakeRec?.destroy() }; wakeRec = null   // 0.2.8: '코코' 인식기를 완전히 놓고 듣기(두 인식기가 겹치면 '사용 중(8)')
         if (assistantInstalled) runCatching {   // 이 앱이 직접 듣는 동안 비서 호출어 듣기를 잠깐 쉬게 함
             sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L))
         }
@@ -986,6 +1027,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 if (!p.isNullOrBlank() && st.voice == 1) st.voiceSub = "“$p”"
             }
             override fun onError(e: Int) {
+                if (e in staleErrors) { runCatching { recognizer?.destroy() }; recognizer = null }   // 0.2.8: 오류(5·8·11 등) 난 인식기는 버리고 다음에 새로 만듦
                 if (st.voice != 1) return
                 releaseAssistant()
                 val quiet = e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -999,9 +1041,11 @@ class MainActivity : ComponentActivity(), NaviActions {
                 }, if (choosing) "목록에서 눌러 고르거나 마이크를 눌러 주세요" else "마이크를 눌러 다시 말해 주세요")
             }
             override fun onResults(b: android.os.Bundle?) {
-                val heard = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                val alts = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().map { it.trim() }
+                val heard = alts.firstOrNull().orEmpty()
                 releaseAssistant()
-                if (choosing) { choiceHeard(heard); return }
+                // 0.2.8: 번호 고르기는 후보 여러 개 중 번호로 알아들은 첫 후보를 씀('세 번째'를 '세번 째'·'새 번째'로 받아도)
+                if (choosing) { val names = voiceChoose?.map { it.name }.orEmpty(); choiceHeard(alts.firstOrNull { VoiceDest.choice(it, names) != -1 } ?: heard); return }
                 destHeard(heard)
             }
         })
@@ -1009,7 +1053,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
             .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         try { r.startListening(i) } catch (e: RuntimeException) { voiceChoose = null; voiceSay("음성 인식을 시작하지 못했어요", "잠시 뒤 다시 눌러 주세요") }
     }
     /** 검색이 끝나면 불림: 음성으로 시작한 검색이면 결과를 보여 주고 몇 번째로 갈지 묻는다(하나뿐이면 바로 안내). */
@@ -1098,7 +1142,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.rerouting = true; val gen = ++routeGen
         Thread {
             val via = LatLon(v.lat, v.lon)
-            val online = if (keys.hasNaver) runCatching { directions.route(from, d, via = via) }.getOrNull() else null
+            val online = if (keys.hasNaver) runCatching { directions.route(from, d, naverOpt, via) }.getOrNull() else null
             val nr = (online?.route ?: runCatching {
                 val a = rr.router.route(from.lat, from.lon, via.lat, via.lon, hd, rr.mode); val b = rr.router.route(via.lat, via.lon, d.lat, d.lon, mode = rr.mode)
                 if (a != null && b != null) rr.join(a, b) else null
@@ -1110,6 +1154,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 Log.i("ELVIA", "VIA ${v.name}: ${nr.length.roundToInt()} m")
                 speak("${v.name}을 경유합니다.")
                 startGuidanceKeepingDest(nr, d, online?.traffic ?: emptyList())
+                viaPoint = via
             }
         }.start()
     }
@@ -1168,6 +1213,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val o = opts.getOrNull(i); val d = dest; closePanels()
         if (o == null || d == null) return
         o.mode?.let { rerouter?.mode = it; prefs.routeMode = it.name }
+        naverOpt = o.naver ?: optFor(o.mode ?: rerouter?.mode ?: elvia.navi.routing.RouteMode.RECOMMEND); viaPoint = null   // 비교 경로는 경유지 없이 계산됨
         speak("${o.name.substringBefore("(")} 경로로 안내합니다.")
         routeGen++
         startGuidanceKeepingDest(o.route, d, o.traffic)
@@ -1187,7 +1233,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val d = dest ?: return; val pos = curPos ?: return; val remain = guidance?.let { st.remain } ?: return
         val curS = lastRemainS; val gen = routeGen; val rr = rerouter
         Thread {
-            val o = runCatching { directions.route(pos, d) }.getOrNull() ?: return@Thread
+            val o = runCatching { directions.route(pos, d, naverOpt, viaPoint) }.getOrNull() ?: return@Thread
             if (curS <= 0 || o.durationS > curS - 180) return@Thread
             val nl = rr?.let { runCatching { it.annotateLimits(o.route) }.getOrNull() } ?: o.route
             ui.post {

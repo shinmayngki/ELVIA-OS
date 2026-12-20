@@ -106,7 +106,10 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         var best = Double.MAX_VALUE; var bestS = 0.0; var bestI = lastIdx; var bestP = p
         val from = (lastIdx - 3).coerceAtLeast(0)
         val to = (lastIdx + 400).coerceAtMost(route.coords.size - 2)
-        for (i in from..to) {
+        // 0.2.8: 앞쪽에서 못 찾으면(터널 추정 위치가 실제보다 앞서 간 뒤 GPS가 돌아옴) 뒤쪽 300점도 봄 → 괜한 재탐색 방지
+        val range = (from..to).asSequence() + (if (from > 0) ((from - 1) downTo (lastIdx - 300).coerceAtLeast(0)).asSequence() else emptySequence())
+        for (i in range) {
+            if (i < from && best < 30) break
             val a = route.coords[i]; val b = route.coords[i + 1]
             val kx = 111_320.0 * cos(Math.toRadians(a.lat)); val ky = 111_320.0
             val bx = (b.lon - a.lon) * kx; val by = (b.lat - a.lat) * ky
