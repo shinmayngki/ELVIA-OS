@@ -205,6 +205,7 @@ fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
                 Text(st.street, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (st.lanes.isNotEmpty()) LaneRow(st.lanes, t)
         Spacer(Modifier.height(14.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.then, 24.dp, t.tx); Spacer(Modifier.width(12.dp))
@@ -217,6 +218,25 @@ fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.ch)) {
             Box(Modifier.fillMaxWidth(st.progress.coerceIn(0.03f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.a))
+        }
+    }
+}
+
+/** 차선 안내 줄: 갈 차선은 강조색, 나머지는 흐리게 (OSM turn:lanes) */
+@Composable
+fun LaneRow(lanes: List<elvia.navi.routing.Lane>, t: Palette) {
+    fun glyph(d: String) = when (d) {
+        "left", "sharp_left" -> "↰"; "slight_left", "merge_to_left" -> "↖"; "right", "sharp_right" -> "↱"
+        "slight_right", "merge_to_right" -> "↗"; "reverse" -> "↶"; else -> "↑"
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.semantics { contentDescription = "차선 안내" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        lanes.forEach { l ->
+            val txt = l.dirs.ifEmpty { listOf("none") }.map { glyph(it) }.distinct().joinToString("")
+            Box(Modifier.height(40.dp).widthIn(min = 34.dp).clip(RoundedCornerShape(8.dp))
+                .background(if (l.on) t.a else t.ch).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Text(txt, color = if (l.on) Color.White else t.sb, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -712,6 +732,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 }
                 Group("과속 경고음") {
                     Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
+                    Toggle("차선 안내", "laneGuide", "회전 앞 차선 정보가 있는 도로에서 갈 차선 표시 (OSM 정보, 일부 도로만)")
                     Choice("경고음 발생 기준", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
                     Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
                 }

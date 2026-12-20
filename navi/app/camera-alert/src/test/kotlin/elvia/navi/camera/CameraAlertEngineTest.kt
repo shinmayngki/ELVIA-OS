@@ -122,6 +122,13 @@ class CameraAlertEngineTest {
         assertEquals(listOf(500, 300, 100), a.map { it.stageMeters })
     }
 
+    @Test fun `빠르면 최소 12초 앞에서 처음 안내`() {
+        val all100 = CameraAlertSettings(bands = listOf(SpeedBand("저속", 40.0, 100), SpeedBand("보통", 80.0, 100), SpeedBand("고속", Double.POSITIVE_INFINITY, 100)))
+        assertEquals(listOf(400, 300, 100), drive("모두 100m 설정, 110km/h", listOf(cam50), { 110.0 }, all100).map { it.stageMeters })
+        assertEquals(listOf(100), drive("최소 시간 끔, 110km/h", listOf(cam50), { 110.0 }, all100.copy(minWarnSeconds = 0.0)).map { it.stageMeters })
+        assertEquals(1000, CameraAlertSettings().firstAlertFor(500, 400.0))
+    }
+
     @Test fun `어린이보호구역 문구`() {
         val school = Camera("S", north(2000.0), LON0, 30, "신호", true)
         val a = drive("어린이보호구역 30, 40km/h", listOf(school), { 40.0 })

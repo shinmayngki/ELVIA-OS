@@ -37,6 +37,11 @@ data class CameraAlertSettings(
     val muteWhileExternalNaviGuiding: Boolean = true,
     /** true면 카메라 제한속도로 구간을 고름(제한속도별 안내 거리). 제한속도가 없는 카메라는 지금 속도로 */
     val bandByLimit: Boolean = false,
+    /**
+     * 처음 안내는 지금 속도로 최소 이만큼(초) 앞에서 (0이면 끔). 정해 둔 거리가 짧아도 빠르게 달리면 더 일찍 알림.
+     * 예: 12초 → 시속 90km면 300m, 시속 120km면 400m(100m 단위로 올림, 최대 1000m). 다른 내비들의 '시간 기준 안내' 개념을 직접 구현.
+     */
+    val minWarnSeconds: Double = 12.0,
 ) {
     init {
         require(bands.isNotEmpty()) { "속도 구간이 하나 이상 필요해요" }
@@ -45,6 +50,14 @@ data class CameraAlertSettings(
     }
 
     fun bandFor(speedKmh: Double): SpeedBand = bands.first { speedKmh < it.belowKmh }
+
+    /** 정해 둔 처음 안내 거리와 '속도 × 최소 시간' 중 먼 쪽 (100m 단위 올림, 1000m 넘지 않음) */
+    fun firstAlertFor(bandMeters: Int, speedKmh: Double): Int {
+        if (minWarnSeconds <= 0 || speedKmh <= 0) return bandMeters
+        val bySpeed = speedKmh / 3.6 * minWarnSeconds
+        if (bySpeed <= bandMeters) return bandMeters
+        return maxOf(bandMeters, minOf(1000, (Math.ceil(bySpeed / 100.0) * 100).toInt()))
+    }
 
     /** 처음 안내 거리부터 시작하는 단계 목록, 예: 500 -> [500, 300, 100] */
     fun stagesFrom(firstMeters: Int): List<Int> =

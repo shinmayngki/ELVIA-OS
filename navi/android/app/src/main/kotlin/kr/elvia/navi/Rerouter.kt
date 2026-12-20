@@ -30,8 +30,19 @@ class Rerouter(val router: Router) {
         return hypot(px - bx * t, py - by * t)
     }
 
+    /** 최근 GPS 몇 개로 도로를 고르는 맵매칭 (갈림길·평행 도로에서 한 점만 보고 옆 도로로 잘못 붙는 것 방지) */
+    private val matcher = elvia.navi.routing.MapMatcher(router)
+    @Volatile var lastMatchedOff = -1.0; private set
+    fun track(pos: LatLon, heading: Double, timeMs: Long) = synchronized(matcher) { matcher.add(pos.lat, pos.lon, heading, timeMs) }
+    fun resetTrack() = synchronized(matcher) { matcher.reset() }
+
     /** 진행 방향으로 붙인 도로가 경로에 없는 도로인가 (갈림길에서 잘못 들어섬) */
     fun onOtherRoad(pos: LatLon, heading: Double, r: Route, idx: Int): Boolean {
+        val m = synchronized(matcher) { if (matcher.size >= 3) matcher.match() else null }
+        if (m != null && m.dist <= 25.0) {   // 점 여러 개로 고른 도로가 있으면 그것으로 판단
+            val off = distToRoute(LatLon(m.lat, m.lon), r, idx); lastMatchedOff = off
+            return off > 15.0
+        }
         val s = router.snap(pos.lat, pos.lon, heading, 12.0) ?: return false
         return distToRoute(LatLon(s.lat, s.lon), r, idx) > 15.0
     }

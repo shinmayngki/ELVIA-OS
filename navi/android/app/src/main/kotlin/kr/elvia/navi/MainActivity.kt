@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
     @Volatile private var rerouter: Rerouter? = null
+    @Volatile private var laneIndex: elvia.navi.routing.LaneIndex? = null
+    private var laneKey: Pair<Route, Int>? = null; private var laneCache: List<elvia.navi.routing.Lane>? = null
     @Volatile private var graphState = "loading"   // loading · ready · missing · failed
     private var pendingPick: kr.elvia.navi.data.SearchResult? = null   // 도로망을 불러오는 동안 고른 목적지
     private val supervisor = elvia.navi.ai.Supervisor()
@@ -184,6 +186,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         Thread {
             val cams = Cameras.load(java.io.File(dataDir, "kr-cameras.geojson"))
             ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()) }
+            // 0.2.10 차선 안내용 OSM 차선 정보 (작은 파일, 앱에 들어 있음)
+            runCatching { laneIndex = elvia.navi.routing.LaneIndex(assets.open("kr-lanes.tsv").bufferedReader().readLines().asSequence()); Log.i("ELVIA", "lanes ${laneIndex?.size}") }
             // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
             listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
                 runCatching { val t = System.currentTimeMillis(); rerouter = Rerouter(elvia.navi.routing.Router(elvia.navi.routing.RoadGraph(gf))); graphState = "ready"
@@ -428,6 +432,13 @@ class MainActivity : ComponentActivity(), NaviActions {
             val prevStart = r.instructions.lastOrNull { it.fromIdx < n.fromIdx && it.sign != 0 }?.let { r.cum[it.fromIdx] } ?: 0.0
             val seg = (r.cum[n.fromIdx.coerceIn(0, r.coords.size - 1)] - prevStart).coerceAtLeast(1.0)
             st.progress = (1 - gs.distanceToNextM / seg).toFloat()
+            // 차선 안내: 회전 500m(또는 40초) 안에서, 회전 직전 도로에 차선 정보가 있을 때만
+            val near = gs.distanceToNextM < maxOf(500.0, f.speedKmh / 3.6 * 40)
+            if (near && prefs.laneGuide) {
+                val key = r to n.fromIdx
+                if (laneKey != key) { laneKey = key; laneCache = runCatching { rerouter?.let { rr -> laneIndex?.forTurn(rr.router, r, n) } }.getOrNull() }
+                st.lanes = laneCache ?: emptyList()
+            } else if (st.lanes.isNotEmpty()) st.lanes = emptyList()
             val nextAfter = r.instructions.firstOrNull { it.fromIdx > n.fromIdx && it.sign != 0 }
             if (nextAfter != null && nextAfter.sign != 4) {
                 st.thenSign = nextAfter.sign
@@ -791,6 +802,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 ?: Log.w("ELVIA", "DETOUR not possible here")
         }
         val now = System.currentTimeMillis()
+        if (!inTunnel) rr.track(f.pos, if (f.speedKmh >= 5) f.headingDeg else -1.0, now)   // 맵매칭용 최근 위치 (정차 중 방향은 믿지 않음)
         if (gs.offRouteM > 8 && now - lastOtherCheck > 250) { lastOtherCheck = now; lastOther = rr.onOtherRoad(f.pos, f.headingDeg, r, idxOf(r, gs.progressM)) }
         else if (gs.offRouteM <= 8) lastOther = false
         val ds = supervisor.on(elvia.navi.ai.NaviEvent.Tick(now, f.speedKmh, gs.offRouteM, st.guiding, onOtherRoad = lastOther, inTunnel = inTunnel || st.gpsLost, accuracyM = if (sim == null) lastAcc else 0.0))
@@ -846,7 +858,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d
         if (st.mode3d && prefs.northUp) { prefs.northUp = false; navi.northUp = false; st.northUp = false }   // 3D는 진행 방향 위 (설정 '지도 뷰'와 맞춤)
         st.settingsRev++; applyMode(); navi.applyView() }
-    override fun endGuidance() { routeGen++; st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
+    override fun endGuidance() { routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
         st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; viaPoint = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
@@ -1264,7 +1276,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
-        "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString()
+        "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString(); "laneGuide" -> prefs.laneGuide.toString()
         "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "panelAlpha" -> prefs.panelAlpha
         else -> ""
     }
@@ -1306,6 +1318,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "chimeOnly" -> prefs.chimeOnly = value == "true"
             "cameraDistance" -> { prefs.cameraDistance = value; camEngine?.updateSettings(prefs.cameraSettings()) }
             "speedBeep" -> prefs.speedBeep = value == "true"
+            "laneGuide" -> { prefs.laneGuide = value == "true"; if (!prefs.laneGuide) st.lanes = emptyList() }
             "northUp" -> { prefs.northUp = value == "true"; st.northUp = prefs.northUp; navi.northUp = prefs.northUp; navi.recenter(); st.following = true }
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
             "showLimit" -> { prefs.showLimit = value == "true"; st.showLimit = prefs.showLimit }

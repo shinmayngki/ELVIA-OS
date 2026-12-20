@@ -8,6 +8,7 @@ on:
       - 'navi/android/**'
       - 'navi/app/**/src/main/**'
       - 'navi/style/build_style.py'
+      - 'navi/routing/lanes/kr-lanes.tsv'
       - '.github/workflows/navi-android.yml'
 
 permissions:
@@ -31,6 +32,7 @@ jobs:
           python3 navi/style/build_style.py $A/styles
           cp navi/style/sprites/sprite-* $A/
           cp -r navi/style/glyphs $A/
+          cp navi/routing/lanes/kr-lanes.tsv $A/
           gh release download navi-guidance-sample -R "$GITHUB_REPOSITORY" -p '*.json' -D $A/routes
           ls $A $A/styles | head -50
       - name: Inspect MapLibre PMTiles reader (diagnostics)

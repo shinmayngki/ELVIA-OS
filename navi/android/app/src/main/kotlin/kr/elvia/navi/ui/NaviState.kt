@@ -11,6 +11,7 @@ class NaviState {
     var distUnit by mutableStateOf("")            // "km" / "m"
     var street by mutableStateOf("")
     var thenSign by mutableStateOf<Int?>(null)
+    var lanes by mutableStateOf<List<elvia.navi.routing.Lane>>(emptyList())   // 다음 회전 차선 (정보 있을 때만)
     var thenDist by mutableStateOf("")
     var thenStreet by mutableStateOf("")
     var progress by mutableStateOf(0f)            // 다음 회전까지 진행 막대 (0..1)

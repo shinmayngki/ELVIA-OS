@@ -18,6 +18,7 @@ class Settings(ctx: Context) {
     var effects: Boolean get() = p.getBoolean("effects", true); set(v) = p.edit().putBoolean("effects", v).apply()
     var chimeOnly: Boolean get() = p.getBoolean("chimeOnly", false); set(v) = p.edit().putBoolean("chimeOnly", v).apply()  // 말 대신 알림음
     var cameraDistance: String get() = p.getString("cameraDistance", "normal")!!; set(v) = p.edit().putString("cameraDistance", v).apply()  // near/normal/far
+    var laneGuide: Boolean get() = p.getBoolean("laneGuide", true); set(v) = p.edit().putBoolean("laneGuide", v).apply()  // 0.2.10 차선 안내
     var speedBeep: Boolean get() = p.getBoolean("speedBeep", true); set(v) = p.edit().putBoolean("speedBeep", v).apply()
     var northUp: Boolean get() = p.getBoolean("northUp", false); set(v) = p.edit().putBoolean("northUp", v).apply()        // 지도 회전 안 함 (북쪽 위)
     var textSize: String get() = p.getString("textSize", "normal")!!; set(v) = p.edit().putString("textSize", v).apply()   // small/normal/large/xlarge

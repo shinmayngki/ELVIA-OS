@@ -76,7 +76,7 @@ class CameraAlertEngine(
 
         if (settings.muteWhileExternalNaviGuiding && externalNaviGuiding) return emptyList()
 
-        val maxReach = (settings.bands.maxOf { it.firstAlertMeters } + 100).toDouble()
+        val maxReach = (maxOf(settings.bands.maxOf { it.firstAlertMeters }, settings.firstAlertFor(0, maxOf(avgSpeed, fix.speedKmh))) + 100).toDouble()
         val out = mutableListOf<CameraAlert>()
         val seen = HashSet<String>()
 
@@ -92,9 +92,10 @@ class CameraAlertEngine(
             if (st == null) {
                 if (!ahead || fix.speedKmh < 3.0) continue  // 정차 중엔 새로 시작하지 않음
                 val band = if (settings.bandByLimit && cam.limitKmh > 0) settings.bandFor(cam.limitKmh.toDouble()) else settings.bandFor(avgSpeed)
-                if (dist - lead(fix) > band.firstAlertMeters) continue
+                val first = settings.firstAlertFor(band.firstAlertMeters, avgSpeed)   // 빠르면 더 일찍 (최소 몇 초 앞)
+                if (dist - lead(fix) > first) continue
                 // 처음 안내 거리 안으로 들어온 순간: 이미 지난 단계는 건너뛴다
-                val stages = settings.stagesFrom(band.firstAlertMeters)
+                val stages = settings.stagesFrom(first)
                 val s = ActiveCamera(stages, band.name)   // announceDue가 지금 거리에 맞는 단계부터 고른다
                 active[cam.id] = s
                 announceDue(cam, s, dist, fix, out)
