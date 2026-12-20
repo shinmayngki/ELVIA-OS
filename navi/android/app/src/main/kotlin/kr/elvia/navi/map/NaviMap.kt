@@ -140,28 +140,26 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     fun changeCarSize(k: Float) { carSize = k; runCatching { style?.getLayer("car")?.setProperties(iconSize(k)) } }
     fun changeCarIcon(name: String) { carIcon = name; runCatching { style?.getLayer("car")?.setProperties(iconImage(name)) } }
 
-    /** 현위치 표시: 흰 테두리 파란 점 + 진행 방향으로 퍼지는 옅은 빛. nav=true(안내 중)는 점 안에 흰 화살촉을 넣어 방향을 더 분명히.
-     *  그림 파일 없이 코드로 그림(아이콘 회전은 지도 방향 기준이라 위쪽이 진행 방향) */
+    /** 현위치 표시(0.2.6): 흰 테두리 파란 점 + 점 바깥 진행 방향에 붙은 파란 삼각 표시(흰 테두리).
+     *  nav=true(안내 중)는 조금 더 크게. 그림 파일 없이 코드로 그림(아이콘 회전은 지도 방향 기준이라 위쪽이 진행 방향) */
     private fun locDot(nav: Boolean = false): android.graphics.Bitmap {
         val dp = ctx.resources.displayMetrics.density
-        val n = (96 * dp).toInt(); val c = n / 2f
+        val k = if (nav) 1.18f else 1f
+        val n = (72 * dp).toInt(); val c = n / 2f
         val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888).apply { density = ctx.resources.displayMetrics.densityDpi }   // 지도 엔진이 dp 크기로 그리게
         val cv = android.graphics.Canvas(bmp)
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val blue = 0xFF2F7BFF.toInt()
-        // 진행 방향 빛(부채꼴): 점에서 위로 갈수록 옅어짐
-        p.shader = android.graphics.RadialGradient(c, c, n * 0.48f, intArrayOf(0x882F7BFF.toInt(), 0x002F7BFF), null, android.graphics.Shader.TileMode.CLAMP)
-        cv.drawArc(android.graphics.RectF(c - n * 0.48f, c - n * 0.48f, c + n * 0.48f, c + n * 0.48f), 270f - 32f, 64f, true, p)
-        p.shader = null
-        // 바닥 그림자
-        p.color = 0x40000000; cv.drawCircle(c, c + 1.5f * dp, 13.5f * dp, p)
-        // 흰 테두리 + 파란 점
-        p.color = android.graphics.Color.WHITE; cv.drawCircle(c, c, 13f * dp, p)
-        p.color = blue; cv.drawCircle(c, c, 9.5f * dp, p)
-        if (nav) {   // 안내 중: 흰 화살촉
-            val path = android.graphics.Path().apply { moveTo(c, c - 6f * dp); lineTo(c + 4.8f * dp, c + 4.8f * dp); lineTo(c, c + 2.2f * dp); lineTo(c - 4.8f * dp, c + 4.8f * dp); close() }
-            p.color = android.graphics.Color.WHITE; cv.drawPath(path, p)
-        }
+        val ring = 11.5f * dp * k; val dot = 8.5f * dp * k
+        // 진행 방향 삼각 표시: 흰 테두리 원 바로 바깥, 위쪽
+        val base = c - ring + 3f * dp * k; val tip = c - ring - 8.5f * dp * k; val half = 7f * dp * k   // 밑변은 흰 원 밑으로 들어가 붙어 보이게
+        val tri = android.graphics.Path().apply { moveTo(c, tip); lineTo(c + half, base); lineTo(c - half, base); close() }
+        p.color = 0x40000000; cv.save(); cv.translate(0f, 1.5f * dp); cv.drawPath(tri, p); cv.drawCircle(c, c, ring + 0.5f * dp, p); cv.restore()   // 그림자
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeJoin = android.graphics.Paint.Join.ROUND; p.strokeWidth = 3f * dp; p.color = android.graphics.Color.WHITE
+        cv.drawPath(tri, p)                                                       // 삼각 흰 테두리
+        p.style = android.graphics.Paint.Style.FILL; p.color = blue; cv.drawPath(tri, p)
+        p.color = android.graphics.Color.WHITE; cv.drawCircle(c, c, ring, p)      // 흰 테두리
+        p.color = blue; cv.drawCircle(c, c, dot, p)                               // 파란 점
         return bmp
     }
 

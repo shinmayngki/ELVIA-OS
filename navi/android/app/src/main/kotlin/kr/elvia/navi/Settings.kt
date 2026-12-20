@@ -7,6 +7,7 @@ import elvia.navi.camera.SpeedBand
 /** 사용자 설정 (지도 화면·안내 음성·안전 알림) — 기기에 저장 */
 class Settings(ctx: Context) {
     private val p = ctx.getSharedPreferences("elvia_settings", Context.MODE_PRIVATE)
+    init { if (!p.getBoolean("locIcon026", false)) p.edit().putString("carIcon", "auto").putBoolean("locIcon026", true).apply() }   // 0.2.6: 새 현위치 표시(삼각 표시 붙은 파란 점)로 한 번 맞춤
     init { if (!p.getBoolean("gilWakeOn025", false)) p.edit().putBoolean("gilWake", true).putBoolean("gilWakeOn025", true).putString("carIcon", "auto").apply() }   // 0.2.5: 예전 화살표 설정이 남아 새 현위치 점이 안 보이던 것도 한 번 되돌림   // 0.2.5: ‘코코’ 호출 기본 켬(한 번) · 설정에서 끌 수 있음
     var theme: String get() = p.getString("theme", "default")!!; set(v) = p.edit().putString("theme", v).apply()
     var routeColor: String get() = p.getString("routeColor", "")!!; set(v) = p.edit().putString("routeColor", v).apply()   // "" = 테마 기본
