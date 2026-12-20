@@ -54,6 +54,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     CompositionLocalProvider(LocalPanelAlpha provides st.panelAlpha) {
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
+        // 0.2.8: 지도 저작자 표시(OpenStreetMap ODbL 필수). 지도 기본 표시를 꺼 두었으므로 직접 작게 보여 줌
+        Text("© OpenStreetMap contributors", color = Color(0x99888888), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp))
         DesignFrame {
         if (st.guiding) {
             TurnCard(st, t, Modifier.offset(24.dp, 20.dp))
@@ -756,6 +758,12 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("내 차량") {
                     Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
                     Bar("차 아이콘 크기", "carIconSize", 0.6f, 1.6f, "작게", "크게", pct)
+                }
+                Group("데이터 출처·오픈소스") {
+                    Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 13.sp)
+                    Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 13.sp)
+                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 13.sp)
+                    Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 13.sp)
                 }
                 Group("계정") {
                     Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))

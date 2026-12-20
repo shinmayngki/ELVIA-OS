@@ -6,7 +6,9 @@ sealed class NaviEvent {
     data class Tick(override val timeMs: Long, val speedKmh: Double, val offRouteMeters: Double, val guiding: Boolean,
                     val fuelPercent: Int? = null, val evBatteryPercent: Int? = null, val inTunnel: Boolean = false,
                     /** 도로망 맵매칭 결과: 경로에 없는 다른 도로에 올라탐 (갈림길에서 잘못 들어섬) */
-                    val onOtherRoad: Boolean = false) : NaviEvent()
+                    val onOtherRoad: Boolean = false,
+                    /** GPS 정확도(m). 정확도가 나쁠수록 이탈 판단 거리를 넓힘(MapLibre Navigation 방식 참고, 직접 구현) */
+                    val accuracyM: Double = 0.0) : NaviEvent()
     data class SpeechRequest(override val timeMs: Long, val speech: Speech) : NaviEvent()
     data class AssistantListening(override val timeMs: Long, val listening: Boolean) : NaviEvent()
     data class ExternalNaviGuiding(override val timeMs: Long, val guiding: Boolean) : NaviEvent()
@@ -56,7 +58,7 @@ class Supervisor(private val habits: HabitModel? = null) {
 
     private fun tick(t: NaviEvent.Tick, out: MutableList<Decision>) {
         // 경로 이탈
-        val off = t.onOtherRoad || t.offRouteMeters > 25
+        val off = t.onOtherRoad || t.offRouteMeters > maxOf(25.0, t.accuracyM)
         if (t.guiding && !t.inTunnel && off && t.speedKmh > 3) {
             if (offRouteSince == null) offRouteSince = t.timeMs
             val need = if (t.onOtherRoad) 1000 else 2000

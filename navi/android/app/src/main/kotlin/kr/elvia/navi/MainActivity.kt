@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var mapReady = false; private var dataReady = false
     private var pendingStart: (() -> Unit)? = null
     // 실제 GPS 처리
-    private var lastGpsAt = 0L; private var lastGoodHeading = -1.0; private var drPos: Double? = null; private var drSpeed = 0.0; private var lastLocNanos = 0L
+    private var lastGpsAt = 0L; private var lastGoodHeading = -1.0; private var drPos: Double? = null; private var drSpeed = 0.0; private var lastLocNanos = 0L; private var lastAcc = 0.0
     private var progressM = 0.0
     private var curPos: LatLon? = null       // 지금 안내 중인 위치 (가상 주행이면 가상 위치)
     private var lastNotifyAt = 0L
@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         tts = TextToSpeech(this) { ok -> if (ok != TextToSpeech.SUCCESS) { st.ttsWarn = "음성 엔진을 시작하지 못했어요. 화면 안내만 나와요."; return@TextToSpeech }
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {   // 말하는 동안만 음악을 줄임
-                override fun onStart(id: String?) {}
+                override fun onStart(id: String?) { fx.speechStart() }   // 0.2.8: 앞 문장을 끊고 말할 때도 음악 줄임 유지
                 override fun onDone(id: String?) { if (tts?.isSpeaking != true) fx.speechEnd(); choiceSpoken(id) }
                 @Deprecated("") override fun onError(id: String?) { fx.speechEnd() }
                 override fun onStop(id: String?, interrupted: Boolean) { fx.speechEnd() }
@@ -415,7 +415,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         anns.forEach { a ->
             if (prefs.guideItems == "cam" && a.instruction.sign != 4) return@forEach   // 단속 정보만: 회전 안내는 말하지 않음(화면에는 표시)
             val txt = if (!prefs.autoEnd) a.text.replace(" 안내를 종료합니다.", "") else a.text   // 자동 종료를 껐으면 '종료합니다'라고 하지 않음
-            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(txt) }, 450) } else speak(txt)
+            // 0.2.8: '잠시 후'·300m 회전 안내는 앞에 쌓인 긴 안내(휴게소·재탐색 등)를 끊고 바로 말함(회전을 지난 뒤에 나오지 않게)
+            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(txt, urgent = true) }, 450) } else speak(txt, urgent = a.stageM in 1..300)
         }
         camTick(f); safetyTick(f)
         // 화면 값
@@ -503,7 +504,10 @@ class MainActivity : ComponentActivity(), NaviActions {
      * 끊겼다 돌아오면 알림음
      */
     private fun onLocation(loc: android.location.Location) {
-        if (loc.hasAccuracy() && loc.accuracy > 50f) { Log.i("ELVIA", "GPS drop acc=${loc.accuracy}"); return }
+        // 0.2.8: 정확도 50~100m 점은 안내 중이면 진행 거리에만 쓰고 이탈 판단(재탐색)에는 쓰지 않음(빌딩 숲·터널 입구) — Ferrostar·MapLibre 방식 참고
+        val weak = loc.hasAccuracy() && loc.accuracy > 50f
+        if (weak && (loc.accuracy > 100f || !st.guiding)) { Log.i("ELVIA", "GPS drop acc=${loc.accuracy}"); return }
+        lastAcc = if (loc.hasAccuracy()) loc.accuracy.toDouble() else 0.0
         val prev = lastFix?.pos
         // 방향: GPS 가 주면 그 값, 안 주면(일부 헤드유닛) 앞 위치→지금 위치로 계산. 5km/h 아래에선 이전 방향 유지
         val moved = prev?.let { Route.dist(it, LatLon(loc.latitude, loc.longitude)) } ?: 0.0
@@ -521,7 +525,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
         lastLocNanos = loc.elapsedRealtimeNanos
         lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false; st.gpsFix = true; st.approx = false
-        if (st.guiding && sim == null) tick(f) else if (!st.guiding) freeDrive(f)
+        if (st.guiding && sim == null) tick(f, inTunnel = weak) else if (!st.guiding) freeDrive(f)
         updateAddress(f.pos)
     }
 
@@ -789,7 +793,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val now = System.currentTimeMillis()
         if (gs.offRouteM > 8 && now - lastOtherCheck > 250) { lastOtherCheck = now; lastOther = rr.onOtherRoad(f.pos, f.headingDeg, r, idxOf(r, gs.progressM)) }
         else if (gs.offRouteM <= 8) lastOther = false
-        val ds = supervisor.on(elvia.navi.ai.NaviEvent.Tick(now, f.speedKmh, gs.offRouteM, st.guiding, onOtherRoad = lastOther, inTunnel = inTunnel || st.gpsLost))
+        val ds = supervisor.on(elvia.navi.ai.NaviEvent.Tick(now, f.speedKmh, gs.offRouteM, st.guiding, onOtherRoad = lastOther, inTunnel = inTunnel || st.gpsLost, accuracyM = if (sim == null) lastAcc else 0.0))
         if (ds.any { it is elvia.navi.ai.Decision.DoReroute } && !st.rerouting) {
             st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return; val gen = ++routeGen
             Log.i("ELVIA", "REROUTE trigger off=${gs.offRouteM.roundToInt()} m otherRoad=$lastOther")
@@ -826,11 +830,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         val n = prefs.voiceName; if (n.isBlank()) { runCatching { tts?.defaultVoice?.let { if (it.locale.language == "ko") tts?.voice = it } }; return }
         runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
     }
-    private fun speak(text: String, id: String = text.hashCode().toString()) {
+    private fun speak(text: String, id: String = text.hashCode().toString(), urgent: Boolean = false) {
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
         val t = tts ?: return   // 0.2.7: 음성 엔진이 없으면 음악 소리를 줄인 채로 두지 않음
         fx.speechStart()
-        if (t.speak(text, TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, id) != TextToSpeech.SUCCESS) fx.speechEnd()
+        if (t.speak(text, if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, id) != TextToSpeech.SUCCESS) fx.speechEnd()
     }
 
     // 버튼

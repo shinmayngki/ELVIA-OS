@@ -44,7 +44,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         val dNext = nextPair?.let { (it.second - s).roundToInt() } ?: 0
         val then = nextPair?.let { np ->
             val i = turnStarts.indexOf(np)
-            turnStarts.getOrNull(i + 1)?.takeIf { it.second - np.second < 150 && it.first.isTurn }?.first
+            turnStarts.getOrNull(i + 1)?.takeIf { it.second - np.second < 300 && it.first.isTurn }?.first   // 0.2.8: 300m 안의 다음 회전은 '이어서'로 함께(Organic Maps는 400m)
         }
         val remaining = (route.length - s).coerceAtLeast(0.0)
         val remainingS = if (route.length < 1.0) 0 else (route.totalTimeS * remaining / route.length).roundToInt()   // 길이 0 경로(바로 옆 목적지)에서 NaN 예외 방지
