@@ -58,13 +58,19 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         Text("© OpenStreetMap contributors", color = Color(0x99888888), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp))
         DesignFrame {
         if (st.guiding) {
-            TurnCard(st, t, Modifier.offset(24.dp, 20.dp))
-            // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
-            SpeedCard(st, t, Modifier.offset(24.dp, 218.dp))
-            CameraChip(st, t, Modifier.offset(136.dp, 218.dp))
-            ZoneChip(st, t, Modifier.offset(136.dp, 274.dp))
-            // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼
-            TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
+            // 0.2.11: 속도·단속카메라·보호구역은 회전 카드 바로 아래에 붙여 둔다 (차선 줄이 생겨 카드가 길어지면 함께 내려감 — 전에는 카드 아랫줄을 가렸음)
+            Column(Modifier.offset(24.dp, 20.dp)) {
+                TurnCard(st, t, Modifier)
+                Spacer(Modifier.height(8.dp))
+                // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
+                Box {
+                    SpeedCard(st, t, Modifier)
+                    CameraChip(st, t, Modifier.offset(112.dp, 0.dp))
+                    ZoneChip(st, t, Modifier.offset(112.dp, 56.dp))
+                }
+            }
+            // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
+            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
             QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
         }
         // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
@@ -85,7 +91,11 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
         }
         Fade(st.nearbyTitle.isNotBlank(), Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
-        Fade(st.routeOptions.isNotEmpty(), Modifier.align(Alignment.BottomCenter).offset(20.dp, (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
+        // 0.2.11: 좁은 화면(기준 폭 1750dp 미만 — 800×480·1024×600·1920×1080·세로 화면 등)에서는 경로 선택 창(900dp)이 아래 빠른 메뉴(안내 종료 등)를 덮었음 → 빠른 메뉴 위로 올림
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val lift = st.guiding && maxWidth < 1750.dp
+            Fade(st.routeOptions.isNotEmpty(), Modifier.align(Alignment.BottomCenter).offset(20.dp, if (lift) (-108).dp else (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
+        }
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
@@ -690,11 +700,11 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Text(show(v), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(left, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                    Text(left, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
                     androidx.compose.material3.Slider(value = v, onValueChange = { v = it }, valueRange = min..max,
                         onValueChangeFinished = { a.setting(key, "%.2f".format(java.util.Locale.US, v)) }, modifier = Modifier.weight(1f),
                         colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = t.a, inactiveTrackColor = t.sb.copy(alpha = 0.35f)))
-                    Text(right, color = t.sb, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    Text(right, color = t.sb, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)   // 0.2.11: '빠르게'가 두 줄로 깨지던 것
                 }
             }
             @Composable fun Toggle(label: String, key: String, sub: String = "") {
