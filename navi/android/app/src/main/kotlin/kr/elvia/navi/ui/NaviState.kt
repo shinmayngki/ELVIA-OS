@@ -67,6 +67,7 @@ class NaviState {
     var dlText by mutableStateOf("")
     var dlProgress by mutableStateOf(0f)
     var deviceInfo by mutableStateOf("")
+    var dataInfo by mutableStateOf("")                // 0.2.11 받아 둔 데이터 날짜·자동 갱신 상태 (설정 > 데이터 출처)
     var ttsWarn by mutableStateOf("")
     // 빠른 메뉴·설정
     var showSettings by mutableStateOf(false)

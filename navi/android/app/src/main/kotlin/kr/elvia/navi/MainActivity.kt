@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 지도 데이터 위치: 앱 내부 폴더 우선, 없으면 외부 앱 폴더
         val dataDir = listOfNotNull(filesDir, getExternalFilesDir(null)).firstOrNull { java.io.File(it, "korea.pmtiles").exists() } ?: filesDir
         mapDir = dataDir
+        // 0.2.11: 지난번에 다 받아 둔 새 지도·도로망으로 바꿔 끼움 (아직 아무 파일도 열기 전)
+        runCatching { kr.elvia.navi.data.MapData(dataDir).applyPending() }.onSuccess { if (it.isNotEmpty()) Log.i("ELVIA", "data applied: $it") }
         Log.i("ELVIA", "start theme=$themeName night=${st.night} data=$dataDir files=${dataDir.list()?.joinToString()}")
 
         simulate = !intent.getBooleanExtra("realgps", false)   // 테스트: 가상 주행 대신 GPS(에뮬레이터 NMEA)로 안내
@@ -202,6 +204,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             poi = kr.elvia.navi.data.PoiIndex(java.io.File(dataDir, "kr-poi.tsv")).also { Log.i("ELVIA", "poi loaded: ${it.all.size}") }
             safety = kr.elvia.navi.data.SafetyIndex(dataDir)
             placeIdx = kr.elvia.navi.data.PlaceIndex(java.io.File(dataDir, "kr-places.tsv")).also { Log.i("ELVIA", "places loaded: ${it.size}") }
+            ui.post { showDataInfo(); checkDataUpdate(false) }
             // 주의 안내 데이터(휴게소·보호구역)가 아직 없으면 조용히 받아 둠 (작은 파일, 실패해도 그만)
             val md0 = kr.elvia.navi.data.MapData(dataDir)
             if (md0.missing().isEmpty() && md0.missingOptional().isNotEmpty())   // 따로 받음: 시작을 붙잡지 않게
@@ -775,6 +778,69 @@ class MainActivity : ComponentActivity(), NaviActions {
             }
         }
     }
+    /** 0.2.11 설정 화면에 받아 둔 데이터 날짜 표시 */
+    private fun showDataInfo(note: String = "") {
+        val md = kr.elvia.navi.data.MapData(mapDir ?: filesDir)
+        fun d(f: String) = md.items.firstOrNull { it.file == f }?.let { md.installedTag(it) }?.substringAfterLast('-')?.takeIf { it.length == 8 }
+            ?.let { "${it.substring(0, 4)}-${it.substring(4, 6)}-${it.substring(6)}" } ?: "확인 전"
+        val at = getSharedPreferences("elvia_data", MODE_PRIVATE).getLong("checkedAt", 0)
+        val atTxt = if (at == 0L) "아직 안 함" else java.text.SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(java.util.Date(at))
+        st.dataInfo = "받아 둔 데이터: 단속카메라 ${d("kr-cameras.geojson")} · 지도 ${d("korea.pmtiles")} · 도로망 ${d("kr-roads.elvg")}\n자동 업데이트 확인: 하루 한 번 (마지막 $atTxt)" + if (note.isNotBlank()) "\n$note" else ""
+    }
+    private fun unmetered(): Boolean = runCatching {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+    }.getOrDefault(false)
+    @Volatile private var dataChecking = false
+    /**
+     * 0.2.11 지도·단속카메라 자동 갱신 (하루 한 번, force 면 바로).
+     *  - 작은 파일(단속카메라·주유소·휴게소·보호구역·장소 이름)은 어느 인터넷에서나 받아 바로 적용
+     *  - 큰 파일(지도·가게·도로망)은 와이파이 같은 데이터 요금 없는 연결에서만 받아 두고, 다음에 내비를 켤 때 적용
+     *  - 새 파일은 따로 받은 뒤 다 받아지면 한 번에 바꿔 끼우므로, 끊겨도 쓰던 데이터는 그대로
+     */
+    private fun checkDataUpdate(force: Boolean) {
+        val dir = mapDir ?: filesDir
+        val p = getSharedPreferences("elvia_data", MODE_PRIVATE)
+        if (dataChecking || st.needData.isNotBlank() || st.dlBusy) return
+        if (!force && System.currentTimeMillis() - p.getLong("checkedAt", 0) < 20 * 3600_000L) return
+        dataChecking = true
+        if (force) showDataInfo("업데이트 확인 중…")
+        Thread {
+            var note = ""
+            try {
+                val md = kr.elvia.navi.data.MapData(dir)
+                val rel = md.releases()
+                if (rel == null) { note = if (force) "인터넷에 연결되지 않아 확인하지 못했어요." else ""; return@Thread }
+                p.edit().putLong("checkedAt", System.currentTimeMillis()).apply()
+                val ups = md.updates(rel); val done = arrayListOf<String>(); val later = arrayListOf<String>(); val wait = arrayListOf<String>()
+                for (r in ups) {
+                    val big = md.big(r)
+                    if (big && !unmetered()) { wait += r.item.label; continue }
+                    if (dir.usableSpace < r.size + 200_000_000L) { Log.w("ELVIA", "data update ${r.item.file}: not enough space"); wait += r.item.label; continue }
+                    if (force) ui.post { showDataInfo("${r.item.label} 받는 중…") }
+                    if (!md.fetch(r, now = !big) { _, _, _ -> }) { Log.w("ELVIA", "data update ${r.item.file} failed"); continue }
+                    if (big) later += r.item.label else { done += r.item.label; reloadData(r.item.file, dir) }
+                }
+                Log.i("ELVIA", "data update check: ${ups.map { it.item.file + "@" + it.tag }} done=$done later=$later wait=$wait")
+                note = listOfNotNull(
+                    done.takeIf { it.isNotEmpty() }?.let { "${it.joinToString("·")} 새로 받음" },
+                    later.takeIf { it.isNotEmpty() }?.let { "${it.joinToString("·")} 새 버전 받아 둠 — 다음에 내비를 켤 때 적용" },
+                    wait.takeIf { it.isNotEmpty() }?.let { "${it.joinToString("·")} 새 버전 있음 — 와이파이에서 받아요" },
+                ).joinToString("\n").ifBlank { if (force) "모두 최신이에요." else "" }
+            } catch (e: Throwable) { Log.w("ELVIA", "data update error: $e") }
+            finally { dataChecking = false; val n = note; ui.post { showDataInfo(n) } }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+    /** 작은 데이터 파일을 바꿔 끼운 뒤 메모리에 다시 읽음. 단속카메라는 안내 중이면 안내가 끝난 뒤 (이미 알린 카메라를 다시 알리지 않게) */
+    private fun reloadData(file: String, dir: java.io.File) = when (file) {
+        "kr-cameras.geojson" -> { val cams = Cameras.load(java.io.File(dir, file)); ui.post { if (st.guiding) pendingCams = cams else camEngine = CameraAlertEngine(cams, prefs.cameraSettings()) } }
+        "kr-poi.tsv" -> poi = kr.elvia.navi.data.PoiIndex(java.io.File(dir, file))
+        "kr-rest.tsv", "kr-zones.tsv" -> safety = kr.elvia.navi.data.SafetyIndex(dir)
+        "kr-places.tsv" -> placeIdx = kr.elvia.navi.data.PlaceIndex(java.io.File(dir, file))
+        else -> Unit
+    }
+    private var pendingCams: List<elvia.navi.camera.Camera>? = null
+
     override fun downloadData() {
         if (st.dlBusy) return; st.dlBusy = true
         Thread {
@@ -858,7 +924,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d
         if (st.mode3d && prefs.northUp) { prefs.northUp = false; navi.northUp = false; st.northUp = false }   // 3D는 진행 방향 위 (설정 '지도 뷰'와 맞춤)
         st.settingsRev++; applyMode(); navi.applyView() }
-    override fun endGuidance() { routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
+    override fun endGuidance() { pendingCams?.let { camEngine = CameraAlertEngine(it, prefs.cameraSettings()); pendingCams = null }; routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; NaviService.stop(this); closePanels(); st.guiding = false; sim = null; tts?.stop()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
         st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; viaPoint = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
@@ -1303,6 +1369,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "camSchool" -> { prefs.camSchool = value == "true"; camEngine?.updateSettings(prefs.cameraSettings()) }
             "zoomLevel" -> { prefs.zoomLevel = value; applyMode(); navi.applyView() }
             // 설정 초기화: 키·즐겨찾기·최근 목적지는 그대로 두고 화면·음성·알림 설정만 처음으로
+            "dataCheck" -> { checkDataUpdate(true); return }
             "reset" -> { prefs.reset(); st.showSettings = false; speak("설정을 처음 상태로 되돌렸어요."); ui.postDelayed({ recreate() }, 600); return }
             "liveReroute" -> prefs.liveReroute = value == "true"
             "camLow" -> { prefs.camLow = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }

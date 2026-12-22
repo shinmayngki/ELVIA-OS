@@ -10,6 +10,8 @@ import java.net.URL
 /**
  * 처음 실행할 때 지도 데이터 받기 (GitHub 공개 Release 에서, 끊기면 이어받기).
  *   지도 korea.pmtiles · 가게 kr-stores.pmtiles · 단속카메라 kr-cameras.geojson · 도로망 kr-roads.elvg
+ * 0.2.11: 받은 릴리스 이름을 '<파일>.tag'에 적어 두고, 더 새 릴리스가 나오면 갱신한다(updates/fetch).
+ *   새 파일은 '<파일>.next'로 다 받은 뒤에만 바꿔 끼우므로, 받다가 끊겨도 쓰던 파일은 그대로 남는다.
  */
 class MapData(private val dir: File) {
     /** optional: 없어도 앱이 동작(받기 화면을 띄우지 않음), 받을 수 있으면 함께 받음 */
@@ -24,26 +26,87 @@ class MapData(private val dir: File) {
     fun missingOptional() = items.filter { it.optional && !File(dir, it.file).exists() }
     fun ready() = missing().isEmpty()
 
+    /** 릴리스에 올라온 파일 하나: 내려받을 주소·크기·릴리스 이름(tag) */
+    data class Remote(val item: Item, val url: String, val size: Long, val tag: String)
+    fun releases(): JSONArray? = runCatching {
+        val c = URL("https://api.github.com/repos/shinmayngki/ELVIA-OS/releases?per_page=100").openConnection() as HttpURLConnection
+        c.setRequestProperty("Accept", "application/vnd.github+json"); c.connectTimeout = 8000; c.readTimeout = 15000
+        JSONArray(c.inputStream.bufferedReader().readText())
+    }.getOrElse { Log.w("ELVIA", "release list failed: $it"); null }
+    /** 그 파일이 들어 있는 가장 새 릴리스 (tag 이름은 navi-cameras-20261201 처럼 날짜 순) */
+    fun latest(rel: JSONArray, it: Item): Remote? {
+        var best: Remote? = null
+        for (i in 0 until rel.length()) {
+            val r = rel.getJSONObject(i); val tag = r.optString("tag_name")
+            if (!tag.startsWith(it.prefix) || r.optBoolean("draft") || (best != null && tag <= best.tag)) continue
+            val assets = r.optJSONArray("assets") ?: continue
+            for (k in 0 until assets.length()) { val a = assets.getJSONObject(k)
+                if (a.optString("name") == it.file && a.optLong("size") > 0) best = Remote(it, a.optString("browser_download_url"), a.optLong("size"), tag) }
+        }
+        return best
+    }
+    private fun tagOf(f: String) = File(dir, "$f.tag")
+    /** 받아 둔 파일의 릴리스 이름. 예전 버전이 받아 이름이 없으면 null. */
+    fun installedTag(it: Item): String? = runCatching { tagOf(it.file).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * 0.2.11: 이미 받은 파일 중 더 새 릴리스가 있는 것. 예전 버전이 받아 릴리스 이름이 없으면 크기로 비교하고,
+     * 크기가 같으면 그 릴리스로 보고 이름만 적어 둔다(다음부터 이름으로 비교). 이미 받아 둔 '.next'(다음 실행에 적용)는 다시 받지 않는다.
+     */
+    fun updates(rel: JSONArray): List<Remote> = items.mapNotNull { it ->
+        val f = File(dir, it.file); if (!f.exists()) return@mapNotNull null
+        val r = latest(rel, it) ?: return@mapNotNull null
+        if (runCatching { File(dir, it.file + ".next.tag").readText().trim() }.getOrNull() == r.tag && File(dir, it.file + ".next").length() == r.size) return@mapNotNull null
+        val have = installedTag(it)
+        when {
+            have == null && f.length() == r.size -> { runCatching { tagOf(it.file).writeText(r.tag) }; null }
+            have == null -> r
+            r.tag > have -> r
+            else -> null
+        }
+    }
+    /** 큰 파일(지도·도로망)은 와이파이에서만 저절로 받는다 */
+    fun big(r: Remote) = r.size > 50_000_000L
+
+    /**
+     * 새 파일을 '<파일>.next'로 끝까지 받는다(끊기면 이어받기). now=true 이면 바로 바꿔 끼우고(작은 파일),
+     * 아니면 다음 실행 때 applyPending()이 바꿔 끼운다(지도처럼 쓰는 중인 파일).
+     */
+    fun fetch(r: Remote, now: Boolean, progress: (String, Long, Long) -> Unit): Boolean {
+        val next = File(dir, r.item.file + ".next")
+        if (!fetchTo(r.url, r.size, r.tag, next, r.item.label, progress)) return false
+        runCatching { File(dir, r.item.file + ".next.tag").writeText(r.tag) }
+        return if (now) swap(r.item.file) else true
+    }
+    private fun swap(file: String): Boolean {
+        val next = File(dir, "$file.next"); val tag = runCatching { File(dir, "$file.next.tag").readText().trim() }.getOrNull() ?: return false
+        if (!next.exists()) return false
+        val ok = next.renameTo(File(dir, file))   // 같은 폴더 안 이름 바꾸기 = 한 번에 바뀜(쓰던 쪽은 옛 파일을 끝까지 읽음)
+        if (ok) { runCatching { tagOf(file).writeText(tag) }; File(dir, "$file.next.tag").delete(); Log.i("ELVIA", "data updated $file → $tag") }
+        return ok
+    }
+    /** 앱 시작 때(아직 아무 파일도 열기 전): 다 받아 둔 새 파일로 바꿔 끼움. 바꾼 이름들. */
+    fun applyPending(): List<String> = items.filter { File(dir, it.file + ".next").exists() && File(dir, it.file + ".next.tag").exists() }
+        .filter { swap(it.file) }.map { it.label }
+
     /** progress(라벨, 받은 바이트, 전체 바이트) */
     private var lastProg = 0L
     fun download(progress: (String, Long, Long) -> Unit): Boolean {
-        val rel = runCatching {
-            val c = URL("https://api.github.com/repos/shinmayngki/ELVIA-OS/releases?per_page=100").openConnection() as HttpURLConnection
-            c.setRequestProperty("Accept", "application/vnd.github+json"); c.connectTimeout = 8000; c.readTimeout = 15000
-            JSONArray(c.inputStream.bufferedReader().readText())
-        }.getOrElse { Log.w("ELVIA", "release list failed: $it"); return false }
+        val rel = releases() ?: return false
         for (it in missing() + missingOptional()) {
-            var url: String? = null; var size = 0L; var bestTag = ""
-            for (i in 0 until rel.length()) {
-                val r = rel.getJSONObject(i); val tag = r.optString("tag_name"); if (!tag.startsWith(it.prefix) || tag <= bestTag) continue
-                val assets = r.getJSONArray("assets")
-                for (k in 0 until assets.length()) { val a = assets.getJSONObject(k)
-                    if (a.optString("name") == it.file) { url = a.optString("browser_download_url"); size = a.optLong("size"); bestTag = tag } }
-            }
-            if (url == null) { Log.w("ELVIA", "no release for ${it.file}"); if (it.optional) continue else return false }
-            val part = File(dir, it.file + ".part")
+            val r = latest(rel, it)
+            if (r == null) { Log.w("ELVIA", "no release for ${it.file}"); if (it.optional) continue else return false }
+            if (!fetchTo(r.url, r.size, r.tag, File(dir, it.file + ".part"), it.label, progress)) { if (it.optional) continue else return false }
+            File(dir, it.file + ".part").renameTo(File(dir, it.file)); runCatching { tagOf(it.file).writeText(r.tag) }; Log.i("ELVIA", "downloaded ${it.file} (${r.tag})")
+        }
+        return true
+    }
+
+    /** url 을 part 파일로 size 바이트까지 받음(같은 릴리스일 때만 이어받기). 성공하면 true. */
+    private fun fetchTo(url: String, size: Long, bestTag: String, part: File, label: String, progress: (String, Long, Long) -> Unit): Boolean {
+        run {
             // 이어받기는 같은 릴리스일 때만: 새 릴리스로 바뀌었거나 크기가 안 맞으면 처음부터 (섞이면 파일이 깨짐)
-            val tagFile = File(dir, it.file + ".part.tag")
+            val tagFile = File(part.path + ".tag.part")
             if (part.exists() && (part.length() > size || runCatching { tagFile.readText() }.getOrNull() != bestTag)) part.delete()
             runCatching { tagFile.writeText(bestTag) }
             var tries = 0
@@ -57,12 +120,12 @@ class MapData(private val dir: File) {
                         if (!resume) raf.setLength(0)
                         raf.seek(raf.length()); val buf = ByteArray(1 shl 16)
                         c.inputStream.use { inp -> while (true) { val n = inp.read(buf); if (n < 0) break; raf.write(buf, 0, n)
-                            val now = System.currentTimeMillis(); if (now - lastProg > 400) { lastProg = now; progress(it.label, raf.length(), size) } } }   // 화면 갱신은 0.4초마다만
+                            val now = System.currentTimeMillis(); if (now - lastProg > 400) { lastProg = now; progress(label, raf.length(), size) } } }   // 화면 갱신은 0.4초마다만
                     }
-                }.onFailure { e -> Log.w("ELVIA", "download ${it.file} retry: $e"); Thread.sleep(2000) }
+                }.onFailure { e -> Log.w("ELVIA", "download ${part.name} retry: $e"); Thread.sleep(2000) }
             }
-            if (part.length() != size) { if (it.optional) continue else return false }
-            part.renameTo(File(dir, it.file)); tagFile.delete(); Log.i("ELVIA", "downloaded ${it.file} ($bestTag)")
+            if (part.length() != size) return false
+            tagFile.delete()
         }
         return true
     }

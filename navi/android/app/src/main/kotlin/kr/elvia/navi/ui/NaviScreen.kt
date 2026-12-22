@@ -784,6 +784,8 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 13.sp)
                     Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 13.sp)
                     Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 13.sp)
+                    if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 13.sp)
+                    Text("데이터 업데이트 확인", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
                     Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 13.sp)
                 }
                 Group("계정") {
