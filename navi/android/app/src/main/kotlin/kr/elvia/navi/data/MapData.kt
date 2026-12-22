@@ -27,7 +27,7 @@ class MapData(private val dir: File) {
     fun ready() = missing().isEmpty()
 
     /** 릴리스에 올라온 파일 하나: 내려받을 주소·크기·릴리스 이름(tag) */
-    data class Remote(val item: Item, val url: String, val size: Long, val tag: String)
+    data class Remote(val item: Item, val url: String, val size: Long, val tag: String, val sumsUrl: String? = null)
     fun releases(): JSONArray? = runCatching {
         val c = URL("https://api.github.com/repos/shinmayngki/ELVIA-OS/releases?per_page=100").openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json"); c.connectTimeout = 8000; c.readTimeout = 15000
@@ -40,8 +40,10 @@ class MapData(private val dir: File) {
             val r = rel.getJSONObject(i); val tag = r.optString("tag_name")
             if (!tag.startsWith(it.prefix) || r.optBoolean("draft") || (best != null && tag <= best.tag)) continue
             val assets = r.optJSONArray("assets") ?: continue
+            var sums: String? = null
+            for (k in 0 until assets.length()) { val a = assets.getJSONObject(k); if (a.optString("name") == "SHA256SUMS.txt") sums = a.optString("browser_download_url") }
             for (k in 0 until assets.length()) { val a = assets.getJSONObject(k)
-                if (a.optString("name") == it.file && a.optLong("size") > 0) best = Remote(it, a.optString("browser_download_url"), a.optLong("size"), tag) }
+                if (a.optString("name") == it.file && a.optLong("size") > 0) best = Remote(it, a.optString("browser_download_url"), a.optLong("size"), tag, sums) }
         }
         return best
     }
@@ -67,6 +69,39 @@ class MapData(private val dir: File) {
     }
     /** 큰 파일(지도·도로망)은 와이파이에서만 저절로 받는다 */
     fun big(r: Remote) = r.size > 50_000_000L
+    /** 릴리스 이름 끝의 날짜(navi-tiles-20261220) → 1970년부터의 날 수. 날짜가 없으면 null */
+    fun tagDay(tag: String?): Long? = tag?.substringAfterLast('-')?.takeIf { it.length == 8 && it.all(Char::isDigit) }?.let {
+        runCatching { java.time.LocalDate.of(it.substring(0, 4).toInt(), it.substring(4, 6).toInt(), it.substring(6).toInt()).toEpochDay() }.getOrNull() }
+    /**
+     * 0.2.13 큰 파일은 받아 둔 것보다 30일 이상 새것일 때만 저절로 받는다 (지도는 매주 새로 만들어져 와이파이만 잡히면 350MB를 매주 받았음).
+     * 받아 둔 날짜를 모르면(예전 버전이 받음) 받는다.
+     */
+    fun worthIt(r: Remote): Boolean {
+        if (!big(r)) return true
+        val have = tagDay(installedTag(r.item)) ?: return true
+        val new = tagDay(r.tag) ?: return true
+        return new - have >= 30
+    }
+
+    /** 릴리스의 SHA256SUMS.txt 에서 그 파일의 값. 목록이 없거나 그 파일이 없으면 null(검사 안 함) */
+    private fun expectedSha(r: Remote): String? = r.sumsUrl?.let { u ->
+        runCatching {
+            val c = URL(u).openConnection() as HttpURLConnection; c.instanceFollowRedirects = true; c.connectTimeout = 8000; c.readTimeout = 15000
+            c.inputStream.bufferedReader().readLines().map { it.trim().split(Regex("\\s+")) }
+                .firstOrNull { it.size >= 2 && it.last().removePrefix("*").substringAfterLast('/') == r.item.file }?.first()?.lowercase()
+        }.getOrNull() }
+    private fun sha256(f: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256"); val buf = ByteArray(1 shl 16)
+        f.inputStream().use { inp -> while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+    /** 0.2.13 다 받은 파일이 릴리스의 검증 값과 같은지. 다르면 지우고 false (다음에 처음부터 다시 받음). 검증 값이 없으면 true. */
+    fun verify(r: Remote, f: File): Boolean {
+        val want = expectedSha(r) ?: return true
+        val got = runCatching { sha256(f) }.getOrNull()
+        if (got == want) { Log.i("ELVIA", "sha256 ok ${r.item.file}"); return true }
+        Log.w("ELVIA", "sha256 mismatch ${r.item.file}: $got != $want — deleted"); f.delete(); return false
+    }
 
     /**
      * 새 파일을 '<파일>.next'로 끝까지 받는다(끊기면 이어받기). now=true 이면 바로 바꿔 끼우고(작은 파일),
@@ -75,6 +110,7 @@ class MapData(private val dir: File) {
     fun fetch(r: Remote, now: Boolean, progress: (String, Long, Long) -> Unit): Boolean {
         val next = File(dir, r.item.file + ".next")
         if (!fetchTo(r.url, r.size, r.tag, next, r.item.label, progress)) return false
+        if (!verify(r, next)) return false
         runCatching { File(dir, r.item.file + ".next.tag").writeText(r.tag) }
         return if (now) swap(r.item.file) else true
     }
@@ -97,6 +133,7 @@ class MapData(private val dir: File) {
             val r = latest(rel, it)
             if (r == null) { Log.w("ELVIA", "no release for ${it.file}"); if (it.optional) continue else return false }
             if (!fetchTo(r.url, r.size, r.tag, File(dir, it.file + ".part"), it.label, progress)) { if (it.optional) continue else return false }
+            if (!verify(r, File(dir, it.file + ".part"))) { if (it.optional) continue else return false }
             File(dir, it.file + ".part").renameTo(File(dir, it.file)); runCatching { tagOf(it.file).writeText(r.tag) }; Log.i("ELVIA", "downloaded ${it.file} (${r.tag})")
         }
         return true

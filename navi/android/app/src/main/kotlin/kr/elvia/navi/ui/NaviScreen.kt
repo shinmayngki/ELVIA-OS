@@ -438,9 +438,24 @@ fun VoiceBubble(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             Spacer(Modifier.weight(1f))
             Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 14.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
         }
-        Text(st.voiceText, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-        if (st.voiceSub.isNotBlank()) Text(st.voiceSub, color = t.sb, fontSize = 15.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
+        // 0.2.13: 한국어가 단어 중간에서 줄이 바뀌지 않게("1시 / 간" → "1시간") · 넘치면 말줄임
+        Text(keepWords(st.voiceText), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (st.voiceSub.isNotBlank()) Text(keepWords(st.voiceSub), color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
+}
+
+/**
+ * 0.2.13 한국어 줄바꿈을 띄어쓰기 자리에서만: 글자 사이에 보이지 않는 '붙임 문자'(U+2060 WORD JOINER)를 넣는다.
+ * 안드로이드 10~12 는 한글을 글자마다 끊을 수 있어 "1시간"이 "1시 / 간"으로 갈렸음. 한 단어가 줄보다 길면 그때만 끊긴다.
+ */
+fun keepWords(s: String): String {
+    if (s.length < 2) return s
+    val b = StringBuilder(s.length * 2)
+    for (i in s.indices) {
+        b.append(s[i])
+        if (i + 1 < s.length && !s[i].isWhitespace() && !s[i + 1].isWhitespace() && !s[i].isHighSurrogate()) b.append('\u2060')
+    }
+    return b.toString()
 }
 
 @Composable

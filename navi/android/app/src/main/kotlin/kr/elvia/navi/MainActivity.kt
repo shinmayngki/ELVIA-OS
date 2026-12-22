@@ -815,6 +815,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 val ups = md.updates(rel); val done = arrayListOf<String>(); val later = arrayListOf<String>(); val wait = arrayListOf<String>()
                 for (r in ups) {
                     val big = md.big(r)
+                    if (!force && !md.worthIt(r)) { Log.i("ELVIA", "data update ${r.item.file}: ${r.tag} is under 30 days newer — skip"); continue }
                     if (big && !unmetered()) { wait += r.item.label; continue }
                     if (dir.usableSpace < r.size + 200_000_000L) { Log.w("ELVIA", "data update ${r.item.file}: not enough space"); wait += r.item.label; continue }
                     if (force) ui.post { showDataInfo("${r.item.label} 받는 중…") }
