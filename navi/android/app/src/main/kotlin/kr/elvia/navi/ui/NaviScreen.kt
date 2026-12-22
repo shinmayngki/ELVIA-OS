@@ -57,6 +57,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 0.2.8: 지도 저작자 표시(OpenStreetMap ODbL 필수). 지도 기본 표시를 꺼 두었으므로 직접 작게 보여 줌
         Text("© OpenStreetMap contributors", color = Color(0x99888888), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp))
         DesignFrame {
+        // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
+        val port = LocalPortrait.current
+        val bottomY = if (port) (-108).dp else (-20).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
         if (st.guiding) {
             // 0.2.11: 속도·단속카메라·보호구역은 회전 카드 바로 아래에 붙여 둔다 (차선 줄이 생겨 카드가 길어지면 함께 내려감 — 전에는 카드 아랫줄을 가렸음)
             Column(Modifier.offset(24.dp, 20.dp)) {
@@ -70,11 +73,14 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 }
             }
             // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
-            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
-            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, (-20).dp))
+            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
+            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, bottomY))
         }
         // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
-        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(x = if (st.guiding) 180.dp else 0.dp, y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+        // 세로 화면: 회전 카드·속도 아래 가운데 (bannerY)
+        val bannerX = if (st.guiding && !port) 180.dp else 0.dp
+        val bannerY = if (!port) 20.dp else if (st.guiding) 500.dp else 140.dp
+        if (st.rerouting) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
@@ -84,29 +90,33 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 경로가 없으면 항상 안전운전 모드: 속도·제한속도·단속카메라 + 아래 현재 위치 막대
         if (!st.guiding) {
             if (st.gpsFix || st.cameraChip != null) {
+                // 세로 화면에서 검색 창이 열리면 카메라·보호구역 표시는 속도 알약 아래로 (오른쪽으로 두면 화면 밖)
+                val stack = port && panel
                 SpeedCard(st, t, Modifier.offset(if (panel) 460.dp else 24.dp, 20.dp))
-                CameraChip(st, t, Modifier.offset(if (panel) 572.dp else 136.dp, 20.dp))
-                ZoneChip(st, t, Modifier.offset(if (panel) 572.dp else 136.dp, 76.dp))
+                CameraChip(st, t, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 220.dp else 20.dp))
+                ZoneChip(st, t, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 276.dp else 76.dp))
             }
-            if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(128.dp, (-20).dp))
+            if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
         }
-        Fade(st.nearbyTitle.isNotBlank(), Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
+        // 세로: 주변 찾기·경로 선택 창은 왼쪽 아래 마이크 위, 오른쪽 지도 버튼 줄 앞까지 (폭 596dp)
+        val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-280).dp else (-192).dp)
+        Fade(st.nearbyTitle.isNotBlank(), if (port) portPanel else Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
         // 0.2.11: 좁은 화면(기준 폭 1750dp 미만 — 800×480·1024×600·1920×1080·세로 화면 등)에서는 경로 선택 창(900dp)이 아래 빠른 메뉴(안내 종료 등)를 덮었음 → 빠른 메뉴 위로 올림
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val lift = st.guiding && maxWidth < 1750.dp
-            Fade(st.routeOptions.isNotEmpty(), Modifier.align(Alignment.BottomCenter).offset(20.dp, if (lift) (-108).dp else (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
+            Fade(st.routeOptions.isNotEmpty(), if (port) portPanel else Modifier.align(Alignment.BottomCenter).offset(20.dp, if (lift) (-108).dp else (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
         }
-        if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+        if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = bannerY).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsWaiting && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = 180.dp, y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+        if (st.gpsWaiting && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = 180.dp, y = if (st.rerouting) 84.dp else 20.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+        if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
-        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, (-20).dp))
-        // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다.
-        val micY = if (st.guiding) (-108).dp else (-20).dp
+        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
+        // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
+        val micY = if (port) (if (st.guiding) (-196).dp else (-108).dp) else if (st.guiding) (-108).dp else (-20).dp
         Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
@@ -132,12 +142,17 @@ private fun Fade(visible: Boolean, m: Modifier, content: @Composable () -> Unit)
  *  1920×720 같은 넓은 화면에서는 가운데 빈 곳만 넓어진다(PIP·분할 화면도 동일). 지도는 창 전체. */
 const val DESIGN_W = 1280f
 const val DESIGN_H = 640f
+/** 0.2.12 세로 화면(세로가 가로보다 1.1배 넘게 긴 창) 기준: 폭 720dp, 높이 최소 1100dp */
+const val DESIGN_PW = 720f
+const val DESIGN_PH = 1100f
+val LocalPortrait = androidx.compose.runtime.compositionLocalOf { false }
 @Composable
 private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val k = minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
+        val port = maxHeight.value > maxWidth.value * 1.1f
+        val k = if (port) minOf(maxWidth.value / DESIGN_PW, maxHeight.value / DESIGN_PH) else minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
         val d = androidx.compose.ui.platform.LocalDensity.current
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f)) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f), LocalPortrait provides port) {
             Box(Modifier.fillMaxSize(), content = content)
         }
     }
@@ -618,7 +633,7 @@ fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelB
 }
 
 @Composable
-fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m, w = 900.dp) {
+fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m, w = if (LocalPortrait.current) 596.dp else 900.dp) {
     if (st.rerouting && st.routeOptions.isEmpty()) Text("경로를 여러 가지로 계산하는 중…", color = t.sb, fontSize = 16.sp)
     // 네이버 지도처럼 가로로 넘기는 카드: 이름 · 시간(크게) · 거리 · 첫 경로와 비교
     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -644,8 +659,8 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf("음성", "단속카메라", "지도", "길 안내", "차량·계정")
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) {
-      Row(Modifier.width(1040.dp).fillMaxHeight(0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}) {
-        Column(Modifier.width(220.dp).fillMaxHeight().background(t.ch).padding(horizontal = 14.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(Modifier.width(if (LocalPortrait.current) 680.dp else 1040.dp).fillMaxHeight(if (LocalPortrait.current) 0.8f else 0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}) {
+        Column(Modifier.width(if (LocalPortrait.current) 150.dp else 220.dp).fillMaxHeight().background(t.ch).padding(horizontal = 14.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("설정", color = t.tx, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 10.dp, bottom = 12.dp))
             tabs.forEachIndexed { i, name -> val on = i == tab
                 Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(12.dp)).background(if (on) t.a.copy(alpha = 0.16f) else Color.Transparent).clickable { tab = i },
