@@ -168,7 +168,9 @@ private fun DesignFrame(u: Float, content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val port = maxHeight.value > maxWidth.value * 1.1f
         // 0.2.17 u: 글자·버튼 크기 설정(1.0~1.25). 틀을 그만큼 좁게 잡아 모든 요소가 함께 커진다
-        val k = u * if (port) minOf(maxWidth.value / DESIGN_PW, maxHeight.value / DESIGN_PH) else minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
+        // 가로로 길고 낮은 화면은 1.15배까지만: 더 키우면 마이크 버튼이 속도 표시를 가림
+        val k0 = u * if (port) minOf(maxWidth.value / DESIGN_PW, maxHeight.value / DESIGN_PH) else minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
+        val k = if (port) k0 else minOf(k0, 1.15f * maxHeight.value / DESIGN_H)
         val d = androidx.compose.ui.platform.LocalDensity.current
         CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f), LocalPortrait provides port,
             LocalFrame provides androidx.compose.ui.geometry.Size(maxWidth.value / k, maxHeight.value / k)) {
@@ -869,7 +871,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("색과 표시") {
                     Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
                     Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
-                    Seg("화면 글자와 버튼 크기", "uiScale", listOf("1.0" to "보통", "1.15" to "크게", "1.25" to "아주 크게"), "지도 위 글자·버튼·창을 함께 키워요")
+                    Seg("화면 글자와 버튼 크기", "uiScale", listOf("1.0" to "보통", "1.15" to "크게", "1.25" to "아주 크게"), "지도 위 글자·버튼·창을 함께 키워요. 가로로 긴 화면에서는 ‘크게’까지만 커져요")
                     Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
                     Toggle("경로선에 교통정보 색상 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
                     Toggle("속도에 맞춰 지도 배율 조절", "autoZoom", "빠르면 넓게, 회전 앞에서는 가깝게")
