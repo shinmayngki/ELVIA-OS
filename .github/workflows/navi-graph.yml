@@ -59,8 +59,7 @@ jobs:
           set -o pipefail
           cd navi/app/routing && gradle test --tests '*longRoute*' --tests '*cityRoute*' -Dgraph=$GITHUB_WORKSPACE/work/kr-roads.elvg -Droutes=$GITHUB_WORKSPACE/work/routes 2>&1 | tee test-kr.log
           cp build/routing-report.txt $GITHUB_WORKSPACE/work/routing-report-korea.txt
-      - name: Publish
-        if: always()
+      - name: Publish   # 시험을 통과한 도로망만 올림 (전에는 시험에 떨어져도 올라갔음)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd work

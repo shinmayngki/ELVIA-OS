@@ -44,6 +44,8 @@ class Settings(ctx: Context) {
     var restShelter: Boolean get() = p.getBoolean("restShelter", true); set(v) = p.edit().putBoolean("restShelter", v).apply()
     /** 주행 화면 확대 비율: near 가깝게 / mid 중간 / far 멀리 */
     var zoomLevel: String get() = p.getString("zoomLevel", "mid") ?: "mid"; set(v) = p.edit().putString("zoomLevel", v).apply()
+    /** 0.2.16 속도가 빠르면 지도를 조금 넓게, 회전 앞에서는 가깝게 */
+    var autoZoom: Boolean get() = p.getBoolean("autoZoom", true); set(v) = p.edit().putBoolean("autoZoom", v).apply()
     fun driveZoom(): Double = when (zoomLevel) { "near" -> 17.4; "far" -> 15.6; else -> 16.6 }
     /** 처음 설정으로 (키·즐겨찾기는 그대로) */
     fun reset() = p.edit().clear().apply()

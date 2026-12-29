@@ -1,5 +1,7 @@
 package elvia.navi.guidance
 
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -17,6 +19,7 @@ data class GuidanceState(
     val speedLimit: Int?,
     val arrived: Boolean,
     val snapped: LatLon,              // 경로 위로 붙인 내 위치 (화살표 표시용)
+    val wrongWay: Boolean = false,    // 경로 위에 있지만 반대 방향으로 달리는 중
 )
 
 data class Announcement(val text: String, val stageM: Int, val atM: Int, val instruction: Instruction, val key: String)
@@ -31,14 +34,33 @@ data class Announcement(val text: String, val stageM: Int, val atM: Int, val ins
  */
 class GuidanceEngine(private val route: Route, private val leadSeconds: Double = 1.5) {
     private var lastIdx = 0
+    private var lastS = 0.0
+    /** 제한속도만 따로 바꿔 끼울 수 있게 (좌표는 같은 경로). 네이버 경로는 제한속도를 나중에 채운다. */
+    @Volatile var limits: Route = route
+
+    // 0.2.16 남은 시간: 회전 구간마다 정해진 시간을 더함 (전에는 전체 평균 속도로 나눠, 고속도로를 앞두거나 지난 뒤 도착 시각이 크게 틀렸음)
+    private val legs = route.instructions.filter { it.toIdx > it.fromIdx }
+    private val legAfterS = IntArray(legs.size).also { a -> var t = 0; for (i in legs.indices.reversed()) { a[i] = t; t += legs[i].timeS } }
+    private val legsCover = legs.sumOf { route.cum[it.toIdx.coerceIn(0, route.coords.size - 1)] - route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] } > route.length * 0.95
+
+    fun remainingSeconds(s: Double): Int {
+        if (route.length < 1.0) return 0
+        if (!legsCover) return (route.totalTimeS * (route.length - s).coerceAtLeast(0.0) / route.length).roundToInt()
+        val k = legs.indexOfFirst { route.cum[it.toIdx.coerceIn(0, route.coords.size - 1)] > s }
+        if (k < 0) return 0
+        val a = route.cum[legs[k].fromIdx]; val b = route.cum[legs[k].toIdx.coerceIn(0, route.coords.size - 1)]
+        val left = ((b - s) / (b - a).coerceAtLeast(0.1)).coerceIn(0.0, 1.0)
+        return (legs[k].timeS * left).roundToInt() + legAfterS[k]
+    }
     private val spoken = HashSet<String>()
 
     private val turnStarts: List<Pair<Instruction, Double>> =
         route.instructions.drop(1).filter { it.sign != 0 }        // 방향이 안 바뀌는 '직진'은 안내하지 않음
             .map { it to route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
 
-    fun update(pos: LatLon, speedKmh: Double): Pair<GuidanceState, List<Announcement>> {
-        val (s, off, snapped) = snap(pos)
+    /** headingDeg: 실제로 달리면서 얻은 진행 방향. 모르면 NaN */
+    fun update(pos: LatLon, speedKmh: Double, headingDeg: Double = Double.NaN): Pair<GuidanceState, List<Announcement>> {
+        val sn = snap(pos, headingDeg); val s = sn.s; val off = sn.off; val snapped = sn.at
         val nextPair = turnStarts.firstOrNull { it.second > s + 3 }
         val next = nextPair?.first
         val dNext = nextPair?.let { (it.second - s).roundToInt() } ?: 0
@@ -47,15 +69,15 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
             turnStarts.getOrNull(i + 1)?.takeIf { it.second - np.second < 300 && it.first.isTurn }?.first   // 0.2.8: 300m 안의 다음 회전은 '이어서'로 함께(Organic Maps는 400m)
         }
         val remaining = (route.length - s).coerceAtLeast(0.0)
-        val remainingS = if (route.length < 1.0) 0 else (route.totalTimeS * remaining / route.length).roundToInt()   // 길이 0 경로(바로 옆 목적지)에서 NaN 예외 방지
-        val arrived = remaining < 25 && off < 50
+        val remainingS = remainingSeconds(s)
+        val arrived = remaining < 25 && off < 50 && !sn.wrongWay
         val idx = lastIdx
         val state = GuidanceState(s, off, next, dNext, then, remaining.roundToInt(), remainingS,
             route.streetAt(idx).ifBlank { route.instructions.lastOrNull { it.fromIdx <= idx }?.street ?: "" },
-            route.speedLimitAt(idx), arrived, snapped)
+            limits.speedLimitAt(idx), arrived, snapped, sn.wrongWay)
 
         val out = ArrayList<Announcement>()
-        if (next != null && off < 40) {
+        if (next != null && off < 40 && !sn.wrongWay) {
             val highway = speedKmh >= 80
             val stages = if (highway) listOf(2000, 1000, 500, 0) else listOf(1000, 300, 0)
             val eff = dNext - speedKmh / 3.6 * leadSeconds
@@ -101,30 +123,66 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         return "$head$act.$tail".trim()
     }
 
-    /** 경로 위 가장 가까운 지점 찾기 (지난번 위치 근처부터 앞쪽 우선 탐색 → 빠르고 되돌아가지 않음) */
-    private fun snap(p: LatLon): Triple<Double, Double, LatLon> {
-        var best = Double.MAX_VALUE; var bestS = 0.0; var bestI = lastIdx; var bestP = p
+    private class Snapped(val s: Double, val off: Double, val at: LatLon, val idx: Int, val wrongWay: Boolean = false)
+
+    /**
+     * 경로 위 가장 가까운 지점 찾기 (지난번 위치 근처부터 앞쪽 우선 탐색 → 빠르고 되돌아가지 않음).
+     * 0.2.16: 진행 방향이 100° 넘게 다른 구간에는 붙이지 않는다. 전에는 거리만 봐서, 유턴해서 같은 길을 되돌아오는 경로는
+     * 유턴하기도 전에 되돌아오는 쪽으로 붙어 유턴·회전 안내를 건너뛰었고, 거꾸로 달려도 '경로 위'로 봤다.
+     * 앞으로 300m 안에서 먼저 찾고, 거기 없을 때만 더 멀리 본다 (나란한 뒷부분으로 건너뛰기 방지).
+     */
+    private fun snap(p: LatLon, heading: Double): Snapped {
+        val last = route.coords.size - 2
         val from = (lastIdx - 3).coerceAtLeast(0)
-        val to = (lastIdx + 400).coerceAtMost(route.coords.size - 2)
+        var near = lastIdx; while (near < last && route.cum[near] < lastS + 300) near++
+        val far = maxOf(near, (lastIdx + 400).coerceAtMost(last))
         // 0.2.8: 앞쪽에서 못 찾으면(터널 추정 위치가 실제보다 앞서 간 뒤 GPS가 돌아옴) 뒤쪽 300점도 봄 → 괜한 재탐색 방지
-        val range = (from..to).asSequence() + (if (from > 0) ((from - 1) downTo (lastIdx - 300).coerceAtLeast(0)).asSequence() else emptySequence())
-        for (i in range) {
-            if (i < from && best < 30) break
+        val back = (lastIdx - 300).coerceAtLeast(0)
+        var best = scan(p, heading, from, near, null)
+        if (best == null || best.off >= 30) best = scan(p, heading, near + 1, far, best)
+        if (best == null || best.off >= 30) best = scan(p, heading, back, from - 1, best)
+        if (best != null && best.off < 60) { lastIdx = best.idx; lastS = best.s; return best }
+        // 방향이 맞는 구간이 없으면 방향을 빼고 다시 봄: 경로 바로 위인데 방향만 반대면 '거꾸로 달리는 중'(진행 위치는 옮기지 않음)
+        if (!heading.isNaN()) {
+            val any = scan(p, Double.NaN, back, far, null)
+            if (any != null && any.off < 25) return Snapped(lastS, any.off, any.at, lastIdx, wrongWay = true)
+        }
+        return best ?: scan(p, Double.NaN, back, far, null) ?: Snapped(lastS, Double.MAX_VALUE, p, lastIdx)
+    }
+
+    private fun scan(p: LatLon, heading: Double, i0: Int, i1: Int, sofar: Snapped?): Snapped? {
+        var best = sofar
+        for (i in i0..i1) {
             val a = route.coords[i]; val b = route.coords[i + 1]
             val kx = 111_320.0 * cos(Math.toRadians(a.lat)); val ky = 111_320.0
             val bx = (b.lon - a.lon) * kx; val by = (b.lat - a.lat) * ky
-            val px = (p.lon - a.lon) * kx; val py = (p.lat - a.lat) * ky
             val l2 = bx * bx + by * by
+            if (!heading.isNaN() && l2 > 1.0 && abs(((Math.toDegrees(atan2(bx, by)) - heading + 540) % 360) - 180) > 100) continue
+            val px = (p.lon - a.lon) * kx; val py = (p.lat - a.lat) * ky
             val f = if (l2 < 1e-6) 0.0 else ((px * bx + py * by) / l2).coerceIn(0.0, 1.0)
             val dx = px - bx * f; val dy = py - by * f
             val d = sqrt(dx * dx + dy * dy)
-            if (d < best - 0.01) {
-                best = d; bestI = i; bestS = route.cum[i] + f * sqrt(l2)
-                bestP = LatLon(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f)
-            }
+            if (best == null || d < best.off - 0.01)
+                best = Snapped(route.cum[i] + f * sqrt(l2), d, LatLon(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f), i)
         }
-        if (best < 60) lastIdx = bestI
-        return Triple(bestS, best, bestP)
+        return best
+    }
+
+    /** 앞으로 갈 경로 위의 점이면 거기까지 경로를 따라 남은 거리(m). 경로에서 [lateral]m 넘게 떨어졌거나 지나왔으면 null */
+    fun pathDistance(p: LatLon, maxAhead: Double, lateral: Double = 30.0): Double? {
+        var bestD = lateral; var bestS: Double? = null
+        var i = lastIdx
+        while (i <= route.coords.size - 2 && route.cum[i] - lastS <= maxAhead) {
+            val a = route.coords[i]; val b = route.coords[i + 1]
+            val kx = 111_320.0 * cos(Math.toRadians(a.lat)); val ky = 111_320.0
+            val bx = (b.lon - a.lon) * kx; val by = (b.lat - a.lat) * ky; val px = (p.lon - a.lon) * kx; val py = (p.lat - a.lat) * ky
+            val l2 = bx * bx + by * by
+            val f = if (l2 < 1e-6) 0.0 else ((px * bx + py * by) / l2).coerceIn(0.0, 1.0)
+            val d = sqrt((px - bx * f) * (px - bx * f) + (py - by * f) * (py - by * f))
+            if (d < bestD) { bestD = d; bestS = route.cum[i] + f * sqrt(l2) }
+            i++
+        }
+        return bestS?.let { it - lastS }?.takeIf { it > 0 }
     }
 
     companion object {

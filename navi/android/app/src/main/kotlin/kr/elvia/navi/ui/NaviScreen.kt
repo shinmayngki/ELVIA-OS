@@ -68,13 +68,13 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
                 Box {
                     SpeedCard(st, t, Modifier)
-                    CameraChip(st, t, Modifier.offset(112.dp, 0.dp))
+                    CameraChip(st, t, actions, Modifier.offset(112.dp, 0.dp))
                     ZoneChip(st, t, Modifier.offset(112.dp, 56.dp))
                 }
             }
             // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
             if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
-            QuickBar(t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, bottomY))
+            QuickBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, bottomY))
         }
         // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
         // 세로 화면: 회전 카드·속도 아래 가운데 (bannerY)
@@ -93,7 +93,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 // 세로 화면에서 검색 창이 열리면 카메라·보호구역 표시는 속도 알약 아래로 (오른쪽으로 두면 화면 밖)
                 val stack = port && panel
                 SpeedCard(st, t, Modifier.offset(if (panel) 460.dp else 24.dp, 20.dp))
-                CameraChip(st, t, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 220.dp else 20.dp))
+                CameraChip(st, t, actions, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 220.dp else 20.dp))
                 ZoneChip(st, t, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 276.dp else 76.dp))
             }
             if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
@@ -113,6 +113,15 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        if (st.resume.isNotBlank() && !st.guiding && !panel && !st.rerouting) Column(Modifier.align(Alignment.TopCenter).offset(y = if (port) 210.dp else 84.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${st.resume}까지 이어서 안내할까요?", color = t.tx, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("아니요", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { actions.resumeTrip(false) }.padding(horizontal = 30.dp, vertical = 14.dp))
+                Text("이어서 안내", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.resumeTrip(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
+            }
+        }
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
@@ -169,6 +178,12 @@ interface NaviActions {
     fun showSettings(show: Boolean); fun setting(key: String, value: String); fun settingValue(key: String): String
     /** 처음 실행 안내: next / permissions / keys / finish */
     fun onboard(action: String)
+    /** 이어서 안내할까요? 예/아니요 */
+    fun resumeTrip(yes: Boolean)
+    /** 카메라 표시를 누르면 그 카메라 음성만 끔 */
+    fun muteCamera()
+    /** 안내 종료 버튼: 두 번 눌러야 끝남 */
+    fun askEnd()
 }
 
 /** 지도 위 창의 불투명도(설정 → 창 투명도). 설정·키 입력·지도 받기 같은 대화상자는 solid=true로 늘 불투명. */
@@ -288,14 +303,14 @@ fun SpeedCard(st: NaviState, t: Palette, m: Modifier) {
 }
 
 @Composable
-fun CameraChip(st: NaviState, t: Palette, m: Modifier) {
+fun CameraChip(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val text = st.cameraChip ?: return
     val shape = RoundedCornerShape(16.dp)
     val c = if (st.cameraAlert) Color.White else t.tx
     Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape)
-        .background(if (st.cameraAlert) t.r else t.p).border(1.dp, if (st.cameraAlert) t.r else t.ln, shape)
+        .background(if (st.cameraAlert) t.r else t.p).border(1.dp, if (st.cameraAlert) t.r else t.ln, shape).clickable { a.muteCamera() }
         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(text, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(if (st.camMuted) "$text · 음성 끔" else text, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -416,7 +431,7 @@ fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 }
 
 @Composable
-fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
+fun QuickBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val shape = RoundedCornerShape(22.dp)
     Row(m.card(t, shape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun Q(icon: ImageVector, label: String, c: Color = t.tx, onClick: () -> Unit = {}) =
@@ -425,7 +440,7 @@ fun QuickBar(t: Palette, a: NaviActions, m: Modifier) {
                 Ico(icon, 22.dp, c); Spacer(Modifier.height(2.dp)); Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         Q(Ic.fuel, "주유소") { a.quick("fuel") }; Q(Ic.parking, "주차장") { a.quick("parking") }
-        Q(Ic.route, "경로") { a.quick("route") }; Q(Ic.via, "경유지") { a.quick("via") }; Q(Ic.close, "안내 종료", t.r, a::endGuidance)
+        Q(Ic.route, "경로") { a.quick("route") }; Q(Ic.via, "경유지") { a.quick("via") }; Q(Ic.close, if (st.endAsk) "한 번 더" else "안내 종료", t.r, a::askEnd)
     }
 }
 
@@ -777,7 +792,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
                 }
                 Group("주의 안내 (공공 데이터)") {
-                    Toggle("어린이 보호구역", "zoneChild", "들어가면 알리고, 제한속도를 모르면 30km/h로 보고 과속을 경고")
+                    Toggle("어린이 보호구역", "zoneChild", "들어가면 알리고 30을 표시. 경고음은 실제 제한속도를 아는 도로에서만")
                     Toggle("노인·장애인 보호구역", "zoneSenior")
                     Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
                     Toggle("졸음쉼터 안내", "restShelter")
@@ -803,6 +818,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
                     Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
                     Toggle("경로선에 교통정보 색상 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
+                    Toggle("속도에 맞춰 지도 배율 조절", "autoZoom", "빠르면 넓게, 회전 앞에서는 가깝게")
                     Toggle("도로 제한속도 표시", "showLimit", "속도 아래 제한속도 표지")
                 }
               }

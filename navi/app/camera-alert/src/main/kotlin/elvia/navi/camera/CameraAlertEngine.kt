@@ -17,7 +17,10 @@ data class Camera(
     /** "속도", "신호", "속도+신호", "불법주정차" ... */
     val kind: String,
     val schoolZone: Boolean,
-)
+) {
+    /** 자료에 '신호' 단속으로만 적힌 카메라 (제한속도가 함께 적혀 있을 수 있음) */
+    val signalOnly get() = "신호" in kind && "속도" !in kind
+}
 
 /** GPS 한 번 */
 data class Fix(val lat: Double, val lon: Double, val speedKmh: Double, val headingDeg: Double, val timeMs: Long)
@@ -37,6 +40,7 @@ data class CameraAlert(
             append("${stageMeters}미터 앞 ")
             append(if (camera.schoolZone) "어린이보호구역 " else "")
             append(when {
+                camera.signalOnly && camera.limitKmh > 0 -> "신호 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
                 camera.limitKmh > 0 -> "과속 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
                 "신호" in camera.kind -> "신호 단속 카메라입니다"
                 "통행" in camera.kind -> "버스전용차로·갓길 등 통행위반 단속 구간입니다"
@@ -68,8 +72,12 @@ class CameraAlertEngine(
 
     fun updateSettings(newSettings: CameraAlertSettings) { settings = newSettings }
 
-    /** GPS가 들어올 때마다 호출. 이번에 새로 말해야 할 안내만 돌려준다. */
-    fun onFix(fix: Fix): List<CameraAlert> {
+    /**
+     * GPS가 들어올 때마다 호출. 이번에 새로 말해야 할 안내만 돌려준다.
+     * onRoute(카메라, 살펴볼 거리): 길안내 중이면 경로를 따라 카메라까지 남은 거리, 경로 위에 없으면 null.
+     * 0.2.16: 안내 중에는 직선 방향 대신 이 거리를 쓴다 → 굽은 길에서도 제때 알리고, 가지 않을 옆 도로 카메라는 알리지 않음
+     */
+    fun onFix(fix: Fix, onRoute: ((Camera, Double) -> Double?)? = null): List<CameraAlert> {
         speedHistory.addLast(fix.timeMs to fix.speedKmh)
         while (speedHistory.isNotEmpty() && fix.timeMs - speedHistory.first().first > 3000) speedHistory.removeFirst()
         val avgSpeed = speedHistory.map { it.second }.average()
@@ -82,10 +90,13 @@ class CameraAlertEngine(
 
         for (cam in index.near(fix.lat, fix.lon, maxReach)) {
             if (!wanted(cam)) continue
-            val (dist, bearing) = distanceAndBearing(fix.lat, fix.lon, cam.lat, cam.lon)
-            val diff = angleDiff(bearing, fix.headingDeg)
-            val lateral = abs(dist * sin(Math.toRadians(diff)))
-            val ahead = diff <= 25.0 && lateral <= 35.0
+            val (direct, bearing) = distanceAndBearing(fix.lat, fix.lon, cam.lat, cam.lon)
+            val along = onRoute?.invoke(cam, maxReach + 100)
+            val dist = along ?: direct
+            val ahead = if (onRoute != null) along != null else {
+                val diff = angleDiff(bearing, fix.headingDeg)
+                diff <= 25.0 && abs(direct * sin(Math.toRadians(diff))) <= 35.0
+            }
             seen += cam.id
 
             val st = active[cam.id]
@@ -127,6 +138,7 @@ class CameraAlertEngine(
 
     private fun wanted(c: Camera): Boolean = when {
         c.schoolZone && !settings.announceSchoolZone -> false
+        c.signalOnly -> settings.announceSignal || (c.schoolZone && settings.announceSchoolZone)
         c.limitKmh > 0 -> settings.announceSpeed || (c.schoolZone && settings.announceSchoolZone)
         "신호" in c.kind -> settings.announceSignal
         "통행" in c.kind -> settings.announceLane

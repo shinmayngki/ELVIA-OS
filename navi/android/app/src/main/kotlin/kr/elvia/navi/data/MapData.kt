@@ -117,10 +117,22 @@ class MapData(private val dir: File) {
     private fun swap(file: String): Boolean {
         val next = File(dir, "$file.next"); val tag = runCatching { File(dir, "$file.next.tag").readText().trim() }.getOrNull() ?: return false
         if (!next.exists()) return false
+        // 0.2.16 도로망은 옛 파일을 한 번 남겨 둠: 새 파일을 못 읽으면 되돌림(restorePrev)
+        if (file.endsWith(".elvg") && File(dir, file).exists()) { File(dir, "$file.prev").delete(); File(dir, file).renameTo(File(dir, "$file.prev")); runCatching { tagOf(file).copyTo(File(dir, "$file.prev.tag"), true) } }
         val ok = next.renameTo(File(dir, file))   // 같은 폴더 안 이름 바꾸기 = 한 번에 바뀜(쓰던 쪽은 옛 파일을 끝까지 읽음)
         if (ok) { runCatching { tagOf(file).writeText(tag) }; File(dir, "$file.next.tag").delete(); Log.i("ELVIA", "data updated $file → $tag") }
         return ok
     }
+    /** 새 파일을 읽지 못했을 때 바로 앞 파일로 되돌림. 남겨 둔 것이 없으면 false */
+    fun restorePrev(file: String): Boolean {
+        val prev = File(dir, "$file.prev"); if (!prev.exists()) return false
+        File(dir, file).delete(); val ok = prev.renameTo(File(dir, file))
+        if (ok) runCatching { val t = File(dir, "$file.prev.tag"); if (t.exists()) t.copyTo(tagOf(file), true) else tagOf(file).delete(); t.delete() }
+        return ok
+    }
+    /** 새 파일이 잘 읽혔으면 남겨 둔 옛 파일을 지움 */
+    fun dropPrev(file: String) { File(dir, "$file.prev").delete(); File(dir, "$file.prev.tag").delete() }
+
     /** 앱 시작 때(아직 아무 파일도 열기 전): 다 받아 둔 새 파일로 바꿔 끼움. 바꾼 이름들. */
     fun applyPending(): List<String> = items.filter { File(dir, it.file + ".next").exists() && File(dir, it.file + ".next.tag").exists() }
         .filter { swap(it.file) }.map { it.label }
@@ -152,7 +164,8 @@ class MapData(private val dir: File) {
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.instanceFollowRedirects = true; c.connectTimeout = 10000; c.readTimeout = 30000
                     if (part.length() > 0) c.setRequestProperty("Range", "bytes=${part.length()}-")
-                    val resume = c.responseCode == 206
+                    val code = c.responseCode; val resume = code == 206
+                    if (code != 200 && code != 206) throw java.io.IOException("HTTP $code")   // 0.2.16: 서버 오류인데 받던 파일을 지우고 처음부터 받던 것
                     RandomAccessFile(part, "rw").use { raf ->
                         if (!resume) raf.setLength(0)
                         raf.seek(raf.length()); val buf = ByteArray(1 shl 16)

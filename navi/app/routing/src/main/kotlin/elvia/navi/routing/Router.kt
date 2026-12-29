@@ -102,10 +102,18 @@ class Router(val g: RoadGraph) {
     }
 
     /** from → to 경로 (간선 목록). 못 찾으면 null */
-    fun searchEdges(from: Snap, to: Snap, maxSettled: Int = 4_000_000): List<Int>? {
-        if (from.edge == to.edge && to.along >= from.along) return listOf(from.edge)
+    fun searchEdges(from: Snap, to: Snap, maxSettled: Int = 4_000_000): List<Int>? = searchEdges(from, listOf(to), maxSettled)?.first
+
+    /**
+     * 0.2.16 목적지 도로의 양방향을 함께 목표로 둔다 (tos = 같은 지점의 방향별 간선). 전에는 가까운 한 방향으로만 도착하게 해서
+     * 목적지를 지나쳤다가 되돌아오는 경로가 나왔다. 돌려주는 값: (간선 목록, 도착한 쪽)
+     */
+    fun searchEdges(from: Snap, tos: List<Snap>, maxSettled: Int = 4_000_000): Pair<List<Int>, Snap>? {
+        tos.firstOrNull { from.edge == it.edge && it.along >= from.along }?.let { return listOf(from.edge) to it }
+        val to = tos.first()
+        val goalPrev = IntArray(tos.size) { -1 }; val goalCost = FloatArray(tos.size) { Float.MAX_VALUE }
         gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); done.fill(0); gen = 1 }
-        val tLat = g.lat(src(to.edge)); val tLon = g.lon(src(to.edge))
+        val tLat = to.lat; val tLon = to.lon
         val fLat = g.lat(g.target(from.edge)); val fLon = g.lon(g.target(from.edge))
         // 먼 길(40km 넘음)은 출발·도착에서 먼 곳일수록 큰 도로만 살펴봄 → 장거리 계산이 빨라짐
         val longTrip = RoadGraph.meters(fLat, fLon, tLat, tLon) > 40_000
@@ -115,13 +123,14 @@ class Router(val g: RoadGraph) {
         heap.push(from.edge, startCost)
         var settled = 0
         while (heap.size > 0) {
-            val e = heap.popId(); val de = dist[e]
+            val e = heap.popId()
+            if (e < 0) {                       // 목적지 지점에 도착 (-1-방향번호)
+                val k = -1 - e; val path = ArrayList<Int>(); var x = goalPrev[k]; while (x >= 0) { path += x; x = prev[x] }
+                path.reverse(); path += tos[k].edge; lastSettled = settled; return path to tos[k]
+            }
+            val de = dist[e]
             if (++settled > maxSettled) break
             val v = g.target(e)
-            if (v == src(to.edge)) {           // 도착 간선 시작점에 도착
-                val path = ArrayList<Int>(); var x = e; while (x >= 0) { path += x; x = prev[x] }
-                path.reverse(); path += to.edge; lastSettled = settled; return path
-            }
             if (done[e] == gen) continue; done[e] = gen          // 이미 처리한 간선은 건너뜀
             val onlyNext = g.only[e]; val ban = g.banned[e]; val back = src(e); val wayE = g.wayId(e)
             val maxCls = if (!longTrip) 99 else {
@@ -134,6 +143,10 @@ class Router(val g: RoadGraph) {
                 val tf = g.target(f)
                 if (tf == back && g.wayId(f) == wayE && g.lastEdge(v) - g.firstEdge(v) > 1) continue
                 if (g.roadClass(f) > maxCls && g.roadClass(e) <= maxCls) continue   // 유턴 금지 (막다른 길 제외)
+                for (k in tos.indices) if (tos[k].edge == f) {
+                    val gc = de + turnCost(e, f) + cost(f) * (tos[k].along / tos[k].edgeLen.coerceAtLeast(0.1)).coerceIn(0.0, 1.0).toFloat()
+                    if (gc < goalCost[k]) { goalCost[k] = gc; goalPrev[k] = e; heap.push(-1 - k, gc) }
+                }
                 val nd = de + cost(f) + turnCost(e, f)
                 if (stamp[f] != gen || nd < dist[f]) {
                     dist[f] = nd; prev[f] = e; stamp[f] = gen
@@ -168,9 +181,14 @@ class Router(val g: RoadGraph) {
         val a = snapWide(fromLat, fromLon, heading) ?: return null
         val b = snapWide(toLat, toLon) ?: return null
         // 진행 방향을 모를 때(처음 출발)는 붙은 도로의 양방향을 다 해보고 빠른 쪽
-        val starts = if (heading < 0) listOfNotNull(a, reverseOf(a.edge).takeIf { it >= 0 }?.let { r -> a.copy(edge = r, along = g.lengthM(r) - a.along, edgeLen = g.lengthM(r)) }) else listOf(a)
-        return starts.mapNotNull { s0 -> searchEdges(s0, b)?.let { toRoute(it, s0, b) } }.minByOrNull { it.totalTimeS }
+        val starts = if (heading < 0) both(a) else listOf(a)
+        // 목적지 도로가 양방향이면 반대 방향 도착도 허용. 간선도로(primary 이상)는 건너편에 내려 주지 않게 한 방향만
+        val ends = if (g.roadClass(b.edge) >= 7) both(b) else listOf(b)
+        return starts.mapNotNull { s0 -> searchEdges(s0, ends)?.let { (path, end) -> toRoute(path, s0, end) } }.minByOrNull { it.totalTimeS }
     }
+
+    /** 같은 지점을 그 도로의 양방향으로 (일방통행이면 하나) */
+    private fun both(s: Snap): List<Snap> = listOfNotNull(s, reverseOf(s.edge).takeIf { it >= 0 }?.let { r -> s.copy(edge = r, along = g.lengthM(r) - s.along, edgeLen = g.lengthM(r)) })
 
     fun toRoute(edges: List<Int>, a: Snap, b: Snap): Route {
         val coords = ArrayList<LatLon>(); val edgeStartIdx = IntArray(edges.size)
@@ -208,9 +226,10 @@ class Router(val g: RoadGraph) {
                 curStreet = if (j < edges.size) g.displayName(edges[j]) else name; k = j.coerceAtLeast(k + 1); continue
             }
             val alternatives = (g.firstEdge(v) until g.lastEdge(v)).filter { it != eout && g.target(it) != g.source(ein) }
-            var sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4)
+            var sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4 || isRamp(ein) || isRamp(eout))
             // 고속도로 본선을 그대로 타고 가면(이름·등급 같음) 나들목마다 '왼쪽 길'이라고 하지 않음
-            if (abs(sign) == 7 && g.roadClass(eout) == g.roadClass(ein) && (name == curStreet || name.isBlank())) sign = 0
+            // 0.2.16: 이름 없는 연결로(램프)끼리 갈라지는 곳은 꼭 말함 (전에는 등급·이름이 같다고 빠졌음)
+            if (abs(sign) == 7 && !isRamp(eout) && g.roadClass(eout) == g.roadClass(ein) && (name == curStreet || name.isBlank())) sign = 0
             val nameChanged = name.isNotBlank() && name != curStreet
             if (degree > 1 && (sign != 0 || nameChanged) || curSign == 6) {
                 if (sign != 0 || nameChanged || curSign == 6) {
@@ -223,6 +242,9 @@ class Router(val g: RoadGraph) {
         ins += Instruction(4, "도착", "", 0, 0, coords.size - 1, coords.size - 1)
         return Route(coords, ins, maxSpeed, streets)
     }
+
+    /** 연결로(…_link): 도로 등급 2·4·6·8·10 */
+    private fun isRamp(e: Int) = g.roadClass(e).let { it in 2..10 && it % 2 == 0 }
 
     /** 회전 각도 → GraphHopper 방식 부호 (+ 오른쪽 / - 왼쪽) */
     private fun signFor(delta: Double, others: List<Double>, major: Boolean): Int {

@@ -63,6 +63,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             map = m
             if (!moveListener) { moveListener = true
                 m.addOnCameraMoveStartedListener { r ->
+                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) lastGestureAt = android.os.SystemClock.uptimeMillis()
                     if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && following) { following = false; onUserMove?.invoke() }
                 }
             }
@@ -212,7 +213,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 둘러보는 중에도 +/- 버튼이 바로 먹게 */
     /** +/− 버튼: 누르는 즉시 반영. (전에는 따라가는 중이면 다음 GPS 위치가 올 때까지 미뤄져, GPS가 약하면 수십 초 걸렸음) */
     /** 지금 화면 배율(손가락으로 바꾼 것 포함) */
-    fun currentZoom(): Double = map?.cameraPosition?.zoom ?: zoom
+    fun currentZoom(): Double = map?.cameraPosition?.zoom?.let { if (following) it - zoomNow else it } ?: zoom
+    /** 손으로 지도를 마지막으로 움직인 시각 (uptime) */
+    var lastGestureAt = 0L
+    /** 0.2.16 속도에 따른 배율 보정: 목표값(zoomAim)까지 서서히 바뀜. 사용자가 고른 배율(zoom)은 그대로 두고 더하기만 함 */
+    var zoomAim = 0.0
+    private var zoomNow = 0.0; private var zoomAt = 0L
     fun applyZoom() {
         val p = lastPos
         if (following && p != null) follow(p, lastRawBearing, 250) else map?.easeCamera(CameraUpdateFactory.zoomTo(zoom), 250)
@@ -265,6 +271,8 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         lastPos = pos; lastRawBearing = bearing
         if (!following) return          // 사용자가 지도를 둘러보는 중: 차 표시만 옮긴다
         val bearing = if (northUp) 0.0 else bearing
+        val zdt = (now - zoomAt).coerceIn(0L, 200L); zoomAt = now   // 1초에 최대 0.35단계
+        zoomNow += (zoomAim - zoomNow).coerceIn(-0.00035 * zdt, 0.00035 * zdt)
         // 방향은 부드럽게 (급회전 때 화면이 휙 돌지 않게)
         var d = ((bearing - lastBearing + 540) % 360) - 180
         lastBearing = (lastBearing + d * 0.35 + 360) % 360
@@ -275,7 +283,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         val port = h > w * 1.1
         val left = (2 * (if (port) 0.5 else 0.5625) * w - w).coerceAtLeast(0.0); val top = (2 * (if (port) 0.72 else 0.76) * h - h).coerceAtLeast(0.0)
         val cam = CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
-            .zoom(zoom).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build())
+            .zoom(zoom + zoomNow).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build())
         if (animMs > 0) m.easeCamera(cam, animMs) else m.moveCamera(cam)
         lastTarget = LatLng(pos.lat, pos.lon)
         if (dens <= 0) Log.w("ELVIA", "density?")

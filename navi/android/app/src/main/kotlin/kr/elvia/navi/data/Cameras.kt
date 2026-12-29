@@ -47,7 +47,8 @@ object Cameras {
         val limit = p["제한속도"]?.toIntOrNull() ?: 0
         return Camera(
             id = p["무인교통단속카메라관리번호"] ?: "c$i", lat = lat, lon = lon,
-            limitKmh = if (kind.contains("속도") || p["과속경고"] == "1" && !kind.contains("신호")) limit else 0,
+            // 0.2.16: 신호 단속 카메라에 적힌 제한속도도 살림 (전에는 0으로 버려 제한속도 표시·과속 경고가 빠졌음). 종류는 자료 그대로 '신호'로 말함
+            limitKmh = if (kind.contains("속도") || p["과속경고"] == "1") limit else 0,
             kind = kind, schoolZone = (p["보호구역"] ?: "").contains("어린이"),
         )
     }
