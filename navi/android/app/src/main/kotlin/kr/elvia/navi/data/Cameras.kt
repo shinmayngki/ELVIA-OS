@@ -3,6 +3,7 @@ package kr.elvia.navi.data
 import android.util.JsonReader
 import android.util.Log
 import elvia.navi.camera.Camera
+import elvia.navi.camera.SectionData
 import java.io.File
 
 /**
@@ -28,7 +29,8 @@ object Cameras {
             }
         }.onFailure { Log.e("ELVIA", "cameras parse: $it") }
         Log.i("ELVIA", "cameras loaded: ${out.size} in ${System.currentTimeMillis() - t} ms")
-        return out
+        // 차로마다 한 줄씩 적힌 같은 자리 카메라는 하나로 (같은 말을 차로 수만큼 되풀이했음)
+        return out.distinctBy { listOf(Math.round(it.lat * 1e4), Math.round(it.lon * 1e4), it.limitKmh, it.kind, it.schoolZone, it.section, it.direction) }
     }
 
     private fun readFeature(r: JsonReader, i: Int): Camera? {
@@ -50,6 +52,8 @@ object Cameras {
             // 0.2.16: 신호 단속 카메라에 적힌 제한속도도 살림 (전에는 0으로 버려 제한속도 표시·과속 경고가 빠졌음). 종류는 자료 그대로 '신호'로 말함
             limitKmh = if (kind.contains("속도") || p["과속경고"] == "1") limit else 0,
             kind = kind, schoolZone = (p["보호구역"] ?: "").contains("어린이"),
+            section = SectionData.role(p["단속구간위치구분"] ?: "", p["설치장소"] ?: "", kind), sectionLenM = SectionData.lengthM(p["과속단속구간길이"] ?: ""),
+            road = p["도로노선명"] ?: "", direction = SectionData.direction(p["설치장소"] ?: ""),
         )
     }
 }

@@ -17,6 +17,13 @@ data class Camera(
     /** "속도", "신호", "속도+신호", "불법주정차" ... */
     val kind: String,
     val schoolZone: Boolean,
+    /** 구간단속: 1 시점, 2 종점, 0 아님 */
+    val section: Int = 0,
+    /** 구간 길이(m), 모르면 0 */
+    val sectionLenM: Double = 0.0,
+    val road: String = "",
+    /** 설치장소의 "구리→포천" 같은 방향 문구 */
+    val direction: String = "",
 ) {
     /** 자료에 '신호' 단속으로만 적힌 카메라 (제한속도가 함께 적혀 있을 수 있음) */
     val signalOnly get() = "신호" in kind && "속도" !in kind
@@ -40,6 +47,8 @@ data class CameraAlert(
             append("${stageMeters}미터 앞 ")
             append(if (camera.schoolZone) "어린이보호구역 " else "")
             append(when {
+                camera.section == 1 && camera.limitKmh > 0 -> "구간단속 시작 지점입니다. 제한속도 ${camera.limitKmh}킬로미터"
+                camera.section == 2 && camera.limitKmh > 0 -> "구간단속 종료 지점입니다. 제한속도 ${camera.limitKmh}킬로미터"
                 camera.signalOnly && camera.limitKmh > 0 -> "신호 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
                 camera.limitKmh > 0 -> "과속 단속 카메라입니다. 제한속도 ${camera.limitKmh}킬로미터"
                 "신호" in camera.kind -> "신호 단속 카메라입니다"

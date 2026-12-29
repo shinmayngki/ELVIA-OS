@@ -37,14 +37,17 @@ data class LatLon(val lat: Double, val lon: Double)
  * 1 오른쪽 방향, 2 우회전, 3 급우회전, 4 도착, 5 경유지, 6 회전교차로, 7 오른쪽 유지, 8 오른쪽 유턴
  */
 data class Instruction(val sign: Int, val text: String, val street: String, val distanceM: Int, val timeS: Int,
-                       val fromIdx: Int, val toIdx: Int, val exit: Int? = null) {
+                       val fromIdx: Int, val toIdx: Int, val exit: Int? = null,
+                       /** 회전교차로에서 나가는 쪽 (12 = 똑바로, 3 = 오른쪽). 출구 번호를 모를 때 씀 */
+                       val clock: Int? = null) {
     /** 음성용 동작 이름 */
     val action: String get() = when (sign) {
         -98, -8, 8 -> "유턴"; -7 -> "왼쪽 길"; 7 -> "오른쪽 길"; -3 -> "급좌회전"; -2 -> "좌회전"; -1 -> "왼쪽 방향"
         0 -> "직진"; 1 -> "오른쪽 방향"; 2 -> "우회전"; 3 -> "급우회전"; 4 -> "목적지"; 5 -> "경유지"
-        6 -> exit?.let { "회전교차로에서 ${it}번째 출구" } ?: "회전교차로"; else -> "직진"
+        6 -> exit?.let { "회전교차로에서 ${ORDER.getOrNull(it) ?: "$it"}번째 출구" } ?: clock?.let { "회전교차로에서 ${it}시 방향" } ?: "회전교차로"; else -> "직진"
     }
     val isTurn get() = sign != 0
+    private companion object { val ORDER = listOf(null, "첫 ", "두 ", "세 ", "네 ", "다섯 ", "여섯 ") }
 }
 
 /** 의존성 없는 아주 작은 JSON 읽기 (routes.py 형식 전용) */

@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var route: Route? = null
     private var guidance: GuidanceEngine? = null
     @Volatile private var camEngine: CameraAlertEngine? = null
+    @Volatile private var sections: elvia.navi.camera.SectionEngine? = null   // 구간단속 평균 속도
     private var sim: Simulator? = null
     private var activeCam: Camera? = null
     private var activeCamDist = Double.MAX_VALUE
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onCreate(b: Bundle?) {
         setTheme(android.R.style.Theme_Material_Light_NoActionBar)   // 시작 화면(NaviLaunch)이 끝나면 원래 테마로
         super.onCreate(b)
+        intent = safeIntent(intent)
         runCatching {   // ELVIA 비서가 보내는 목적지(방송): 내비가 켜져 있으면 화면 전환 없이 바로 받음
             val f = android.content.IntentFilter("${VOICE_DEST}_BCAST")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, f, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(voiceReceiver, f)
@@ -205,7 +207,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         navi.load(styleKey()) { mapReady = true; Log.i("ELVIA", "STARTUP map ready in ${System.currentTimeMillis() - t0} ms"); navi.showIdle(here()); maybeStart() }
         Thread {
             val cams = Cameras.load(java.io.File(dataDir, "kr-cameras.geojson"))
-            ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()) }
+            val secs = elvia.navi.camera.SectionData.pair(cams); Log.i("ELVIA", "sections ${secs.size}")
+            ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(secs) }
             // 0.2.10 차선 안내용 OSM 차선 정보 (작은 파일, 앱에 들어 있음)
             runCatching { laneIndex = elvia.navi.routing.LaneIndex(assets.open("kr-lanes.tsv").bufferedReader().readLines().asSequence()); Log.i("ELVIA", "lanes ${laneIndex?.size}") }
             // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
@@ -264,8 +267,14 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     // ── ELVIA 비서가 보낸 목적지: "엘비아, 대전역 안내해 줘" → 비서가 kr.elvia.navi.action.VOICE_DEST로 넘겨준다 ──
     private var pendingVoice: android.content.Intent? = null
+    /** 0.2.18 다른 앱이 이 화면을 열면서 목적지나 시험용 값(가상 주행 등)을 넣어도 쓰지 않음. 비서가 보낸 목적지와 에뮬레이터 자동 시험만 받음 */
+    private fun safeIntent(i: android.content.Intent): android.content.Intent = when {
+        android.os.Build.HARDWARE in setOf("ranchu", "goldfish") && i.action != VOICE_DEST -> i
+        i.action == VOICE_DEST && Seal.fromAssistant(this, i) -> i
+        else -> android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN)
+    }
     override fun onNewIntent(i: android.content.Intent) {
-        super.onNewIntent(i); setIntent(i)
+        super.onNewIntent(i); val i = safeIntent(i); setIntent(i)
         if (i.action == VOICE_DEST) { if (mapReady && dataReady) { voiceOnce(i); setIntent(android.content.Intent(this, MainActivity::class.java).setAction(android.content.Intent.ACTION_MAIN)) } else pendingVoice = i }
     }
     /** query만 있으면 검색 후 "몇 번째 장소로 안내할까요?", 좌표까지 있으면 바로 안내, 아무것도 없으면 마이크를 연다. */
@@ -281,6 +290,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     @Volatile private var assistantBusyUntil = 0L
     private val assistantMicReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (!Seal.fromAssistant(c, i)) return
             val ms = i.getLongExtra("ms", 15_000L).coerceIn(0L, 30_000L)
             ui.post { assistantBusyUntil = android.os.SystemClock.elapsedRealtime() + ms; wakeStop(); if (wakeVisible && prefs.naviWake) wakeSchedule(ms + 300) }
         }
@@ -291,6 +301,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun assistantCoco() = android.os.SystemClock.elapsedRealtime() < assistantCocoUntil
     private val cocoReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (!Seal.fromAssistant(c, i)) return
             when (i.action) {
                 "kr.elvia.navi.action.ASSISTANT_WAKE" -> ui.post {
                     val on = i.getBooleanExtra("on", false) && i.getBooleanExtra("coco", false)
@@ -308,14 +319,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun tellAssistant() {
         ui.removeCallbacks(cocoBeat)
         val on = wakeVisible && prefs.naviWake
-        if (assistantInstalled) runCatching { sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_COCO").setPackage("com.k3.assistant").putExtra("on", on)) }
+        if (assistantInstalled) runCatching { sendBroadcast(Seal.sign(this, android.content.Intent("com.k3.assistant.action.NAVI_COCO").setPackage("com.k3.assistant").putExtra("on", on))) }
         if (on) ui.postDelayed(cocoBeat, 60_000L)
     }
     private fun releaseAssistant() {   // 내비가 다 들었으면 비서가 바로 다시 듣게(전엔 12초를 다 기다렸음)
-        if (assistantInstalled) runCatching { sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 0L)) }
+        if (assistantInstalled) runCatching { sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 0L).let { Seal.sign(this, it) }) }
     }
     private val voiceReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (!Seal.fromAssistant(c, i)) return
             val copy = android.content.Intent(i).setAction(VOICE_DEST)
             if (mapReady && dataReady) voiceOnce(copy) else pendingVoice = copy
         }
@@ -402,9 +414,14 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 안내 중이고 경로 위에 있으면 '경로를 따라 남은 거리'로 (굽은 길·옆 도로)
         val g = guidance.takeIf { st.guiding && onRouteNow }
         val along: ((Camera, Double) -> Double?)? = g?.let { e -> { c, m -> e.pathDistance(LatLon(c.lat, c.lon), m) } }
-        camEngine?.onFix(Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs), along)?.forEach { a ->
+        val fix = Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs)
+        val toCam: ((Camera) -> Double?)? = g?.let { e -> { c -> e.pathDistance(LatLon(c.lat, c.lon), 40_000.0, 70.0) } }
+        val sec = sections
+        sectionTick(sec?.onFix(fix, toCam, if (g != null) progressM else null).orEmpty())
+        camEngine?.onFix(fix, along)?.forEach { a ->
+            if (sec?.relevant(a.camera, fix, toCam) == false) return@forEach   // 반대 방향 구간단속의 시점·종점
             val first = activeCam?.id != a.camera.id
-            if (first) { camSaid = false; st.camMuted = false }
+            if (first) { camSaid = false; if (sec?.active == null) st.camMuted = false }
             // 0.2.16 같은 카메라를 네 번까지 말하던 것: 처음 한 번 + 300m 안에서 한 번. 과속 중이면 단계마다 말함
             val say = first || a.speeding || (a.stageMeters <= 300 && !camSaid)
             if (a.stageMeters <= 300) camSaid = true
@@ -418,12 +435,31 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (d > activeCamDist + 20 || d < 8) { activeCam = null; activeCamDist = Double.MAX_VALUE } else activeCamDist = minOf(activeCamDist, d)
         }
     }
+    /** 구간단속: 시작·평균 속도 초과·끝을 말함. 평균은 GPS로 잰 추정값 */
+    private fun sectionTick(events: List<elvia.navi.camera.SectionEvent>) {
+        val voice = !prefs.chimeOnly && prefs.camSpeedVoice
+        for (e in events) when (e) {
+            is elvia.navi.camera.SectionEvent.Enter -> { st.camMuted = false; fx.play("cam_approach")
+                val len = e.section.lengthM.takeIf { it >= 1000 }?.let { ", 약 ${(it / 1000).roundToInt()}킬로미터 구간입니다." } ?: ""
+                Log.i("ELVIA", "SECTION enter ${e.section.start.id} ${e.section.limitKmh} ${e.section.lengthM.roundToInt()} m")
+                if (voice) ui.postDelayed({ speak("구간단속을 시작합니다. 제한속도 ${e.section.limitKmh}킬로미터$len") }, 700) }
+            is elvia.navi.camera.SectionEvent.Over -> if (!st.camMuted) { fx.play("section_warn")
+                if (voice) ui.postDelayed({ speak("구간 평균 속도가 약 ${e.avgKmh}킬로미터예요. 속도를 줄여 주세요.") }, 700) }
+            is elvia.navi.camera.SectionEvent.Exit -> { Log.i("ELVIA", "SECTION exit avg=${e.avgKmh}/${e.limitKmh}")
+                if (voice && !st.camMuted) speak("구간단속이 끝났어요. 평균 속도는 약 ${e.avgKmh}킬로미터예요."); st.camMuted = false }
+            is elvia.navi.camera.SectionEvent.Left -> { Log.i("ELVIA", "SECTION left"); st.camMuted = false }
+        }
+    }
     private var camSaid = false; private var onRouteNow = false
-    override fun muteCamera() { if (activeCam != null) { st.camMuted = !st.camMuted; if (st.camMuted) tts?.stop() } }
+    override fun muteCamera() { if (activeCam != null || sections?.active != null) { st.camMuted = !st.camMuted; if (st.camMuted) tts?.stop() } }
     private fun camChip() {
         st.cameraChip = activeCam?.let { "${if (it.signalOnly) "신호" else "단속"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
         st.cameraAlert = activeCam != null
+        // 구간단속 안에서는 평균 속도와 남은 거리를 보여 줌 (빨간색은 평균이 제한속도를 넘었을 때)
+        sections?.let { s -> s.active?.let { a -> st.cameraChip = "구간 평균 ${s.avgKmh}/${a.limitKmh} · ${fmt(s.remainingM).let { p -> p.first + " " + p.second }}"; st.cameraAlert = s.over } }
     }
+    /** 카메라 → 구간단속 순으로 아는 제한속도 */
+    private fun camLimit() = activeCam?.limitKmh?.takeIf { it > 0 } ?: sections?.active?.limitKmh
     /** 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게 */
     private fun speedBeep(f: Simulator.SimFix, lim: Int?) {
         // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
@@ -473,9 +509,9 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun freeDrive(f: Simulator.SimFix) {
         navi.drive(f.pos, if (f.headingDeg.isNaN()) 0.0 else f.headingDeg)
         camTick(f); camChip(); safetyTick(f)
-        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(activeCam?.limitKmh?.takeIf { it > 0 })
+        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(camLimit())
         // 보호구역이라 30으로 '가정'한 값으로는 경고음을 울리지 않음 (학교 옆 큰길에서 계속 울렸음). 표시만 함
-        speedBeep(f, activeCam?.limitKmh?.takeIf { it > 0 })
+        speedBeep(f, camLimit())
         val now = System.currentTimeMillis()
         if (prefs.autoZoom) navi.zoomAim = speedZoom(f.speedKmh, null) else navi.zoomAim = 0.0
         followAgain(f, 20_000)
@@ -507,7 +543,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         camTick(f); safetyTick(f)
         // 화면 값
-        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
+        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
         gs.next?.let { n ->
             st.sign = n.sign
             val (dt, du) = fmt(gs.distanceToNextM.toDouble()); st.distText = dt; st.distUnit = du
@@ -544,7 +580,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
         if (st.guiding && !gs.arrived && !st.arrived && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
         st.arrived = st.arrived || gs.arrived
-        speedBeep(f, activeCam?.limitKmh?.takeIf { it > 0 } ?: gs.speedLimit)   // 가정한 30km/h로는 울리지 않음
+        speedBeep(f, camLimit() ?: gs.speedLimit)   // 가정한 30km/h로는 울리지 않음
         if (!st.arrived) checkOffRoute(f, gs, inTunnel)   // 도착한 뒤에는 목적지로 다시 찾지 않음
         navi.drive(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)   // 부드럽게 이어서 이동
         val t = System.currentTimeMillis()
@@ -861,7 +897,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         net?.join(if (local == null) 11_000L else (waitMs - (System.currentTimeMillis() - t0)).coerceAtLeast(1L))
         val on = ref.get()?.takeUnless { local != null && moving && startsBackward(it.route, hd) }
         Log.i("ELVIA", "ROUTE local=${local != null} naver=${ref.get() != null} used=${if (on != null) "naver" else "device"} ${System.currentTimeMillis() - t0} ms")
-        return (on?.route ?: local) to on
+        return (on?.route?.let { rr.annotateExits(it) } ?: local) to on
     }
     private fun localRoute(rr: Rerouter, from: LatLon, to: LatLon, via: LatLon?, hd: Double, m: elvia.navi.routing.RouteMode): Route? {
         if (via == null) return rr.router.route(from.lat, from.lon, to.lat, to.lon, hd, m)
@@ -1012,7 +1048,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 작은 데이터 파일을 바꿔 끼운 뒤 메모리에 다시 읽음. 단속카메라는 안내 중이면 안내가 끝난 뒤 (이미 알린 카메라를 다시 알리지 않게) */
     private fun reloadData(file: String, dir: java.io.File) = when (file) {
-        "kr-cameras.geojson" -> { val cams = Cameras.load(java.io.File(dir, file)); ui.post { if (st.guiding) pendingCams = cams else camEngine = CameraAlertEngine(cams, prefs.cameraSettings()) } }
+        "kr-cameras.geojson" -> { val cams = Cameras.load(java.io.File(dir, file)); val secs = elvia.navi.camera.SectionData.pair(cams); ui.post { if (st.guiding) pendingCams = cams else { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(secs) } } }
         "kr-poi.tsv" -> poi = kr.elvia.navi.data.PoiIndex(java.io.File(dir, file))
         "kr-rest.tsv", "kr-zones.tsv" -> safety = kr.elvia.navi.data.SafetyIndex(dir)
         "kr-places.tsv" -> placeIdx = kr.elvia.navi.data.PlaceIndex(java.io.File(dir, file))
@@ -1109,7 +1145,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun toggle3d() { st.mode3d = !st.mode3d; prefs.mode3d = st.mode3d
         if (st.mode3d && prefs.northUp) { prefs.northUp = false; navi.northUp = false; st.northUp = false }   // 3D는 진행 방향 위 (설정 '지도 뷰'와 맞춤)
         st.settingsRev++; applyMode(); navi.applyView() }
-    override fun endGuidance() { pendingCams?.let { camEngine = CameraAlertEngine(it, prefs.cameraSettings()); pendingCams = null }; routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; clearTrip(); st.endAsk = false; onRouteNow = false; window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    override fun endGuidance() { pendingCams?.let { camEngine = CameraAlertEngine(it, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(elvia.navi.camera.SectionData.pair(it)); pendingCams = null }; routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; clearTrip(); st.endAsk = false; onRouteNow = false; window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (System.currentTimeMillis() - lastGpsAt < 5000 && (lastFix?.speedKmh ?: 0.0) > 10) { safeService = true; lastMoveAt = System.currentTimeMillis(); NaviService.start(this, "단속카메라·과속을 알려 드려요", safe = true) } else { safeService = false; NaviService.stop(this) }
         closePanels(); st.guiding = false; sim = null; tts?.stop()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
@@ -1287,7 +1323,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val choosing = voiceChoose != null
         wakeStop(); runCatching { wakeRec?.destroy() }; wakeRec = null   // 0.2.8: '코코' 인식기를 완전히 놓고 듣기(두 인식기가 겹치면 '사용 중(8)')
         if (assistantInstalled) runCatching {   // 이 앱이 직접 듣는 동안 비서 호출어 듣기를 잠깐 쉬게 함
-            sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L))
+            sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L).let { Seal.sign(this, it) })
         }
         fx.play("mic_open")
         ui.removeCallbacks(hideVoice)

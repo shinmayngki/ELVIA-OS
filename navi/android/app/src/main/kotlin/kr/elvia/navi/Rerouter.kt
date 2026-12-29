@@ -89,11 +89,16 @@ class Rerouter(val router: Router) {
             a.streets + b.streets.map { Triple(it.first + off, it.second + off, it.third) })
     }
 
+    private val exits by lazy { elvia.navi.routing.RoundaboutExits(router.g) }
+    /** 네이버 경로의 회전교차로에 '몇 번째 출구'를 붙임. 모르면 그대로(시계 방향으로 말함) */
+    fun annotateExits(r: Route): Route = runCatching { exits.annotate(r) }.getOrDefault(r)
+
     /**
      * 네이버 경로에 제한속도 붙이기: 경로 점을 기기 도로망에 맞춰 보고 OSM 에 제한속도가 적힌 도로만 채움
      * (적히지 않은 도로는 표시하지 않음 — 틀린 숫자를 보여 주지 않으려고)
      */
-    fun annotateLimits(r: Route): Route {
+    fun annotateLimits(r0: Route): Route {
+        val r = annotateExits(r0)
         if (r.maxSpeed.any { it.third != null }) return r
         val g = router.g; val out = ArrayList<Triple<Int, Int, Int?>>()
         var i = 0

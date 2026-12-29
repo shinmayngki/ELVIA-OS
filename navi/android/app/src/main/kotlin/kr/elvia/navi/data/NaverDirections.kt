@@ -63,7 +63,7 @@ class NaverDirections(private val keys: ApiKeys) {
         val guides = r.optJSONArray("guide")
         val ins = ArrayList<Instruction>()
         val firstName = streets.firstOrNull { it.first == 0 }?.third ?: ""
-        var prevIdx = 0; var prevSign = 0; var prevStreet = firstName; var prevText = "출발"
+        var prevIdx = 0; var prevSign = 0; var prevStreet = firstName; var prevText = "출발"; var prevClock: Int? = null
         val gl = guides?.length() ?: 0
         for (i in 0 until gl) {
             val g = guides!!.getJSONObject(i)
@@ -71,11 +71,11 @@ class NaverDirections(private val keys: ApiKeys) {
             val text = g.optString("instructions"); val type = g.optInt("type")
             val distToHere = g.optInt("distance"); val durToHere = g.optInt("duration") / 1000
             // 앞 구간(이전 안내 지점 → 이번 지점)을 이전 안내로 닫음
-            ins += Instruction(prevSign, prevText, prevStreet, distToHere, durToHere, prevIdx, idx)
-            prevIdx = idx; prevSign = signOf(type, text); prevStreet = streetOf(text); prevText = text
+            ins += Instruction(prevSign, prevText, prevStreet, distToHere, durToHere, prevIdx, idx, clock = prevClock)
+            prevIdx = idx; prevSign = signOf(type, text); prevStreet = streetOf(text); prevText = text; prevClock = if (prevSign == 6) clockOf(type, text) else null
         }
         // 마지막 구간 + 도착
-        if (prevSign != 4) ins += Instruction(prevSign, prevText, prevStreet, 0, 0, prevIdx, last)
+        if (prevSign != 4) ins += Instruction(prevSign, prevText, prevStreet, 0, 0, prevIdx, last, clock = prevClock)
         if (ins.lastOrNull()?.sign != 4) ins += Instruction(4, "도착", "", 0, 0, last, last)
         val summary = r.optJSONObject("summary")
         return OnlineRoute(Route(coords, ins, emptyList(), streets), traffic, (summary?.optLong("duration") ?: 0L).div(1000).toInt(),
@@ -86,8 +86,9 @@ class NaverDirections(private val keys: ApiKeys) {
         /** 네이버 안내 종류 → 길안내 엔진 회전 부호 (+ 오른쪽 / - 왼쪽), 모르면 문구로 판단 */
         fun signOf(type: Int, text: String): Int = when (type) {
             1 -> 0; 2, 8 -> -2; 3 -> 2; 4 -> -1; 5 -> 1; 6 -> -98
-            in 21..34 -> 6; 41 -> -1; 42 -> 1; 87 -> 5; 88 -> 4
+            in 21..34, in 91..104 -> 6; 41 -> -1; 42 -> 1; 87 -> 5; 88 -> 4
             else -> when {
+                "회전교차로" in text || "로터리" in text -> 6
                 "유턴" in text -> -98
                 "좌회전" in text -> -2; "우회전" in text -> 2
                 "왼쪽" in text -> if (type in 50..82) -7 else -1
@@ -95,6 +96,15 @@ class NaverDirections(private val keys: ApiKeys) {
                 "도착" in text || "목적지" in text -> 4
                 else -> 0
             }
+        }
+
+        /**
+         * 회전교차로에서 나가는 시계 방향. 문구의 "3시 방향"이 먼저, 없으면 코드로:
+         * 91 직진 · 92 유턴 · 93~104 = 7시부터 시계 방향으로 한 시간씩 (98 = 12시, 104 = 6시)
+         */
+        fun clockOf(type: Int, text: String): Int? {
+            Regex("(\\d{1,2})\\s*시\\s*방향").find(text)?.let { m -> m.groupValues[1].toInt().takeIf { it in 1..12 }?.let { return it } }
+            return when (type) { 91 -> 12; 92 -> 6; in 93..104 -> (type - 93 + 6) % 12 + 1; else -> null }
         }
 
         /** "'청계천로' 방면으로 우회전" → "청계천로 방면", "서울역 방면 오른쪽" → "서울역 방면" */
