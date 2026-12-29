@@ -45,6 +45,10 @@ class Settings(ctx: Context) {
     /** 주행 화면 확대 비율: near 가깝게 / mid 중간 / far 멀리 */
     var zoomLevel: String get() = p.getString("zoomLevel", "mid") ?: "mid"; set(v) = p.edit().putString("zoomLevel", v).apply()
     /** 0.2.16 속도가 빠르면 지도를 조금 넓게, 회전 앞에서는 가깝게 */
+    /** 0.2.17 목적지를 고르면 바로 출발하지 않고 경로를 먼저 보여 줌 */
+    var routePreview: Boolean get() = p.getBoolean("routePreview", true); set(v) = p.edit().putBoolean("routePreview", v).apply()
+    /** 0.2.17 화면 글자·버튼 크기: 1.0 보통 / 1.15 크게(기본) / 1.25 아주 크게 */
+    var uiScale: String get() = p.getString("uiScale", "1.15") ?: "1.15"; set(v) = p.edit().putString("uiScale", v).apply()
     var autoZoom: Boolean get() = p.getBoolean("autoZoom", true); set(v) = p.edit().putBoolean("autoZoom", v).apply()
     fun driveZoom(): Double = when (zoomLevel) { "near" -> 17.4; "far" -> 15.6; else -> 16.6 }
     /** 처음 설정으로 (키·즐겨찾기는 그대로) */

@@ -56,10 +56,17 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
         // 0.2.8: 지도 저작자 표시(OpenStreetMap ODbL 필수). 지도 기본 표시를 꺼 두었으므로 직접 작게 보여 줌
         Text("© OpenStreetMap contributors", color = Color(0x99888888), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp))
-        DesignFrame {
+        DesignFrame(st.uiScale) {
+        val frame = LocalFrame.current
         // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
         val port = LocalPortrait.current
-        val bottomY = if (port) (-108).dp else (-20).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
+        val bottomY = if (port) (-118).dp else (-20).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
+        // 0.2.17 아래 가운데 막대: 왼쪽 빠른 메뉴(안전운전이면 마이크)와 오른쪽 지도 버튼 사이에 꼭 맞춤
+        val barL = if (st.guiding) 452f else 116f; val room = frame.width - barL - 104f
+        val barAt = if (port) Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width(minOf(620f, frame.width - 40f).dp)
+            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, (-20).dp).width(minOf(620f, room).dp)
+        val low = frame.height < (if (port) 1060f else 625f)                 // 낮은 화면: 속도 표시를 가로로 눕힘(마이크와 겹치지 않게)
+        val chipX = if (low) 196.dp else 112.dp
         if (st.guiding) {
             // 0.2.11: 속도·단속카메라·보호구역은 회전 카드 바로 아래에 붙여 둔다 (차선 줄이 생겨 카드가 길어지면 함께 내려감 — 전에는 카드 아랫줄을 가렸음)
             Column(Modifier.offset(24.dp, 20.dp)) {
@@ -67,13 +74,13 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 Spacer(Modifier.height(8.dp))
                 // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
                 Box {
-                    SpeedCard(st, t, Modifier)
-                    CameraChip(st, t, actions, Modifier.offset(112.dp, 0.dp))
-                    ZoneChip(st, t, Modifier.offset(112.dp, 56.dp))
+                    SpeedCard(st, t, Modifier, low)
+                    CameraChip(st, t, actions, Modifier.offset(chipX, 0.dp))
+                    ZoneChip(st, t, Modifier.offset(chipX, 52.dp))
                 }
             }
             // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
-            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
+            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, barAt)
             QuickBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, bottomY))
         }
         // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
@@ -85,8 +92,12 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         // 목적지 입력 창: 돋보기 버튼(또는 음성·집/회사)으로 열리고, 오른쪽 위 X로 닫힘
-        val panel = st.panelOpen || st.searching
-        Fade(panel, Modifier.offset(24.dp, 20.dp)) { HomePanel(st, t, actions, Modifier) }
+        val search = st.panelOpen || st.searching
+        val pv = st.preview.isNotBlank() && !st.guiding && !search
+        val panel = search || pv
+        Fade(search, Modifier.offset(24.dp, 20.dp)) { HomePanel(st, t, actions, Modifier) }
+        // 0.2.17 출발 전 경로 보기
+        Fade(pv, Modifier.offset(24.dp, 20.dp)) { PreviewPanel(st, t, actions, Modifier) }
         // 경로가 없으면 항상 안전운전 모드: 속도·제한속도·단속카메라 + 아래 현재 위치 막대
         if (!st.guiding) {
             if (st.gpsFix || st.cameraChip != null) {
@@ -96,23 +107,20 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 CameraChip(st, t, actions, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 220.dp else 20.dp))
                 ZoneChip(st, t, Modifier.offset(if (stack) 460.dp else if (panel) 572.dp else 136.dp, if (stack) 276.dp else 76.dp))
             }
-            if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(if (port) 0.dp else 128.dp, (-20).dp))
+            if (!panel && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, barAt)
         }
         // 세로: 주변 찾기·경로 선택 창은 왼쪽 아래 마이크 위, 오른쪽 지도 버튼 줄 앞까지 (폭 596dp)
-        val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-280).dp else (-192).dp)
-        Fade(st.nearbyTitle.isNotBlank(), if (port) portPanel else Modifier.align(Alignment.BottomCenter).offset(100.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
-        // 0.2.11: 좁은 화면(기준 폭 1750dp 미만 — 800×480·1024×600·1920×1080·세로 화면 등)에서는 경로 선택 창(900dp)이 아래 빠른 메뉴(안내 종료 등)를 덮었음 → 빠른 메뉴 위로 올림
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val lift = st.guiding && maxWidth < 1750.dp
-            Fade(st.routeOptions.isNotEmpty(), if (port) portPanel else Modifier.align(Alignment.BottomCenter).offset(20.dp, if (lift) (-108).dp else (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier) }
-        }
+        val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-290).dp else (-202).dp)
+        Fade(st.nearbyTitle.isNotBlank(), if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
+        // 0.2.17: 경로 선택 창은 빠른 메뉴 오른쪽 ~ 지도 버튼 왼쪽 사이 (전에는 좁은 화면에서 카메라·보호구역 표시를 덮었음). 넘치는 카드는 옆으로 넘김
+        Fade(st.routeOptions.isNotEmpty(), if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0) Row(Modifier.align(Alignment.TopCenter).offset(y = bannerY).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
-            Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (st.gpsWaiting && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         if (st.gpsLost && st.guiding) Row(Modifier.align(Alignment.TopCenter).offset(x = bannerX, y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
         if (st.resume.isNotBlank() && !st.guiding && !panel && !st.rerouting) Column(Modifier.align(Alignment.TopCenter).offset(y = if (port) 210.dp else 84.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${st.resume}까지 이어서 안내할까요?", color = t.tx, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
@@ -125,8 +133,8 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
-        val micY = if (port) (if (st.guiding) (-196).dp else (-108).dp) else if (st.guiding) (-108).dp else (-20).dp
-        Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
+        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-108).dp else (-20).dp
+        Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(if (low && !port && st.guiding) barL.dp else 108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
         Fade(st.showSettings, Modifier.fillMaxSize()) { SettingsPanel(st, t, actions) }
@@ -156,16 +164,20 @@ const val DESIGN_PW = 720f
 const val DESIGN_PH = 1100f
 val LocalPortrait = androidx.compose.runtime.compositionLocalOf { false }
 @Composable
-private fun DesignFrame(content: @Composable BoxScope.() -> Unit) {
+private fun DesignFrame(u: Float, content: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val port = maxHeight.value > maxWidth.value * 1.1f
-        val k = if (port) minOf(maxWidth.value / DESIGN_PW, maxHeight.value / DESIGN_PH) else minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
+        // 0.2.17 u: 글자·버튼 크기 설정(1.0~1.25). 틀을 그만큼 좁게 잡아 모든 요소가 함께 커진다
+        val k = u * if (port) minOf(maxWidth.value / DESIGN_PW, maxHeight.value / DESIGN_PH) else minOf(maxWidth.value / DESIGN_W, maxHeight.value / DESIGN_H)
         val d = androidx.compose.ui.platform.LocalDensity.current
-        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f), LocalPortrait provides port) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, 1f), LocalPortrait provides port,
+            LocalFrame provides androidx.compose.ui.geometry.Size(maxWidth.value / k, maxHeight.value / k)) {
             Box(Modifier.fillMaxSize(), content = content)
         }
     }
 }
+/** 지금 틀의 가로·세로(디자인 dp) */
+val LocalFrame = androidx.compose.runtime.compositionLocalOf { androidx.compose.ui.geometry.Size(DESIGN_W, DESIGN_H) }
 
 interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic(); fun voiceCancel()
@@ -182,6 +194,8 @@ interface NaviActions {
     fun resumeTrip(yes: Boolean)
     /** 카메라 표시를 누르면 그 카메라 음성만 끔 */
     fun muteCamera()
+    /** 0.2.17 출발 전 경로 보기: 다른 경로 고르기 / 안내 시작 / 취소 */
+    fun previewPick(i: Int); fun startPreview(); fun cancelPreview()
     /** 안내 종료 버튼: 두 번 눌러야 끝남 */
     fun askEnd()
 }
@@ -210,7 +224,7 @@ fun TopBar(t: Palette, m: Modifier) {
         Spacer(Modifier.width(10.dp))
         Text("ELVIA Navigation", color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)
         Spacer(Modifier.width(10.dp))
-        Text("Signature", color = t.at, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        Text("Signature", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.border(1.5.dp, t.a, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 2.dp))
         Spacer(Modifier.weight(1f))
         Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(18.dp))
@@ -218,7 +232,7 @@ fun TopBar(t: Palette, m: Modifier) {
         Ico(Ic.wifi, 21.dp, t.tx); Spacer(Modifier.width(18.dp))
         Ico(Ic.lte, 21.dp, t.tx); Spacer(Modifier.width(18.dp))
         Ico(Ic.cloud, 21.dp, t.tx); Spacer(Modifier.width(6.dp))
-        Text("24°C", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Medium); Spacer(Modifier.width(18.dp))
+        Text("24°C", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Medium); Spacer(Modifier.width(18.dp))
         Text(now, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
     Box(m.padding(top = 55.dp).fillMaxWidth().height(1.dp).background(t.barLn))
@@ -250,10 +264,10 @@ fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.then, 24.dp, t.tx); Spacer(Modifier.width(12.dp))
             if (st.thenSign != null) {
-                Text(st.thenDist, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(12.dp))
-                Text("이어서", color = t.sb, fontSize = 17.sp); Spacer(Modifier.width(12.dp))
-                Text(st.thenStreet, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else Text(st.remain.let { "이어서 목적지" }, color = t.sb, fontSize = 17.sp)
+                Text(st.thenDist, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(12.dp))
+                Text("이어서", color = t.sb, fontSize = 18.sp); Spacer(Modifier.width(12.dp))
+                Text(st.thenStreet, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Text(st.remain.let { "이어서 목적지" }, color = t.sb, fontSize = 18.sp)
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.ch)) {
@@ -282,24 +296,24 @@ fun LaneRow(lanes: List<elvia.navi.routing.Lane>, t: Palette) {
 }
 
 @Composable
-fun SpeedCard(st: NaviState, t: Palette, m: Modifier) {
-    // 세로 알약: 위는 현재 속도(흰 테두리 원, 과속이면 빨강), 아래는 제한속도 표지. 지도가 비치는 반투명 바탕
+fun SpeedCard(st: NaviState, t: Palette, m: Modifier, flat: Boolean = false) {
+    // 알약: 현재 속도(흰 테두리 원, 과속이면 빨강)와 제한속도 표지. 보통은 세로, 낮은 화면(flat)에서는 가로
     val over = st.limit != null && st.speed > st.limit!!
-    Column(m.width(96.dp).card(t, RoundedCornerShape(48.dp)).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xE60B1117)).border(4.dp, if (over) Color(0xFFFF4D4F) else Color.White, CircleShape),
-            contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${st.speed}", color = if (over) Color(0xFFFF6B6B) else Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp)
-                Text("km/h", color = Color(0xFFB8C4CE), fontSize = 10.sp, fontWeight = FontWeight.Medium, lineHeight = 11.sp)
-            }
-        }
-        st.limit?.takeIf { st.showLimit }?.let {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).border(7.dp, Color(0xFFE53935), CircleShape), contentAlignment = Alignment.Center) {
-                Text("$it", color = Color(0xFF14202B), fontSize = if (it >= 100) 22.sp else 26.sp, fontWeight = FontWeight.ExtraBold)
-            }
+    @Composable fun Now() = Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xE60B1117)).border(4.dp, if (over) Color(0xFFFF4D4F) else Color.White, CircleShape),
+        contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${st.speed}", color = if (over) Color(0xFFFF6B6B) else Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 32.sp)
+            Text("km/h", color = Color(0xFFB8C4CE), fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 13.sp)
         }
     }
+    @Composable fun Limit() { st.limit?.takeIf { st.showLimit }?.let {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).border(7.dp, Color(0xFFE53935), CircleShape), contentAlignment = Alignment.Center) {
+            Text("$it", color = Color(0xFF14202B), fontSize = if (it >= 100) 25.sp else 29.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    } }
+    val box = m.card(t, RoundedCornerShape(48.dp)).padding(12.dp)
+    if (flat) Row(box, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Now(); Limit() }
+    else Column(box, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { Now(); Limit() }
 }
 
 @Composable
@@ -310,7 +324,7 @@ fun CameraChip(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape)
         .background(if (st.cameraAlert) t.r else t.p).border(1.dp, if (st.cameraAlert) t.r else t.ln, shape).clickable { a.muteCamera() }
         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(if (st.camMuted) "$text · 음성 끔" else text, color = c, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Ico(Ic.camera, 22.dp, c); Spacer(Modifier.width(8.dp)); Text(if (st.camMuted) "$text · 음성 끔" else text, color = c, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -321,7 +335,7 @@ fun ZoneChip(st: NaviState, t: Palette, m: Modifier) {
     val shape = RoundedCornerShape(16.dp)
     Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(Color(0xFFFFD84D)).border(3.dp, Color(0xFFE5484D), shape)
         .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = Color(0xFF1A1A1A), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text, color = Color(0xFF1A1A1A), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -333,62 +347,65 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
         Column {
             Text(buildAnnotatedString {
                 append("도착 "); withStyle(SpanStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = t.tx)) { append(st.eta) }
-            }, color = t.sb, fontSize = 15.sp)
-            Text(st.remain, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }, color = t.sb, fontSize = 16.sp)
+            Text(st.remain, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
 fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Row(m.width(620.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    BoxWithConstraints(m) { val slim = maxWidth < 540.dp      // 좁으면 현재 시각은 빼고 도착·남은 거리를 크게
+    Row(Modifier.fillMaxWidth().card(t, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // 경로 변경: 다른 경로 카드 열기
-        Column(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.quick("route") }.semantics { contentDescription = "경로 변경" },
+        Column(Modifier.size(74.dp, 66.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.quick("route") }.semantics { contentDescription = "경로 변경" },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Ico(Ic.route, 26.dp, t.at); Text("경로 변경", color = t.tx, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Ico(Ic.route, 26.dp, t.at); Text("경로 변경", color = t.tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(buildAnnotatedString {
                 val ap = st.eta.substringBefore(" "); val hm = st.eta.substringAfter(" ")
-                withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold)) { append("$ap ") }
+                withStyle(SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append("$ap ") }
                 withStyle(SpanStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)) { append(hm) }
-                withStyle(SpanStyle(fontSize = 16.sp, color = t.sb)) { append(" 도착   ") }
+                withStyle(SpanStyle(fontSize = 17.sp, color = t.sb)) { append(" 도착  ") }
                 withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)) { append(st.remainDist) }
             }, color = t.tx, maxLines = 1)
-            Text(st.remainMin, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text(st.remainMin, color = t.at, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(6.dp))
             // 진행 막대: 지나온 만큼 경로 색으로 채움
             Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.sb.copy(alpha = 0.25f))) {
                 Box(Modifier.fillMaxWidth(st.tripProgress.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.a))
             }
         }
+        if (slim) return@Row
         Spacer(Modifier.width(14.dp))
         // 오른쪽: 지금 시각 (20초마다 갱신)
         var now by remember { mutableStateOf("") }
         LaunchedEffect(Unit) { while (true) { now = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date()); kotlinx.coroutines.delay(20_000) } }
         Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("현재", color = t.sb, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("현재", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(now.substringAfter(" "), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text(now.substringBefore(" "), color = t.sb, fontSize = 13.sp)
+            Text(now.substringBefore(" "), color = t.sb, fontSize = 15.sp)
         }
-    }
+    } }
 }
 
 /** 안전운전 모드 아래 막대: 표시 · 현재 위치 · 목적지 검색 버튼 */
 @Composable
 fun SafeBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Row(m.width(620.dp).height(76.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(m.height(76.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.gps, 18.dp, t.p); Spacer(Modifier.width(6.dp)); Text("안전운전", color = t.p, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Ico(Ic.gps, 18.dp, t.p); Spacer(Modifier.width(6.dp)); Text("안전운전", color = t.p, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(st.currentAddr.ifBlank { if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("단속카메라·과속을 알려 드려요", color = t.sb, fontSize = 13.sp, maxLines = 1)
+            Text("단속카메라·과속을 알려 드려요", color = t.sb, fontSize = 15.sp, maxLines = 1)
         }
+        Spacer(Modifier.width(12.dp))
         Row(Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).clickable { a.openPanel() }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.search, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("목적지 검색", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.search, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("목적지 검색", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -403,11 +420,11 @@ fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         // N: 정북 고정 켜고 끄기 (켜져 있으면 테두리 강조)
         Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
             .border(if (st.northUp) 3.dp else 1.dp, if (st.northUp) t.a else t.ln, CircleShape).clickable(onClick = a::north), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Ico(Ic.north, 15.dp, t.r); Text("N", color = t.tx, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Ico(Ic.north, 15.dp, t.r); Text("N", color = t.tx, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
         }
         B(a::zoomIn) { Ico(Ic.plus, 26.dp, t.tx) }
         B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
-        B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+        B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
         B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
         // 현위치: 줄 맨 아래
         LocateButton(st, t, a, Modifier)
@@ -437,7 +454,7 @@ fun QuickBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         @Composable fun Q(icon: ImageVector, label: String, c: Color = t.tx, onClick: () -> Unit = {}) =
             Column(Modifier.size(72.dp, 60.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Ico(icon, 22.dp, c); Spacer(Modifier.height(2.dp)); Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Ico(icon, 22.dp, c); Spacer(Modifier.height(2.dp)); Text(label, color = c, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         Q(Ic.fuel, "주유소") { a.quick("fuel") }; Q(Ic.parking, "주차장") { a.quick("parking") }
         Q(Ic.route, "경로") { a.quick("route") }; Q(Ic.via, "경유지") { a.quick("via") }; Q(Ic.close, if (st.endAsk) "한 번 더" else "안내 종료", t.r, a::askEnd)
@@ -449,13 +466,13 @@ fun QuickBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 fun VoiceBubble(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     Column(m.widthIn(min = 260.dp, max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("COCO", color = t.at, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("COCO", color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
-            Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 14.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
+            Text(if (st.voice == 1) "취소" else "닫기", color = t.sb, fontSize = 15.sp, modifier = Modifier.clickable { a.voiceCancel() }.padding(6.dp))
         }
         // 0.2.13: 한국어가 단어 중간에서 줄이 바뀌지 않게("1시 / 간" → "1시간") · 넘치면 말줄임
         Text(keepWords(st.voiceText), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (st.voiceSub.isNotBlank()) Text(keepWords(st.voiceSub), color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        if (st.voiceSub.isNotBlank()) Text(keepWords(st.voiceSub), color = t.sb, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -480,18 +497,18 @@ fun Dock(t: Palette, m: Modifier) {
         Row(Modifier.fillMaxWidth().height(79.dp).background(t.bar).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             @Composable fun D(icon: ImageVector, label: String?, size: Dp = 24.dp) =
                 Column(Modifier.widthIn(min = 76.dp).height(60.dp).padding(horizontal = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Ico(icon, size, t.tx); if (label != null) { Spacer(Modifier.height(3.dp)); Text(label, color = t.tx, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                    Ico(icon, size, t.tx); if (label != null) { Spacer(Modifier.height(3.dp)); Text(label, color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                 }
             D(Ic.home, null, 28.dp); D(Ic.search, "검색"); D(Ic.route, "경로"); D(Ic.star, "즐겨찾기"); D(Ic.grid, "더보기")
             Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(40.dp).background(t.barLn))
             Row(Modifier.width(200.dp).height(60.dp).clip(RoundedCornerShape(16.dp)).background(t.asoft).border(1.5.dp, t.a, RoundedCornerShape(16.dp)),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Ico(Ic.nav, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("내비게이션", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Ico(Ic.nav, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text("내비게이션", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.weight(1f))
             @Composable fun R(icon: @Composable () -> Unit, label: String, w: Dp) =
                 Row(Modifier.width(w).height(60.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    icon(); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 16.sp)
+                    icon(); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 17.sp)
                 }
             R({ Ico(Ic.music, 24.dp, t.tx) }, "미디어", 110.dp)
             R({ Ico(Ic.phone, 24.dp, t.tx) }, "전화", 100.dp)
@@ -513,7 +530,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) { runCatching { focus.requestFocus() }; st.searchFocus = 0 } }   // 한 번 쓰면 지움 → 다시 그릴 때 키보드가 또 뜨지 않게
     // 높이 상한: 아래 마이크·음성 말풍선 위에서 멈춤(안내 중엔 마이크가 더 위) → 겹치지 않고, 넘치는 목록은 안에서 스크롤
-    Column(m.width(420.dp).heightIn(max = if (st.guiding) 370.dp else 466.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(m.width(420.dp).heightIn(max = panelMax(st)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
@@ -532,13 +549,13 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             }
         }
         if (st.currentAddr.isNotBlank() && !st.searching)
-            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 14.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
+            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 15.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).card(t, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(14.dp)) {
             if (st.searching) {
                 if (st.savePlace.isNotBlank()) Text(when (st.savePlace) { "home" -> "집으로 저장할 장소를 검색해 골라 주세요"; "work" -> "회사로 저장할 장소를 검색해 골라 주세요"; else -> "즐겨찾기에 넣을 장소를 검색해 골라 주세요" },
-                    color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
-                if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
-                if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
+                    color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+                if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 17.sp, modifier = Modifier.padding(8.dp))
+                if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
                 st.results.take(6).forEachIndexed { i, r ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = t.at, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
@@ -552,20 +569,20 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                             .pointerInput(kind) { detectTapGestures(onTap = { a.placeButton(kind, false) }, onLongPress = { a.placeButton(kind, true) }) }
                             .semantics { contentDescription = "$label · 길게 누르면 장소 변경" },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Ico(ic, 20.dp, t.tx); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Ico(ic, 20.dp, t.tx); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(8.dp))
-                Text("최근 목적지", color = t.sb, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(6.dp))
+                Text("최근 목적지", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(6.dp))
                 st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소·장소 검색)", color = t.at, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소·장소 검색)", color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { a.showKeys(true) }.padding(6.dp))
-            if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
-            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 6.dp))
         }
     }
 }
@@ -576,10 +593,10 @@ private fun PlaceRow(r: kr.elvia.navi.data.SearchResult, t: Palette, icon: Image
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(t.ch), contentAlignment = Alignment.Center) { Ico(icon, 20.dp, t.sb) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(r.name, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.name, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        r.distanceM?.let { Text(if (it >= 1000) "%.1f km".format(it / 1000) else "${it.toInt()} m", color = t.sb, fontSize = 15.sp) }
+        r.distanceM?.let { Text(if (it >= 1000) "%.1f km".format(it / 1000) else "${it.toInt()} m", color = t.sb, fontSize = 16.sp) }
     }
 }
 
@@ -591,21 +608,21 @@ fun KeyDialog(t: Palette, a: NaviActions) {
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showKeys(false) }, contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("네이버 지도 키", color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            Text("네이버 클라우드 콘솔 > Maps > Application 의 Client ID와 Client Secret을 넣어 주세요. 주소 검색·현재 위치 주소에만 쓰고, 이 기기 안에만 암호화해서 저장해요.", color = t.sb, fontSize = 14.sp)
+            Text("네이버 클라우드 콘솔 > Maps > Application 의 Client ID와 Client Secret을 넣어 주세요. 주소 검색·현재 위치 주소에만 쓰고, 이 기기 안에만 암호화해서 저장해요.", color = t.sb, fontSize = 15.sp)
             @Composable fun F(v: String, on: (String) -> Unit, hint: String, secret: Boolean) =
                 androidx.compose.foundation.text.BasicTextField(v, on, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.ch).padding(14.dp),
-                    singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 17.sp),
+                    singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 18.sp),
                     visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                    decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = t.sb, fontSize = 17.sp); inner() } })
+                    decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = t.sb, fontSize = 18.sp); inner() } })
             F(id, { id = it }, "Client ID", false)
             F(sec, { sec = it }, "Client Secret", true)
             Text("장소 이름 검색 (선택) · 네이버 개발자센터 > 애플리케이션 등록 > 검색 API의 Client ID·Secret. 비워 두면 기기 기본 검색으로 찾아요. 이미 넣은 키는 빈칸으로 두면 그대로 유지돼요.",
-                color = t.sb, fontSize = 13.sp)
+                color = t.sb, fontSize = 15.sp)
             F(sid, { sid = it }, "검색 API Client ID (선택)", false)
             F(ssec, { ssec = it }, "검색 API Client Secret (선택)", true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("취소", color = t.tx, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
-                Text("저장", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                Text("취소", color = t.tx, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
+                Text("저장", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if ((id.isNotBlank() && sec.isNotBlank()) || (sid.isNotBlank() && ssec.isNotBlank())) a.saveKeys(id, sec, sid, ssec) }.padding(horizontal = 22.dp, vertical = 12.dp))
             }
         }
@@ -620,17 +637,17 @@ fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
         Column(Modifier.width(560.dp).card(t, RoundedCornerShape(24.dp), solid = true).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("지도 데이터 받기", color = t.tx, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text("인터넷 없이도 길안내가 되도록 지도·가게·단속카메라·도로망을 이 기기에 저장해요. 약 650MB라 와이파이에서 받는 걸 추천해요. 중간에 끊겨도 받은 부분부터 이어받아요.",
-                color = t.sb, fontSize = 15.sp)
-            Text("필요한 것: ${st.needData}", color = t.tx, fontSize = 15.sp)
+                color = t.sb, fontSize = 16.sp)
+            Text("필요한 것: ${st.needData}", color = t.tx, fontSize = 16.sp)
             if (st.dlBusy || st.dlText.isNotBlank()) {
                 Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(t.ch)) {
                     Box(Modifier.fillMaxWidth(st.dlProgress.coerceIn(0.02f, 1f)).height(10.dp).clip(RoundedCornerShape(5.dp)).background(t.a))
                 }
-                Text(st.dlText, color = t.sb, fontSize = 14.sp)
+                Text(st.dlText, color = t.sb, fontSize = 15.sp)
             }
             Text(if (st.dlBusy) "받는 중…" else "받기 시작", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (st.dlBusy) t.sb else t.a).clickable { a.downloadData() }.padding(horizontal = 28.dp, vertical = 14.dp))
-            if (!st.dlBusy && !st.needData.contains("지도 ·") && st.needData != "지도") Text("나중에", color = t.sb, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            if (!st.dlBusy && !st.needData.contains("지도 ·") && st.needData != "지도") Text("나중에", color = t.sb, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { st.needData = "" }.padding(horizontal = 16.dp, vertical = 10.dp))
         }
     }
@@ -639,7 +656,7 @@ fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
 
 @Composable
 private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, w: Dp = 460.dp, body: @Composable () -> Unit) {
-    Column(m.width(w).heightIn(max = 420.dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(m.width(minOf(w.value, LocalFrame.current.width - 124f).dp).heightIn(max = minOf(420f, LocalFrame.current.height - if (LocalPortrait.current) 670f else 270f).dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { a.closePanels() }, contentAlignment = Alignment.Center) { Ico(Ic.close, 22.dp, t.sb) }
@@ -648,33 +665,69 @@ private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, w: 
     }
 }
 
+/** 왼쪽 창 높이 상한: 아래 마이크 위에서 멈춤 */
+@Composable
+private fun panelMax(st: NaviState): Dp = if (LocalPortrait.current) (if (st.guiding) 370.dp else 466.dp) else (LocalFrame.current.height - if (st.guiding) 270f else 174f).dp
+
+/** 0.2.17 출발 전 경로 보기: 목적지 · 도착 시각 · 고를 수 있는 경로 · 취소/안내 시작(자동 출발 초읽기) */
+@Composable
+fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    Column(m.width(420.dp).heightIn(max = panelMax(st)).card(t, RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Text(st.preview, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${st.previewEta} 도착 예상", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            st.previewOptions.forEachIndexed { i, c -> val on = i == st.previewSel
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) t.a.copy(alpha = 0.14f) else t.ch)
+                    .border(if (on) 2.5.dp else 1.dp, if (on) t.a else t.sb.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).clickable { a.previewPick(i) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(c.time, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                }
+            }
+            if (st.previewBusy) Text("다른 경로를 찾는 중…", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.cancelPreview() }, contentAlignment = Alignment.Center) {
+                Text("취소", color = t.tx, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+            Box(Modifier.weight(2f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(t.at).clickable { a.startPreview() }, contentAlignment = Alignment.Center) {
+                Text(if (st.previewLeft > 0) "안내 시작 (${st.previewLeft})" else "안내 시작", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) }
+        }
+    }
+}
+
 /** 주변 주유소·주차장 (경로 앞쪽 우선) — 누르면 경유지로 들름 */
 @Composable
 fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 주변 ${st.nearbyTitle}", a, m) {
-    if (st.nearby.isEmpty()) Text("가까운 ${st.nearbyTitle}을(를) 찾지 못했어요.", color = t.sb, fontSize = 16.sp)
+    if (st.nearby.isEmpty()) Text("가까운 ${st.nearbyTitle}을(를) 찾지 못했어요.", color = t.sb, fontSize = 17.sp)
     androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(st.nearby.size) { i -> val r = st.nearby[i]
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickNearby(r) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(r.name, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1); if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 14.sp, maxLines = 1) }
-                Text("들르기", color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) { Text(r.name, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text("들르기", color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m, w = if (LocalPortrait.current) 596.dp else 900.dp) {
-    if (st.rerouting && st.routeOptions.isEmpty()) Text("경로를 여러 가지로 계산하는 중…", color = t.sb, fontSize = 16.sp)
+fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier, w: Dp) = PanelBox(t, "경로 선택", a, m, w = w) {
+    if (st.rerouting && st.routeOptions.isEmpty()) Text("경로를 여러 가지로 계산하는 중…", color = t.sb, fontSize = 17.sp)
     // 네이버 지도처럼 가로로 넘기는 카드: 이름 · 시간(크게) · 거리 · 첫 경로와 비교
     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         st.routeOptions.forEachIndexed { i, c ->
             Column(Modifier.width(220.dp).clip(RoundedCornerShape(16.dp)).background(t.ch)
                 .border(if (i == 0) 2.5.dp else 1.dp, if (i == 0) t.a else t.sb.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                 .clickable { a.pickRouteOption(i) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.label + if (c.live) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (c.time.isNotBlank()) Text(c.time, color = t.tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 2)
-                if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                Text(c.detail, color = t.sb, fontSize = 16.sp, maxLines = 2)
+                if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(t.sb.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }
@@ -702,22 +755,22 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             }
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).border(1.5.dp, t.sb.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).clickable { a.showSettings(false) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { Ico(Ic.close, 20.dp, t.sb); Spacer(Modifier.width(6.dp)); Text("닫기", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) { Ico(Ic.close, 20.dp, t.sb); Spacer(Modifier.width(6.dp)); Text("닫기", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         }
         key(tab) { Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+            @Composable fun H(s: String) = Text(s, color = t.at, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
             // 묶음 카드: 제목은 카드 밖 위에, 항목들은 한 카드 안에
             @Composable fun Group(title: String, body: @Composable ColumnScope.() -> Unit) {
-                Text(title, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                Text(title, color = t.sb, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
             }
             @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
                 val cur = a.settingValue(key)
-                Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts.forEach { (v, name) -> val on = v == cur
-                        Text(name, color = if (on) t.p else t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        Text(name, color = if (on) t.p else t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.45f), RoundedCornerShape(50)).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
                     }
                 }
@@ -725,13 +778,13 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             // 큰 상자 버튼으로 고르기(3D/2D/정북 고정, 켜기/끄기 등): 고른 상자는 색으로 채우고, 나머지는 테두리만
             @Composable fun Seg(label: String, key: String, opts: List<Pair<String, String>>, sub: String = "") {
                 val cur = a.settingValue(key)
-                Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp)
+                Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 15.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     opts.forEach { (v, name) -> val on = v == cur
                         Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(10.dp)).background(if (on) t.a else t.s)
                             .border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.4f), RoundedCornerShape(10.dp)).clickable { a.setting(key, v) }, contentAlignment = Alignment.Center) {
-                            Text(name, color = if (on) t.p else t.tx, fontSize = 17.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
+                            Text(name, color = if (on) t.p else t.tx, fontSize = 18.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }
@@ -741,11 +794,11 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             @Composable fun Bar(label: String, key: String, min: Float, max: Float, left: String, right: String, show: (Float) -> String) {
                 var v by remember(st.settingsRev) { mutableStateOf(a.settingValue(key).toFloatOrNull() ?: max) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(show(v), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(show(v), color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(left, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
+                    Text(left, color = t.sb, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 44.dp))
                     androidx.compose.material3.Slider(value = v, onValueChange = { v = it }, valueRange = min..max,
                         onValueChangeFinished = { a.setting(key, "%.2f".format(java.util.Locale.US, v)) }, modifier = Modifier.weight(1f),
                         colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = t.a, inactiveTrackColor = t.sb.copy(alpha = 0.35f)))
@@ -755,7 +808,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             @Composable fun Toggle(label: String, key: String, sub: String = "") {
                 val on = a.settingValue(key) == "true"
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { a.setting(key, (!on).toString()) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold); if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold); if (sub.isNotBlank()) Text(sub, color = t.sb, fontSize = 15.sp) }
                     Box(Modifier.size(54.dp, 32.dp).clip(RoundedCornerShape(50)).background(if (on) t.a else t.sb.copy(alpha = 0.35f)).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.5f), RoundedCornerShape(50)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
                         Box(Modifier.padding(4.dp).size(24.dp).clip(CircleShape).background(Color.White))
                     }
@@ -766,7 +819,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
               0 -> {
                 Group("안내 음성") {
                     if (st.voices.size > 1) Choice("안내 음성 선택", "voiceName", st.voices)
-                    else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 14.sp)
+                    else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 15.sp)
                     Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
                     Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
                     Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)
@@ -780,7 +833,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
               1 -> {
                 Group("과속 단속") {
                     Seg("과속 단속 음성 안내", "camSpeedVoice", onOff)
-                    Text("카메라 제한속도별 첫 안내 거리 (목적지 없이 달릴 때도 안내)", color = t.sb, fontSize = 14.sp)
+                    Text("카메라 제한속도별 첫 안내 거리 (목적지 없이 달릴 때도 안내)", color = t.sb, fontSize = 15.sp)
                     Seg("80km/h 이상", "camHigh", kr.elvia.navi.Settings.CAM_HIGH)
                     Seg("50km/h 이상 ~ 80km/h 미만", "camMid", kr.elvia.navi.Settings.CAM_MID)
                     Seg("50km/h 미만", "camLow", kr.elvia.navi.Settings.CAM_LOW)
@@ -789,14 +842,14 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
                     Toggle("차선 안내", "laneGuide", "회전 앞 차선 정보가 있는 도로에서 갈 차선 표시 (OSM 정보, 일부 도로만)")
                     Choice("경고음 발생 기준", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
-                    Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 14.sp)
+                    Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 15.sp)
                 }
                 Group("주의 안내 (공공 데이터)") {
                     Toggle("어린이 보호구역", "zoneChild", "들어가면 알리고 30을 표시. 경고음은 실제 제한속도를 아는 도로에서만")
                     Toggle("노인·장애인 보호구역", "zoneSenior")
                     Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
                     Toggle("졸음쉼터 안내", "restShelter")
-                    Text("휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털. 지도 데이터와 함께 받아요.", color = t.sb, fontSize = 13.sp)
+                    Text("휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털. 지도 데이터와 함께 받아요.", color = t.sb, fontSize = 15.sp)
                 }
                 Group("안내할 단속 종류") {
                     Toggle("신호위반 단속", "camSignal")
@@ -816,6 +869,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("색과 표시") {
                     Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
                     Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
+                    Seg("화면 글자와 버튼 크기", "uiScale", listOf("1.0" to "보통", "1.15" to "크게", "1.25" to "아주 크게"), "지도 위 글자·버튼·창을 함께 키워요")
                     Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
                     Toggle("경로선에 교통정보 색상 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
                     Toggle("속도에 맞춰 지도 배율 조절", "autoZoom", "빠르면 넓게, 회전 앞에서는 가깝게")
@@ -827,6 +881,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Seg("안내 항목", "guideItems", listOf("cam" to "단속 정보만", "basic" to "기본 안내"), "단속 정보만: 회전 안내는 화면에만 보이고 말은 단속·도착만")
                 }
                 Group("교통·주행") {
+                    Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
                     Toggle("교통 상황에 따른 실시간 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
                     Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
                 }
@@ -837,20 +892,20 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Bar("차 아이콘 크기", "carIconSize", 0.6f, 1.6f, "작게", "크게", pct)
                 }
                 Group("데이터 출처·오픈소스") {
-                    Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 13.sp)
-                    Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 13.sp)
-                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 13.sp)
-                    if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 13.sp)
-                    Text("데이터 업데이트 확인", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
-                    Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 13.sp)
+                    Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 15.sp)
+                    Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 15.sp)
+                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 15.sp)
+                    if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 15.sp)
+                    Text("데이터 업데이트 확인", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
+                    Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 15.sp)
                 }
                 Group("계정") {
-                    Text("네이버 지도 키 설정", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
-                    if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 13.sp)
+                    Text("네이버 지도 키 설정", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
+                    if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 15.sp)
                 }
-                Text("설정 초기화", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                Text("설정 초기화", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.5.dp, t.a, RoundedCornerShape(10.dp)).clickable { a.setting("reset", "1") }.padding(vertical = 14.dp))
-                Text("화면·음성·알림 설정만 처음 상태로 돌아가요. 네이버 키, 즐겨찾기, 최근 목적지는 그대로예요.", color = t.sb, fontSize = 13.sp)
+                Text("화면·음성·알림 설정만 처음 상태로 돌아가요. 네이버 키, 즐겨찾기, 최근 목적지는 그대로예요.", color = t.sb, fontSize = 15.sp)
               }
             }
         } }

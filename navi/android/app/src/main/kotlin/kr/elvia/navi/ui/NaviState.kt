@@ -36,6 +36,7 @@ class NaviState {
     var northUp by mutableStateOf(false)
     var showLimit by mutableStateOf(true)
     var panelAlpha by mutableStateOf(0.7f)        // 지도 위 창 불투명도(설정: 창 투명도)
+    var uiScale by mutableStateOf(1.15f)          // 글자·버튼 크기(설정: 화면 글자와 버튼 크기)
     var lastSpeech by mutableStateOf("")
     var rerouting by mutableStateOf(false)
     // 검색·목적지
@@ -74,6 +75,13 @@ class NaviState {
     var nearbyTitle by mutableStateOf("")                       // "주유소" 등, 비어 있으면 닫힘
     var nearby by mutableStateOf<List<kr.elvia.navi.data.SearchResult>>(emptyList())
     var routeOptions by mutableStateOf<List<RouteChoice>>(emptyList())
+    // 0.2.17 출발 전 경로 보기: 목적지 이름(비어 있으면 안 보임) · 후보 · 고른 번호 · 자동 출발까지 남은 초(0 = 자동 출발 안 함)
+    var preview by mutableStateOf("")
+    var previewOptions by mutableStateOf<List<RouteChoice>>(emptyList())
+    var previewSel by mutableStateOf(0)
+    var previewLeft by mutableStateOf(0)
+    var previewEta by mutableStateOf("")
+    var previewBusy by mutableStateOf(false)                    // 다른 경로를 비교하는 중
     var viaMode by mutableStateOf(false)                        // 검색 결과를 경유지로
     var gpsLost by mutableStateOf(false)
     var resume by mutableStateOf("")                            // 앱이 꺼지기 전 안내하던 목적지 이름 ("이어서 안내할까요?"), 비어 있으면 안 보임

@@ -35,6 +35,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     var northUp = false
     var textScale = 1f
     var onUserMove: (() -> Unit)? = null
+    var onGesture: (() -> Unit)? = null
     private var lastPos: LatLon? = null
     private var lastRawBearing = 0.0
     private var moveListener = false
@@ -63,7 +64,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             map = m
             if (!moveListener) { moveListener = true
                 m.addOnCameraMoveStartedListener { r ->
-                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) lastGestureAt = android.os.SystemClock.uptimeMillis()
+                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { lastGestureAt = android.os.SystemClock.uptimeMillis(); onGesture?.invoke() }
                     if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && following) { following = false; onUserMove?.invoke() }
                 }
             }
@@ -230,6 +231,19 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).zoom(zoom).tilt(tilt).build()), 400)
     }
 
+    /** 0.2.17 출발 전 경로 보기: 경로 전체가 [l],[t],[r],[b] 픽셀 여백 안에 들어오게(북쪽 위, 평면) */
+    fun fit(pts: List<LatLon>, l: Double, t: Double, r: Double, b: Double) {
+        val m = map ?: return; if (pts.isEmpty()) return
+        glide?.cancel(); following = false
+        fun y(lat: Double) = 0.5 - Math.log(Math.tan(Math.PI / 4 + Math.toRadians(lat) / 2)) / (2 * Math.PI)
+        val x0 = pts.minOf { it.lon } / 360; val x1 = pts.maxOf { it.lon } / 360; val y0 = y(pts.maxOf { it.lat }); val y1 = y(pts.minOf { it.lat })
+        val tile = 512.0 * ctx.resources.displayMetrics.density
+        val w = (view.width - l - r).coerceAtLeast(100.0); val h = (view.height - t - b).coerceAtLeast(100.0)
+        val z = minOf(Math.log(w / (tile * (x1 - x0).coerceAtLeast(1e-7))), Math.log(h / (tile * (y1 - y0).coerceAtLeast(1e-7)))) / Math.log(2.0)
+        val lat = Math.toDegrees(2 * Math.atan(Math.exp((0.5 - (y0 + y1) / 2) * 2 * Math.PI)) - Math.PI / 2)
+        m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(lat, (x0 + x1) * 180)).zoom(z.coerceIn(4.0, 16.0)).tilt(0.0).bearing(0.0).padding(l, t, r, b).build()), 500)
+        lastBearing = 0.0
+    }
     /** 현위치 버튼: 다시 내 차를 따라간다 */
     fun recenter() { glide?.cancel(); following = true; lastPos?.let { follow(it, lastRawBearing, 450) } }
 
