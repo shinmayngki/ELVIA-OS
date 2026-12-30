@@ -10,10 +10,12 @@ object VoiceDest {
     /** 0.2.7: 받아쓰기가 끝 '줘'를 '져·죠·조'로 옮긴 경우("편의점 찾아죠", "부산역 가죠") → '줘'로 바로잡은 뒤 꼬리를 뗀다. */
     private val ENDING = Regex("(가|찾아|안내해|해|데려다|검색해|알려)\\s?(져|죠|조)\\s*[.?!]*$")
 
+    private val FILLER = Regex("(?:음+|어+|아+|네+|예|응+|그래|아니|아니야|아니요|저기|그|뭐|글쎄|잠깐만?)")
     fun parse(heard: String): String {
         var s = heard.trim().replace(HEAD, "").replace(ENDING, "$1줘")
         repeat(3) { s = s.replace(TAIL, "").trim() }
         s = s.replace(Regex("(까지|으로)$"), "").trim()
+        if (FILLER.matches(s)) return ""   // 0.2.23 "음", "네"를 장소로 찾지 않게
         return s
     }
 

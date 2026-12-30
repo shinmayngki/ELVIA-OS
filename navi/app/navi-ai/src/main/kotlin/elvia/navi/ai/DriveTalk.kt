@@ -21,13 +21,14 @@ object DriveTalk {
 
     /** "주유소 들렀다 대전역 가자" → (주유소, 대전역). 목적지까지 함께 말한 게 아니면 null. */
     fun stopThenGo(heard: String): Pair<String, String>? {
-        val s = heard.trim().replace(Regex("^(?:헤이\\s*)?엘비아[,\\s]*"), "")
+        val s = Tidy.tidy(heard).replace(Regex("^(?:헤이\\s*)?엘비아[,\\s]*"), "")
         val m = Regex("^(?:가는\\s*길에|가다가|중간에|먼저)?\\s*(.{2,20}?)(?:에|을|를)?\\s*(?:들렀다가?|들렸다가?|들러서|거쳐서?|경유해서)\\s+(.{1,30}?)(?:으로|로|까지|에)?\\s*(?:가자|가\\s*줘|갈래|(?:길\\s*)?안내해\\s*(?:줘|주세요)?|출발|데려다\\s*줘)[.!?]*$").find(s) ?: return null
         val stop = m.groupValues[1].trim(); val to = m.groupValues[2].trim()
         return if (stop.isEmpty() || to.isEmpty()) null else stop to to
     }
 
-    fun parse(heard: String): DriveAction? {
+    fun parse(said: String): DriveAction? {
+        val heard = Tidy.tidy(said)
         val c = heard.lowercase().replace(Regex("[\\s?!.,~]"), "").replace(Regex("^(?:헤이)?(?:엘비아|코코야?)"), "")
         if (c.isEmpty() || c.length > 40) return null
         fun m(r: String) = Regex("^(?:$r)$").matches(c)

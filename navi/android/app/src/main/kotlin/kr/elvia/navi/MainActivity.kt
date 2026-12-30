@@ -1204,7 +1204,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         ui.postDelayed({ if (st.guiding && st.voice != 1) { closePanels(); st.viaMode = true; st.searching = true; st.voiceQuery = q; voicePick = true; voiceSay("들를 곳 ‘$q’ 찾는 중…", "", 5000); search(q) } }, 4000)
     }
     /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
-    private fun destHeard(heard: String) {
+    private fun destHeard(raw: String) {
+        val heard = elvia.navi.ai.Tidy.tidy(raw)
         if (st.preview.isNotBlank()) {   // 0.2.17 경로를 보여 주는 중에는 "안내 시작"·"취소"를 먼저 알아들음
             val q = heard.replace(" ", "")
             if (Regex("(?:안내)?(?:시작|출발)(?:해|해줘|하자|할게|해주세요)?|가자|응|네|좋아").matches(q)) { voiceCancel(); startPreview(); return }
