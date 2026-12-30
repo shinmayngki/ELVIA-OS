@@ -738,6 +738,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun search(q: String) {
         val query = q.trim(); if (query.isEmpty()) return
         st.searchBusy = true; st.searchMsg = ""; val sg = ++searchGen
+        val along = route.takeIf { st.viaMode && st.guiding }; val alongIdx = along?.let { idxOf(it, progressM) } ?: 0   // 0.2.22 들를 곳은 지나온 곳이 아니라 앞쪽 경로 옆에서 먼저
         Thread {
             val p = here()
             // 주소 모양이면 주소 검색 먼저, 장소 이름이면 장소 검색 먼저. 둘 다 합쳐서 보여 준다.
@@ -748,7 +749,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             // 0.2.7: '주유소'·'주차장'처럼 종류만 찾으면 기기 안 주유소·충전소·주차장 색인에서 가까운 곳을 먼저(인터넷이 없어도 나옴)
             val kind = kr.elvia.navi.VoiceDest.kind(query)
             val poiKinds = when (kind) { "주유소" -> setOf("fuel"); "충전소", "전기차충전소" -> setOf("charging"); "주차장" -> setOf("parking"); else -> emptySet() }
-            val poiNear = if (poiKinds.isEmpty()) emptyList() else poi?.near(poiKinds, p, null, 0).orEmpty().map { (o, d) -> kr.elvia.navi.data.SearchResult(o.name, if (o.kind == "charging") "충전소" else o.brand, o.lat, o.lon, d) }
+            val poiNear = if (poiKinds.isEmpty()) emptyList() else poi?.near(poiKinds, p, along, alongIdx).orEmpty().map { (o, d) -> kr.elvia.navi.data.SearchResult(o.name, if (o.kind == "charging") "충전소" else o.brand, o.lat, o.lon, d) }
             val near = poiNear + off.filterNot { it.exact }.map { it.result }
             val onlineQuery = kr.elvia.navi.VoiceDest.nearbyQuery(query, st.currentAddr)
             // 인터넷 검색은 따로 돌리고 오래 기다리지 않음: 기기 지오코더는 시간 제한이 없어 응답이 안 오면 검색이 영영 멈췄음
@@ -762,7 +763,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (online0.isAlive) Log.w("ELVIA", "SEARCH '$query' online timed out · offline ${off.size}")
             val geo = geoRef.get(); val named = namedRef.get()
             val online = if (address) geo + named else named + geo
-            val res = dedupe(exact + online + near).take(10)
+            val res = dedupe(exact + (if (along != null) poiNear else emptyList()) + online + near).take(10)
             val top = exact.isNotEmpty() && res.firstOrNull() == exact.first()
             ui.post {
                 if (sg != searchGen) return@post   // 더 나중에 한 검색이 있으면 옛 결과는 버림
@@ -1212,7 +1213,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         pendingStop = ""
         val both = elvia.navi.ai.DriveTalk.stopThenGo(heard)   // 0.2.21 "주유소 들렀다 대전역 가자": 목적지로 먼저 안내를 시작한 뒤 들를 곳을 찾아 넣음
         val said = if (both != null) "${both.second} 안내해 줘" else heard
-        if (both != null) { pendingStop = both.first; stopUntil = System.currentTimeMillis() + 180_000 }
+        if (both != null) { st.viaMode = false; pendingStop = both.first; stopUntil = System.currentTimeMillis() + 180_000 }
         if (voiceCommand(said)) return
         val dest = VoiceDest.parse(said)
         if (dest.isEmpty()) { voiceSay("어디로 갈까요?", "마이크를 눌러 목적지를 말씀해 주세요"); return }
@@ -1454,6 +1455,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun voiceResults(res: List<kr.elvia.navi.data.SearchResult>) {
         if (!voicePick) return
         voicePick = false
+        if (res.isEmpty() && !st.viaMode) pendingStop = ""   // 목적지를 못 찾았으면 들를 곳도 잊는다
         if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’을(를) 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
         // 바로 안내는 이름이 말한 것과 같을 때만: 결과가 하나여도 이름이 다르면(대전역 → '대전') 목록을 보여 주고 묻는다
         val q = kr.elvia.navi.data.PlaceIndex.norm(st.voiceQuery)
@@ -1486,14 +1488,18 @@ class MainActivity : ComponentActivity(), NaviActions {
             voiceChoose = null
             voiceSay("번호를 알아듣지 못했어요", "목록에서 눌러 고르거나 마이크를 눌러 주세요", 7000); return
         }
-        askChoice("다시 말씀해 주세요. 몇 번째 장소로 갈까요?")
+        askChoice(if (st.viaMode) "다시 말씀해 주세요. 몇 번째 장소에 들를까요?" else "다시 말씀해 주세요. 몇 번째 장소로 갈까요?")
     }
     private fun choiceHeard(heard: String) {
         val list = voiceChoose ?: return
         val i = VoiceDest.choice(heard, list.map { it.name })
         Log.i("ELVIA", "VOICE choice '$heard' -> $i of ${list.size}")
         when {
-            i == -2 -> { voiceCancel(); voiceSay("안내를 취소했어요", "", 3000) }
+            i == -2 -> {   // 0.2.22 들를 곳만 그만둔 것인데 "안내를 취소했어요"라고 했고, 다음에 찾은 목적지가 들를 곳으로 들어갔음
+                val via = st.viaMode; pendingStop = ""; voiceChoose = null; voiceCancel()
+                if (via) closePanel()
+                voiceSay(if (via) "들를 곳은 넣지 않을게요" else "안내를 취소했어요", "", 3000)
+            }
             i < 0 -> choiceAgain()
             else -> {
                 voiceChoose = null
