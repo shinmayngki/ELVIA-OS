@@ -18,6 +18,12 @@ class DriveTalkTest {
         same(DriveAction.Ask(Question.REMAINING_DISTANCE), "남은 거리 알려 줘", "몇 킬로 남았어"); same(DriveAction.Ask(Question.SPEED_LIMIT), "여기 제한 속도 얼마야"); same(DriveAction.Ask(Question.NEXT_REST_AREA), "다음 휴게소 어디야", "다음 휴게소까지 얼마나 남았어")
         same(DriveAction.Via(""), "경유지 추가해 줘"); same(DriveAction.Via("주유소"), "가는 길에 주유소 들러 줘"); same(DriveAction.Via("서울역"), "중간에 서울역에 들렀다 가자")
     }
+    @Test fun stopAndDestination() {
+        assertEquals("주유소" to "대전역", DriveTalk.stopThenGo("주유소 들렀다 대전역 가자")); assertEquals("스타벅스" to "강남역", DriveTalk.stopThenGo("가는 길에 스타벅스에 들렀다가 강남역으로 안내해 줘"))
+        assertEquals("서울역" to "집", DriveTalk.stopThenGo("서울역 거쳐서 집으로 가자"))
+        for (s in listOf("가는 길에 주유소 들렀다 가자", "대전역 가자", "주유소 들렀다 가자", "가는 길에 주유소 들러 줘")) assertNull(DriveTalk.stopThenGo(s), s)
+        assertNull(DriveTalk.parse("주유소 들렀다가 대전역 가자")); same(DriveAction.Via("주유소"), "주유소 들렀다 가자")
+    }
     @Test fun placesAreNotCommands() {
         for (s in listOf("대전역 안내해 줘", "강남역 가자", "휴게소 어디 있어", "근처 주유소 찾아 줘", "안내견학교 가자", "지도박물관 안내해 줘", "다른세상 카페 가자", "소리박물관 가자", "경유동 가자", "집으로 가자", "대전역까지 얼마나 걸려", "볼링장 찾아 줘", "북쪽마을 가자", "입체파 미술관 안내해 줘", "경로당 가자", "내비게이션 매장 가자", "길동역 가자"))
             assertNull(DriveTalk.parse(s), s)

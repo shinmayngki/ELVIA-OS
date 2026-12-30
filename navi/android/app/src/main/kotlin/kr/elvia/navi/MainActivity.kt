@@ -833,7 +833,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 destName = r.name
                 speak(if (online != null) "${r.name}까지 실시간 교통 정보로 안내를 시작합니다." else "${r.name}까지 안내를 시작합니다.")
                 startGuidance(route, intent.getFloatExtra("speedup", 1f).toDouble())
-                setTraffic(route, online?.traffic ?: emptyList())
+                setTraffic(route, online?.traffic ?: emptyList()); stopAfterStart()
             }
         }.start()
     }
@@ -878,9 +878,10 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (chosen) { o.mode?.let { rerouter?.mode = it; prefs.routeMode = it.name }; naverOpt = o.naver ?: optFor(o.mode ?: elvia.navi.routing.RouteMode.RECOMMEND) }
         st.gpsWaiting = lastFix == null
         speak("안내를 시작합니다.")
-        startGuidance(o.route, 1.0); setTraffic(o.route, o.traffic)
+        startGuidance(o.route, 1.0); setTraffic(o.route, o.traffic); stopAfterStart()
     }
     override fun cancelPreview() {
+        pendingStop = ""
         val r = pvOpts.getOrNull(st.previewSel)?.route
         clearPreview(); routeGen++; viaPoint = null; tts?.stop()
         navi.setRoute(emptyList(), emptyList()); r?.let { navi.setTraffic(it, emptyList()) }; lastTraffic = null
@@ -1194,6 +1195,13 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 내비 마이크는 내비가 직접 듣는다(비서가 안 될 때도 쓸 수 있게). 듣는 동안 비서 호출어는 listen()에서 잠깐 쉬게 함.
         listen()
     }
+    private var pendingStop = ""; private var stopUntil = 0L
+    /** 안내가 막 시작됐을 때: 함께 말한 들를 곳을 찾는다 (안내 시작 음성이 끝날 즈음) */
+    private fun stopAfterStart() {
+        val q = pendingStop; pendingStop = ""
+        if (q.isEmpty() || System.currentTimeMillis() > stopUntil) return
+        ui.postDelayed({ if (st.guiding && st.voice != 1) { closePanels(); st.viaMode = true; st.searching = true; st.voiceQuery = q; voicePick = true; voiceSay("들를 곳 ‘$q’ 찾는 중…", "", 5000); search(q) } }, 4000)
+    }
     /** 말한 문장에서 목적지를 뽑아 검색한다(결과가 오면 voiceResults가 몇 번째로 갈지 묻는다). */
     private fun destHeard(heard: String) {
         if (st.preview.isNotBlank()) {   // 0.2.17 경로를 보여 주는 중에는 "안내 시작"·"취소"를 먼저 알아들음
@@ -1201,8 +1209,12 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (Regex("(?:안내)?(?:시작|출발)(?:해|해줘|하자|할게|해주세요)?|가자|응|네|좋아").matches(q)) { voiceCancel(); startPreview(); return }
             if (Regex("(?:안내)?(?:취소|그만|아니|아니야|닫아)(?:해|해줘|해주세요)?").matches(q)) { cancelPreview(); voiceSay("안내를 취소했어요", "", 2500); return }
         }
-        if (voiceCommand(heard)) return
-        val dest = VoiceDest.parse(heard)
+        pendingStop = ""
+        val both = elvia.navi.ai.DriveTalk.stopThenGo(heard)   // 0.2.21 "주유소 들렀다 대전역 가자": 목적지로 먼저 안내를 시작한 뒤 들를 곳을 찾아 넣음
+        val said = if (both != null) "${both.second} 안내해 줘" else heard
+        if (both != null) { pendingStop = both.first; stopUntil = System.currentTimeMillis() + 180_000 }
+        if (voiceCommand(said)) return
+        val dest = VoiceDest.parse(said)
         if (dest.isEmpty()) { voiceSay("어디로 갈까요?", "마이크를 눌러 목적지를 말씀해 주세요"); return }
         ui.removeCallbacks(hideVoice)
         st.voice = 2; st.voiceText = "‘$dest’ 찾는 중…"; st.voiceSub = "“$heard”"
@@ -1451,12 +1463,12 @@ class MainActivity : ComponentActivity(), NaviActions {
             (second == null || !same(second) || kr.elvia.navi.data.NaverPlaces.meters(res[0].lat, res[0].lon, second.lat, second.lon) < 600)
         if (sure) {
             val r = res[0]
-            voiceSay("${VoiceDest.towards(r.name)} 경로 안내해 드릴게요", r.address, 7000)
+            voiceSay(if (st.viaMode) "들를 곳: ${r.name}" else "${VoiceDest.towards(r.name)} 경로 안내해 드릴게요", r.address, 7000)
             pick(r); return
         }
         st.searching = true                      // 번호 붙은 결과 목록을 연다
         voiceChoose = res.take(VoiceDest.WORD.size); voiceRetry = 0
-        askChoice("몇 번째 장소로 안내할까요?")
+        askChoice(if (st.viaMode) "들를 곳은 몇 번째로 할까요?" else "몇 번째 장소로 안내할까요?")
     }
     /** 질문을 말하고, 안내 음성이 끝날 즈음 번호 대답을 듣기 시작한다(자기 목소리를 듣지 않도록). */
     private fun askChoice(q: String) {
@@ -1486,7 +1498,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             else -> {
                 voiceChoose = null
                 val r = list[i]
-                val say = "${VoiceDest.WORD[i]} 경로로 안내해 드릴게요"
+                val say = if (st.viaMode) "${VoiceDest.WORD[i]} 장소에 들를게요" else "${VoiceDest.WORD[i]} 경로로 안내해 드릴게요"
                 voiceSay(say, r.name, 7000)
                 speak(say)
                 pick(r)

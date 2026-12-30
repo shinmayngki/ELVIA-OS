@@ -19,6 +19,14 @@ object DriveTalk {
     private const val END = "(?:해|해줘|해주세요|줘|주세요|줄래|요|봐)*"
     private val MAP = "(?:지도|화면|내비|네비)?"
 
+    /** "주유소 들렀다 대전역 가자" → (주유소, 대전역). 목적지까지 함께 말한 게 아니면 null. */
+    fun stopThenGo(heard: String): Pair<String, String>? {
+        val s = heard.trim().replace(Regex("^(?:헤이\\s*)?엘비아[,\\s]*"), "")
+        val m = Regex("^(?:가는\\s*길에|가다가|중간에|먼저)?\\s*(.{2,20}?)(?:에|을|를)?\\s*(?:들렀다가?|들렸다가?|들러서|거쳐서?|경유해서)\\s+(.{1,30}?)(?:으로|로|까지|에)?\\s*(?:가자|가\\s*줘|갈래|(?:길\\s*)?안내해\\s*(?:줘|주세요)?|출발|데려다\\s*줘)[.!?]*$").find(s) ?: return null
+        val stop = m.groupValues[1].trim(); val to = m.groupValues[2].trim()
+        return if (stop.isEmpty() || to.isEmpty()) null else stop to to
+    }
+
     fun parse(heard: String): DriveAction? {
         val c = heard.lowercase().replace(Regex("[\\s?!.,~]"), "").replace(Regex("^(?:헤이)?(?:엘비아|코코야?)"), "")
         if (c.isEmpty() || c.length > 40) return null
@@ -56,7 +64,7 @@ object DriveTalk {
         if (m("(?:경유지|들를곳|경유)$P(?:추가|넣어|검색)?$END")) return DriveAction.Via("")
         // "가는 길에 주유소 들러 줘", "중간에 서울역 들렀다 가자"
         val via = Regex("^(?:가는\\s*길에|중간에|가다가)\\s*(.+?)(?:을|를|에|에서)?\\s*(?:좀\\s*)?(?:들러|들렀다|들렸다|들려|경유)\\s*(?:해|가자|가|줘|주세요|\\s)*[.!?]*$").find(heard.trim().replace(Regex("^(?:헤이\\s*)?엘비아[,\\s]*"), ""))
-            ?: Regex("^(.+?)(?:을|를|에)?\\s*(?:경유해|경유지로|들렀다\\s*가|들렸다\\s*가)").find(heard.trim())?.takeIf { !Regex("집|회사").containsMatchIn(heard) }
+            ?: Regex("^(.+?)(?:을|를|에)?\\s*(?:경유해|경유지로|들렀다|들렸다)\\s*(?:해|추가해|가자|가|줘|주세요|\\s)*[.!?]*$").find(heard.trim())?.takeIf { !Regex("집|회사").containsMatchIn(heard) }
         return via?.let { DriveAction.Via(it.groupValues[1].trim()) }
     }
 }
