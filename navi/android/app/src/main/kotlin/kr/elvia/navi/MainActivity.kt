@@ -417,7 +417,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val fix = Fix(f.pos.lat, f.pos.lon, f.speedKmh, f.headingDeg, f.timeMs)
         val toCam: ((Camera) -> Double?)? = g?.let { e -> { c -> e.pathDistance(LatLon(c.lat, c.lon), 40_000.0, 70.0) } }
         val sec = sections
-        sectionTick(sec?.onFix(fix, toCam, if (g != null) progressM else null).orEmpty())
+        sectionTick(sec?.onFix(fix, toCam, if (g != null) progressM else null, g).orEmpty())
         camEngine?.onFix(fix, along)?.forEach { a ->
             if (sec?.relevant(a.camera, fix, toCam) == false) return@forEach   // 반대 방향 구간단속의 시점·종점
             val first = activeCam?.id != a.camera.id
@@ -673,7 +673,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 if (prefs.dayNight == "auto" && !intent.hasExtra("night")) { val n = autoNight(); if (n != st.night && mapReady) { st.night = n; reloadMapNow() } } }
             if (!st.guiding && lastGpsAt != 0L) {
                 // 목적지 없이 달리다 GPS가 끊기면 마지막 속도가 화면에 그대로 멈춰 있었음 → 속도·카메라 표시를 치우고 '찾는 중'으로
-                if (st.gpsFix && nowMs - lastGpsAt > 5000) { st.gpsFix = false; st.speed = 0; activeCam = null; activeCamDist = Double.MAX_VALUE; camChip(); Log.i("ELVIA", "GPS lost (free drive)") }
+                if (st.gpsFix && nowMs - lastGpsAt > 5000) { st.gpsFix = false; st.speed = 0; activeCam = null; activeCamDist = Double.MAX_VALUE; camChip(); st.cameraChip = null; st.cameraAlert = false; Log.i("ELVIA", "GPS lost (free drive)") }
                 if (safeService && !wakeVisible && nowMs - lastMoveAt > 10 * 60_000) { safeService = false; NaviService.stop(this@MainActivity) }   // 뒤에서 10분 넘게 서 있으면 끝냄
             }
             if (!st.guiding || sim != null || lastGpsAt == 0L) return

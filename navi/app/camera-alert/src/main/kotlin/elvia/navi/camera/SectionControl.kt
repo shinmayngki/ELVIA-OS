@@ -76,14 +76,17 @@ class SectionEngine(val sections: List<Section>) {
     private val byId: Map<String, Section> = sections.associateBy { it.start.id }
     private val approach = HashMap<String, Pass>()
     private var act: Active? = null
-    private var last: Fix? = null; private var lastProgress: Double? = null
+    private var last: Fix? = null; private var lastProgress: Double? = null; private var lastRoute: Any? = null
+    /** 지금까지 달린 거리와, 구간 종점을 지난 때의 그 거리. 종점부터 지나왔으면 그 구간을 거꾸로 달리는 중 */
+    private var odo = 0.0; private val endAt = HashMap<String, Double>()
+    private val endCams = sections.flatMap { it.ends }.distinctBy { it.id }
 
     val active: Section? get() = act?.s
     var avgKmh = 0; private set
     var remainingM = 0.0; private set
     val over: Boolean get() = act?.let { avgKmh > it.s.limitKmh } ?: false
 
-    fun reset() { act = null; approach.clear(); last = null; lastProgress = null; avgKmh = 0 }
+    fun reset() { act = null; approach.clear(); last = null; lastProgress = null; lastRoute = null; endAt.clear(); avgKmh = 0 }
 
     private fun gap(a: Fix, c: Camera) = CameraAlertEngine.distanceAndBearing(a.lat, a.lon, c.lat, c.lon).first
     private fun toward(f: Fix, from: Camera, to: Camera) =
@@ -107,24 +110,30 @@ class SectionEngine(val sections: List<Section>) {
         act?.let { a -> if (c.section == 2 && a.s.ends.any { near(it, c) }) return true }
         return list.any { s -> if (c.section == 1) s.ends.any { ok(f, s.start, it, onRoute) } else s.ends.any { near(it, c) && toward(f, s.start, it) } }
     }
+    private fun cameFrom(s: Section, e: Camera) = endAt[e.id]?.let { odo - it in 300.0..(if (s.lengthM > 0) s.lengthM else gapOf(s.start, e)) * 1.3 + 1500 } ?: false
+    private fun gapOf(a: Camera, b: Camera) = CameraAlertEngine.distanceAndBearing(a.lat, a.lon, b.lat, b.lon).first
     private fun near(a: Camera, b: Camera) = a.id == b.id || (a.limitKmh == b.limitKmh && a.direction == b.direction && abs(a.lat - b.lat) < 0.002 && CameraAlertEngine.distanceAndBearing(a.lat, a.lon, b.lat, b.lon).first < 120)
     private fun ok(f: Fix, s: Camera, e: Camera, onRoute: ((Camera) -> Double?)?) = if (onRoute != null) onRoute(e) != null else toward(f, s, e)
 
     /**
      * onRoute: 길안내 중이면 경로를 따라 그 카메라까지 남은 거리(경로에 없으면 null).
-     * progressM: 길안내 중이면 경로 진행 거리 (굽은 길·터널에서 직선거리보다 정확)
+     * route: 그 경로를 가리키는 것 (다시 찾으면 바뀜). progressM: 길안내 중이면 경로 진행 거리 (굽은 길·터널에서 직선거리보다 정확)
      */
-    fun onFix(f: Fix, onRoute: ((Camera) -> Double?)? = null, progressM: Double? = null): List<SectionEvent> {
+    fun onFix(f: Fix, onRoute: ((Camera) -> Double?)? = null, progressM: Double? = null, route: Any? = null): List<SectionEvent> {
         val out = ArrayList<SectionEvent>()
-        val prev = last; last = f; val pp = lastProgress; lastProgress = progressM
+        val prev = last; last = f; val pp = lastProgress.takeIf { route === lastRoute }; lastProgress = progressM; lastRoute = route
+        if (prev != null) odo += (prev.speedKmh + f.speedKmh) / 7.2 * ((f.timeMs - prev.timeMs) / 1000.0).coerceIn(0.0, 600.0)
+        for (e in endCams) if (abs(e.lat - f.lat) < 0.0015 && gap(f, e) < 150) endAt[e.id] = odo
         val a = act
         if (a != null && prev != null) {
             val dt = (f.timeMs - prev.timeMs) / 1000.0
             if (dt > 0) {
                 val direct = CameraAlertEngine.distanceAndBearing(prev.lat, prev.lon, f.lat, f.lon).first
-                val byRoute = if (pp != null && progressM != null) (progressM - pp).takeIf { it >= 0 && it <= dt * 70 + 50 } else null
+                // 같은 경로 안에서는 진행 거리의 차이를 그대로 더함. 터널에서 추정한 위치가 틀렸어도 나오면서 바로잡힌 만큼(앞·뒤로) 거리도 바로잡힘
+                val byRoute = if (pp != null && progressM != null) progressM - pp else null
                 // GPS가 끊기지 않았으면 속도×시간 (위치 점을 이으면 흔들림만큼 거리가 늘어 평균이 높게 나옴)
                 a.m += byRoute ?: if (dt <= 2) (prev.speedKmh + f.speedKmh) / 7.2 * dt else if (f.speedKmh < 3 && dt < 5) 0.0 else direct
+                a.m = a.m.coerceAtLeast(0.0)
             }
             val sec = (f.timeMs - a.t0) / 1000.0
             if (sec > 1) avgKmh = (a.m / sec * 3.6).roundToInt()
@@ -144,8 +153,11 @@ class SectionEngine(val sections: List<Section>) {
         if (act == null) for (s in sections) {
             if (abs(s.start.lat - f.lat) > 0.003 || abs(s.start.lon - f.lon) > 0.004) { if (approach.isNotEmpty()) approach.remove(s.start.id); continue }
             val at = passed(approach, f, s.start) ?: continue
-            if (f.speedKmh < 10 || s.ends.none { ok(f, s.start, it, onRoute) }) continue
-            act = Active(s, at.timeMs).also { it.m = CameraAlertEngine.distanceAndBearing(at.lat, at.lon, f.lat, f.lon).first }
+            if (f.speedKmh < 10) continue
+            // 종점 후보가 여럿이면 가는 쪽에 있는 것만 남김 (뒤쪽 후보에서 멀어지는 것을 '벗어남'으로 보던 것)
+            val ahead = s.ends.filter { ok(f, s.start, it, onRoute) && !cameFrom(s, it) }
+            if (ahead.isEmpty()) continue
+            act = Active(s.copy(ends = ahead), at.timeMs).also { it.m = CameraAlertEngine.distanceAndBearing(at.lat, at.lon, f.lat, f.lon).first }
             avgKmh = f.speedKmh.roundToInt(); remainingM = s.lengthM
             out += SectionEvent.Enter(s); break
         }

@@ -63,4 +63,22 @@ class SectionControlTest {
         while (x < 6500) { val stop = x in 3000.0..3025.0 && t < 300_000; val v = if (stop) 0.0 else 90.0; ev += e.onFix(Fix(lat(x), lon, v, 0.0, t)); x += v / 3.6; t += 1000 }
         assertTrue((ev.last() as SectionEvent.Exit).avgKmh in 45..70)
     }
+
+    @Test fun `터널에서 추정 위치가 뒤처졌다가 나오면서 바로잡힘`() {
+        for (guess in listOf(60.0, 130.0)) {
+            val e = SectionEngine(SectionData.pair(north)); val route = Any(); val ev = ArrayList<SectionEvent>(); var x = 0.0; var shown = 0.0; var t = 0L
+            while (x < 7000) {
+                x += 95 / 3.6; t += 1000; val inside = x in 2000.0..4500.0
+                shown = if (inside) shown + guess / 3.6 else x
+                ev += e.onFix(Fix(lat(shown), lon, if (inside) guess else 95.0, 0.0, t), { c -> ((c.lat - 37.0) * 111_195.0 - shown).takeIf { it >= 0 } }, shown, route)
+            }
+            assertEquals(95.0, (ev.last() as SectionEvent.Exit).avgKmh.toDouble(), 2.0)
+        }
+    }
+
+    @Test fun `종점부터 지나왔으면 굽은 길이라 방향이 맞아 보여도 시작하지 않음`() {
+        val e = SectionEngine(SectionData.pair(north)); var t = 0L; val ev = ArrayList<SectionEvent>()
+        for (i in 0..260) { val m = 6500.0 - i * 25; ev += e.onFix(Fix(lat(m), lon, 90.0, if (m < 1500) 60.0 else 180.0, (t++) * 1000)) }
+        assertEquals(0, ev.size)
+    }
 }
