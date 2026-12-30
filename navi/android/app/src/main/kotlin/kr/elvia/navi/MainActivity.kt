@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         runCatching {   // ELVIA 비서가 보내는 목적지(방송): 내비가 켜져 있으면 화면 전환 없이 바로 받음
             val f = android.content.IntentFilter("${VOICE_DEST}_BCAST")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, f, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(voiceReceiver, f)
+            val f4 = android.content.IntentFilter("kr.elvia.navi.action.VOICE_ASK")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(askReceiver, f4, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(askReceiver, f4)
             val f2 = android.content.IntentFilter("kr.elvia.navi.action.ASSISTANT_MIC")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(assistantMicReceiver, f2, RECEIVER_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(assistantMicReceiver, f2)
             val f3 = android.content.IntentFilter("kr.elvia.navi.action.ASSISTANT_WAKE").apply { addAction("kr.elvia.navi.action.COCO_WAKE") }
@@ -1213,6 +1215,7 @@ class MainActivity : ComponentActivity(), NaviActions {
      * 이미 들어 있는 한국어 명령 해석기(IntentParser)를 먼저 쓰고, 해당 없으면 기존 목적지 검색.
      */
     private fun voiceCommand(heard: String): Boolean {
+        driveSay(heard)?.let { voiceSay(it, "“$heard”", 4500); speak(it); return true }
         val cmd = runCatching { elvia.navi.ai.IntentParser.parse(heard) }.getOrNull() ?: return false
         when (cmd) {
             is elvia.navi.ai.NaviCommand.GoHome, is elvia.navi.ai.NaviCommand.GoWork -> {
@@ -1226,6 +1229,69 @@ class MainActivity : ComponentActivity(), NaviActions {
                 return true
             }
             else -> return false
+        }
+    }
+
+    private var driveShow = false   // 방금 실행한 말이 내비 화면을 봐야 하는 것인지 (비서가 내비를 앞으로 띄움)
+    /** 0.2.20 달리면서 하는 말(남은 시간·안내 종료·지도 확대·다른 경로·안내 소리·들를 곳)을 실행하고 대답할 문장을 돌려줌. 해당 없으면 null */
+    private fun driveSay(heard: String, asked: Boolean = false): String? {
+        val a = elvia.navi.ai.DriveTalk.parse(heard) ?: return null
+        driveShow = false
+        val none = "지금은 안내 중이 아니에요."
+        return when (a) {
+            is elvia.navi.ai.DriveAction.Stop -> if (st.guiding) { endGuidance(); "안내를 종료했어요." } else if (st.preview.isNotBlank()) { cancelPreview(); "안내를 취소했어요." } else none
+            is elvia.navi.ai.DriveAction.Options -> if (!st.guiding) none else { driveShow = true; closePanels(); routeOptions(); "다른 경로를 비교해 볼게요. 화면에서 골라 주세요." }
+            is elvia.navi.ai.DriveAction.Zoom -> { repeat(2) { if (a.steps > 0) zoomIn() else zoomOut() }; if (a.steps > 0) "지도를 확대했어요." else "지도를 축소했어요." }
+            is elvia.navi.ai.DriveAction.View -> when (a.mode) {
+                elvia.navi.ai.ViewMode.DRIVE_3D -> { if (!st.mode3d) toggle3d(); "3D 지도로 바꿨어요." }
+                elvia.navi.ai.ViewMode.HEADING_UP_2D -> { if (st.mode3d) toggle3d(); if (prefs.northUp) setting("northUp", "false"); "2D 지도로 바꿨어요." }
+                else -> { if (st.mode3d) toggle3d(); if (!prefs.northUp) setting("northUp", "true"); "북쪽이 위로 오게 바꿨어요." }
+            }
+            is elvia.navi.ai.DriveAction.Volume -> {
+                val name = if (a.warning) "경고음" else "안내 음성"; val now = if (a.warning) prefs.warnVolume else prefs.guideVolume
+                val to = (a.level?.let { it / 100f } ?: if (a.on) (if (now <= 0f) 1f else now) else now + 0.2f * (a.change ?: 0)).coerceIn(if (a.level == 0) 0f else 0.1f, 1f)
+                if (a.warning) { prefs.warnVolume = to; fx.warnVolume = to } else { prefs.guideVolume = to; if (to == 0f) tts?.stop() }
+                st.settingsRev++
+                when { to == 0f -> "${name}을 껐어요."; a.change == 1 && now >= 1f -> "$name 크기가 이미 최대예요. 더 키우려면 기기 볼륨을 올려 주세요."; else -> "$name 크기를 ${(to * 100).roundToInt()}퍼센트로 맞췄어요." }
+            }
+            is elvia.navi.ai.DriveAction.Ask -> when (a.what) {
+                elvia.navi.ai.Question.SPEED_LIMIT -> st.limit?.let { "지금 도로 제한속도는 시속 ${it}킬로미터예요." } ?: "지금 도로의 제한속도는 자료에 없어요."
+                elvia.navi.ai.Question.NEXT_REST_AREA -> restSay()
+                else -> if (!st.guiding || st.remainMin.isBlank()) none else when (a.what) {
+                    elvia.navi.ai.Question.ARRIVAL_TIME -> "${st.eta.replace(":", "시 ")}분에 도착할 것 같아요. ${st.remainMin}았어요."
+                    elvia.navi.ai.Question.REMAINING_DISTANCE -> "${st.remainDist.replace("km", "킬로미터")} 남았어요."
+                    else -> "${st.remainMin}았어요. ${st.eta.replace(":", "시 ")}분 도착 예정이에요."
+                }
+            }
+            is elvia.navi.ai.DriveAction.Via -> if (!st.guiding) (if (a.query.isBlank()) none else null) else {
+                driveShow = true; closePanels(); st.viaMode = true; st.searching = true
+                if (a.query.isBlank()) { st.searchMsg = "들를 곳을 검색하세요"; "들를 곳을 검색해 주세요." }
+                else { st.voiceQuery = a.query; voicePick = true; val q = a.query
+                    if (asked) ui.postDelayed({ if (st.viaMode) search(q) }, 2500) else search(q)   // 비서가 대답을 읽는 동안 내비가 겹쳐 말하지 않게
+                    "들를 곳으로 ${a.query} 찾을게요." }
+            }
+        }
+    }
+    /** 앞쪽 가장 가까운 휴게소. 안내 중이면 경로 위의 것만 */
+    private fun restSay(): String {
+        val p = curPos ?: lastFix?.pos ?: return "아직 내 위치를 잡지 못했어요."
+        val sf = safety ?: return "휴게소 자료가 아직 없어요."
+        val g = guidance.takeIf { st.guiding }
+        val hit = if (g != null) sf.rest.filter { it.kind == "services" && Math.abs(it.lat - p.lat) < 1.0 && Math.abs(it.lon - p.lon) < 1.2 }
+            .mapNotNull { s -> g.pathDistance(LatLon(s.lat, s.lon), 100_000.0, 150.0)?.let { s to it } }.minByOrNull { it.second }
+            else lastFix?.headingDeg?.let { sf.restAhead(p, it, 4000.0, setOf("services")) }
+        val (s, d) = hit ?: return if (g != null) "남은 경로에 휴게소가 보이지 않아요." else "앞쪽 가까이에는 휴게소가 보이지 않아요."
+        val name = s.name.ifBlank { "휴게소" }.let { if ("휴게소" in it) it else "$it 휴게소" }
+        return "다음 휴게소는 $name, 약 ${if (d >= 1000) "${(d / 1000).roundToInt()}킬로미터" else "${(d / 100).roundToInt() * 100}미터"} 앞이에요."
+    }
+    /** 비서가 넘긴 말: 결과 문장을 돌려주면 비서가 읽음 (1 = 대답, 2 = 대답하고 내비 화면도 보여 줌, 3 = 내비가 할 말이 아님) */
+    private val askReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (!isOrderedBroadcast || !Seal.fromAssistant(c, i)) return
+            val said = runCatching { driveSay(i.getStringExtra("text").orEmpty(), true) }.onFailure { Log.w("ELVIA", "ask failed: $it") }.getOrNull()
+            if (said == null) { resultCode = 3; return }   // 켜져 있지만 내비가 할 말이 아님
+            Log.i("ELVIA", "ASK '${i.getStringExtra("text")}' -> $said")
+            resultCode = if (driveShow) 2 else 1; resultData = said
         }
     }
 
@@ -1649,7 +1715,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
-        runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
+        runCatching { unregisterReceiver(askReceiver) }; runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
         sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
