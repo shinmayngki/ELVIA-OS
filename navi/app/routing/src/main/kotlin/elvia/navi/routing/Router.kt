@@ -39,6 +39,10 @@ class Router(val g: RoadGraph) {
         /** 거리 비용: 1km 당 20초 더함 → 시간이 비슷하면 짧은 길 (크게 돌아가는 고속도로 우회 방지) */
         const val PER_METER = 0.02f
         const val VMAX = 110 / 3.6
+        /** 가장 가까운 도로가 이보다 멀면 도로 밖(단지·주차장)으로 봄 */
+        const val OFF_ROAD_M = 30.0
+        /** 도로 밖에서 골목으로 나가는 것을 큰길보다 이만큼(초) 불리하게 봄. 큰길 쪽이 이보다 더 오래 걸리면 골목을 고름 */
+        const val ALLEY_S = 180.0
     }
 
     /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
@@ -68,6 +72,48 @@ class Router(val g: RoadGraph) {
 
     fun snapWide(lat: Double, lon: Double, heading: Double = -1.0): Snap? =
         snap(lat, lon, heading, 60.0) ?: snap(lat, lon, heading, 200.0) ?: snap(lat, lon, -1.0, 500.0)
+
+    /**
+     * 0.2.24 도로에서 떨어진 곳(아파트 단지·주차장)에서 나갈 만한 도로들과 그 비용(초). 도로 위([OFF_ROAD_M] 안)면 빈 목록.
+     * 전에는 몇 m라도 가까운 도로 하나만 골라서, 큰길이 비슷한 거리에 있어도 담장 너머 골목에서 출발하라고 했다.
+     * 출입구 위치는 도로 자료에 없으므로 어림이다: 비슷한 거리면 골목([ALLEY_S] 더함)보다 이름 있는 큰길로 나간다고 본다.
+     */
+    fun exits(lat: Double, lon: Double): List<Pair<Snap, Float>> {
+        val near = snap(lat, lon, -1.0, 150.0) ?: return emptyList()
+        if (near.dist <= OFF_ROAD_M) return emptyList()
+        val limit = minOf(near.dist + 50.0, 150.0); val kx = 111_320.0 * cos(Math.toRadians(lat)); val ky = 111_320.0
+        class C(val e: Int, val d: Double, val along: Double, val x: Double, val y: Double, val brg: Double, val pts: List<DoubleArray>)
+        val all = g.edgesNear(lat, lon).toList().mapNotNull { e ->
+            val pts = g.geometry(e).map { doubleArrayOf((it[1] - lon) * kx, (it[0] - lat) * ky) }
+            var acc = 0.0; var c: C? = null
+            for (i in 0 until pts.size - 1) {
+                val a = pts[i]; val bx = pts[i + 1][0] - a[0]; val by = pts[i + 1][1] - a[1]; val l2 = bx * bx + by * by
+                val t = if (l2 > 0) (-(a[0] * bx + a[1] * by) / l2).coerceIn(0.0, 1.0) else 0.0
+                val x = a[0] + bx * t; val y = a[1] + by * t; val d = Math.hypot(x, y)
+                if (d <= limit && d < (c?.d ?: Double.MAX_VALUE)) c = C(e, d, acc + Math.sqrt(l2) * t, x, y, (Math.toDegrees(atan2(bx, by)) + 360) % 360, pts)
+                acc += Math.sqrt(l2)
+            }
+            c
+        }
+        // 다른 도로를 건너야 닿는 도로(중앙분리대 건너편 차로 등)는 출구가 아님. 끝점에서 만나는 도로는 건너는 것으로 보지 않음
+        fun crosses(c: C, o: C): Boolean {
+            val ex = c.x * 0.97; val ey = c.y * 0.97
+            for (i in 0 until o.pts.size - 1) {
+                val a = o.pts[i]; val b = o.pts[i + 1]
+                val s1 = ex * a[1] - ey * a[0]; val s2 = ex * b[1] - ey * b[0]; if (s1 * s2 >= 0) continue
+                val dx = b[0] - a[0]; val dy = b[1] - a[1]
+                if ((dx * -a[1] - dy * -a[0]) * (dx * (ey - a[1]) - dy * (ex - a[0])) < 0) return true
+            }
+            return false
+        }
+        return all.filter { c -> val k = g.roadClass(c.e); k > 4 && !isRamp(c.e) && g.flags(c.e) and 3 == 0 && all.none { it.d < c.d && crosses(c, it) } }
+            .flatMap { c ->
+                val s = Snap(c.e, c.along, g.lengthM(c.e), c.d, lat + c.y / ky, lon + c.x / kx, c.brg); val k = g.roadClass(c.e)
+                val w = (c.d * 0.36 + if (k in 11..13 || k == 15) ALLEY_S else 0.0).toFloat()   // 단지 안은 시속 10km쯤
+                // edgesNear는 양방향 간선을 다 주기도 하므로 아래에서 간선 번호로 하나씩만 남김
+                both(s).map { it to w }
+            }.distinctBy { it.first.edge }
+    }
 
     /** 같은 도로의 반대 방향 간선 (일방통행이면 -1) */
     fun reverseOf(e: Int): Int {
@@ -108,8 +154,12 @@ class Router(val g: RoadGraph) {
      * 0.2.16 목적지 도로의 양방향을 함께 목표로 둔다 (tos = 같은 지점의 방향별 간선). 전에는 가까운 한 방향으로만 도착하게 해서
      * 목적지를 지나쳤다가 되돌아오는 경로가 나왔다. 돌려주는 값: (간선 목록, 도착한 쪽)
      */
-    fun searchEdges(from: Snap, tos: List<Snap>, maxSettled: Int = 4_000_000): Pair<List<Int>, Snap>? {
-        tos.firstOrNull { from.edge == it.edge && it.along >= from.along }?.let { return listOf(from.edge) to it }
+    fun searchEdges(from: Snap, tos: List<Snap>, maxSettled: Int = 4_000_000): Pair<List<Int>, Snap>? = searchFrom(listOf(from to 0f), tos, maxSettled)
+
+    /** 출발 간선이 여럿일 때(간선, 더할 비용): 한 번의 탐색으로 가장 좋은 출발을 함께 고름. 고른 출발은 결과의 첫 간선 */
+    private fun searchFrom(froms: List<Pair<Snap, Float>>, tos: List<Snap>, maxSettled: Int = 4_000_000): Pair<List<Int>, Snap>? {
+        val from = froms.first().first
+        for ((f, _) in froms.sortedBy { it.second }) tos.firstOrNull { f.edge == it.edge && it.along >= f.along }?.let { return listOf(f.edge) to it }
         val to = tos.first()
         val goalPrev = IntArray(tos.size) { -1 }; val goalCost = FloatArray(tos.size) { Float.MAX_VALUE }
         gen++; if (gen == Int.MAX_VALUE) { stamp.fill(0); done.fill(0); gen = 1 }
@@ -118,9 +168,12 @@ class Router(val g: RoadGraph) {
         // 먼 길(40km 넘음)은 출발·도착에서 먼 곳일수록 큰 도로만 살펴봄 → 장거리 계산이 빨라짐
         val longTrip = RoadGraph.meters(fLat, fLon, tLat, tLon) > 40_000
         val heap = Heap(1 shl 16)
-        val startCost = ((from.edgeLen - from.along) / (g.speedKmh(from.edge).coerceAtLeast(5) / 3.6)).toFloat() + PER_METER * (from.edgeLen - from.along).toFloat()
-        dist[from.edge] = startCost; prev[from.edge] = -1; stamp[from.edge] = gen
-        heap.push(from.edge, startCost)
+        for ((f, add) in froms) {
+            val startCost = add + ((f.edgeLen - f.along) / (g.speedKmh(f.edge).coerceAtLeast(5) / 3.6)).toFloat() + PER_METER * (f.edgeLen - f.along).toFloat()
+            dist[f.edge] = startCost; prev[f.edge] = -1; stamp[f.edge] = gen
+            // 출발이 여럿이면 남은 거리도 더해야 공평하게 비교됨
+            heap.push(f.edge, if (froms.size == 1) startCost else startCost + hPerM() * RoadGraph.meters(g.lat(g.target(f.edge)), g.lon(g.target(f.edge)), tLat, tLon).toFloat())
+        }
         var settled = 0
         while (heap.size > 0) {
             val e = heap.popId()
@@ -161,9 +214,9 @@ class Router(val g: RoadGraph) {
 
     /** 위치 → 위치 경로를 길안내용 Route 로 */
     @Synchronized   // 탐색 배열을 함께 쓰므로 한 번에 하나만 (재탐색·경유지·경로 선택이 겹쳐도 안전)
-    fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0, mode: RouteMode = RouteMode.RECOMMEND): Route? {
+    fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0, mode: RouteMode = RouteMode.RECOMMEND, leaving: Boolean = false): Route? {
         val old = this.mode; this.mode = mode
-        try { return routeNow(fromLat, fromLon, toLat, toLon, heading) } finally { this.mode = old }
+        try { return routeNow(fromLat, fromLon, toLat, toLon, heading, leaving) } finally { this.mode = old }
     }
 
     /** 여러 종류를 한 번에. 같은 길이 나오면 하나로 합침 */
@@ -176,10 +229,14 @@ class Router(val g: RoadGraph) {
         return out
     }
 
-    private fun routeNow(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double): Route? {
+    private fun routeNow(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double, leaving: Boolean): Route? {
         // 도로에서 조금 떨어진 곳(건물 안, 광장)도 가까운 도로로: 60m → 200m → 500m 넓혀 가며
-        val a = snapWide(fromLat, fromLon, heading) ?: return null
         val b = snapWide(toLat, toLon) ?: return null
+        if (leaving) exits(fromLat, fromLon).takeIf { it.isNotEmpty() }?.let { ex ->
+            val ends = if (g.roadClass(b.edge) >= 7) both(b) else listOf(b)
+            searchFrom(ex, ends)?.let { (path, end) -> return toRoute(path, ex.first { it.first.edge == path[0] }.first, end) }
+        }
+        val a = snapWide(fromLat, fromLon, heading) ?: return null
         // 진행 방향을 모를 때(처음 출발)는 붙은 도로의 양방향을 다 해보고 빠른 쪽
         val starts = if (heading < 0) both(a) else listOf(a)
         // 목적지 도로가 양방향이면 반대 방향 도착도 허용. 간선도로(primary 이상)는 건너편에 내려 주지 않게 한 방향만

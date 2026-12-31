@@ -11,8 +11,8 @@ android {
         applicationId = "kr.elvia.navi"
         minSdk = 29                 // 안드로이드 10 이상
         targetSdk = 34
-        versionCode = 34
-        versionName = "0.2.23"
+        versionCode = 35
+        versionName = "0.2.24"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

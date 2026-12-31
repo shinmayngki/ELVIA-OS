@@ -390,6 +390,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         endBackgroundWatch(); st.resume = ""; ui.removeCallbacks(hideResume); navi.recenter(); st.following = true   // 지도를 둘러보다 안내를 시작해도 내 차를 따라감
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (st.ttsWarn.isNotBlank()) voiceSay("음성 안내가 나오지 않아요", st.ttsWarn, 8000)
+        lotFrom = lastFix?.takeIf { !simulate && rerouter?.offRoad(it.pos, it.speedKmh) == true }?.pos
         dest = r.coords.last(); detourAt = intent.getFloatExtra("detour", 0f).toDouble()
         route = r; guidance = GuidanceEngine(r); progressM = 0.0; drPos = null; st.guiding = true; st.arrived = false; navi.changeCarIcon(carIconNow())
         sim = if (simulate) Simulator(r, speedup, intent.getFloatExtra("over", 0.93f).toDouble()) else null
@@ -895,6 +896,13 @@ class MainActivity : ComponentActivity(), NaviActions {
      * 달리는 중(hd ≥ 0)에 네이버 경로가 뒤쪽으로 출발하라고 하면 쓰지 않는다. 둘째 값은 네이버 경로를 골랐을 때만 있음.
      */
     private fun findRoute(rr: Rerouter, from: LatLon, to: LatLon, via: LatLon?, hd: Double, waitMs: Long): Pair<Route?, kr.elvia.navi.data.OnlineRoute?> {
+        // 0.2.24 단지·주차장 안이면 나갈 도로를 기기에서 먼저 고르고, 네이버에도 그 지점에서 출발하라고 함
+        if (rr.offRoad(from, lastFix?.speedKmh ?: 0.0)) {
+            val local = runCatching { localRoute(rr, from, to, via, -1.0, rr.mode, true) }.getOrNull()
+            val on = if (keys.hasNaver) naverWithin(local?.coords?.first() ?: from, to, via, if (local == null) 11_000L else waitMs) else null
+            Log.i("ELVIA", "ROUTE leaving lot: exit ${local?.let { Route.dist(from, it.coords.first()).roundToInt() }} m away, used=${if (on != null) "naver" else "device"}")
+            return (on?.route?.let { rr.annotateExits(it) } ?: local) to on
+        }
         val t0 = System.currentTimeMillis(); val ref = java.util.concurrent.atomic.AtomicReference<kr.elvia.navi.data.OnlineRoute?>(); val moving = hd >= 0 && (lastFix?.speedKmh ?: 0.0) > 10
         val net = if (keys.hasNaver) Thread { ref.set(runCatching { directions.route(from, to, naverOpt, via) }.getOrNull()) }.apply { isDaemon = true; start() } else null
         val local = runCatching { localRoute(rr, from, to, via, hd, rr.mode) }.getOrNull()
@@ -903,9 +911,14 @@ class MainActivity : ComponentActivity(), NaviActions {
         Log.i("ELVIA", "ROUTE local=${local != null} naver=${ref.get() != null} used=${if (on != null) "naver" else "device"} ${System.currentTimeMillis() - t0} ms")
         return (on?.route?.let { rr.annotateExits(it) } ?: local) to on
     }
-    private fun localRoute(rr: Rerouter, from: LatLon, to: LatLon, via: LatLon?, hd: Double, m: elvia.navi.routing.RouteMode): Route? {
-        if (via == null) return rr.router.route(from.lat, from.lon, to.lat, to.lon, hd, m)
-        val a = rr.router.route(from.lat, from.lon, via.lat, via.lon, hd, m) ?: return null
+    private fun naverWithin(from: LatLon, to: LatLon, via: LatLon?, ms: Long): kr.elvia.navi.data.OnlineRoute? {
+        val ref = java.util.concurrent.atomic.AtomicReference<kr.elvia.navi.data.OnlineRoute?>()
+        Thread { ref.set(runCatching { directions.route(from, to, naverOpt, via) }.getOrNull()) }.apply { isDaemon = true; start() }.join(ms)
+        return ref.get()
+    }
+    private fun localRoute(rr: Rerouter, from: LatLon, to: LatLon, via: LatLon?, hd: Double, m: elvia.navi.routing.RouteMode, leaving: Boolean = false): Route? {
+        if (via == null) return rr.router.route(from.lat, from.lon, to.lat, to.lon, hd, m, leaving)
+        val a = rr.router.route(from.lat, from.lon, via.lat, via.lon, hd, m, leaving) ?: return null
         val b = rr.router.route(via.lat, via.lon, to.lat, to.lon, mode = m) ?: return null
         return rr.join(a, b)
     }
@@ -1077,6 +1090,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     private var wrongSince = 0L
+    /** 0.2.24 단지·주차장 안에서 안내를 시작한 자리. 도로로 나갈 때까지는 '경로를 다시 찾았습니다'를 되풀이하지 않음 */
+    private var lotFrom: LatLon? = null
     /** 경로 이탈 판단 → 재탐색 (Supervisor 규칙: 다른 도로 1초, 25m 2초, 터널 대기) */
     private fun checkOffRoute(f: Simulator.SimFix, gs: elvia.navi.guidance.GuidanceState, inTunnel: Boolean = false) {
         val r = route ?: return; val rr = rerouter ?: return
@@ -1088,6 +1103,9 @@ class MainActivity : ComponentActivity(), NaviActions {
             detourDone = true
             rr.detour(f.pos, f.headingDeg, r, idxOf(r, gs.progressM))?.let { d -> sim?.follow(d); Log.i("ELVIA", "DETOUR start at ${gs.progressM.roundToInt()} m, ${d.length.roundToInt()} m off-route path") }
                 ?: Log.w("ELVIA", "DETOUR not possible here")
+        }
+        lotFrom?.let { s ->
+            if (gs.offRouteM < 15 || f.speedKmh >= 15 || Route.dist(s, f.pos) > 250) { lotFrom = null; rr.resetTrack() } else return
         }
         val now = System.currentTimeMillis()
         if (!inTunnel) rr.track(f.pos, if (f.speedKmh >= 5) f.headingDeg else -1.0, now)   // 맵매칭용 최근 위치 (정차 중 방향은 믿지 않음)
@@ -1571,13 +1589,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 거의 같은 길(거리 1% 안, 시간 1분 안) */
     private fun sameRoad(a: Opt, b: Opt) = Math.abs(a.route.length - b.route.length) < b.route.length * 0.01 && Math.abs(a.timeS - b.timeS) < 60
     /** 네이버(키가 있을 때)와 기기 안 계산으로 여러 경로를 구해 같은 길은 하나로 합침 (뒤 스레드에서 부름) */
-    private fun compareRoutes(from: LatLon, d: LatLon, via: LatLon?, hd: Double): List<Opt> {
+    private fun compareRoutes(from: LatLon, d: LatLon, via: LatLon?, hd0: Double): List<Opt> {
         val rr = rerouter; val list = ArrayList<Opt>()
+        val lot = rr?.offRoad(from, lastFix?.speedKmh ?: 0.0) == true; val hd = if (lot) -1.0 else hd0   // 0.2.24 단지·주차장 안
+        val start = if (lot && keys.hasNaver) runCatching { localRoute(rr!!, from, d, via, hd, rr.mode, true) }.getOrNull()?.coords?.first() ?: from else from
         if (keys.hasNaver) runCatching {
-            directions.routes(from, d, listOf("traoptimal", "trafast", "tracomfort", "traavoidtoll", "traavoidcaronly"), via).forEach { o ->
+            directions.routes(start, d, listOf("traoptimal", "trafast", "tracomfort", "traavoidtoll", "traavoidcaronly"), via).forEach { o ->
                 list += Opt(NAVER_NAMES[o.option] ?: o.option, o.route, o.durationS, o.tollFare, o.traffic, null, o.option) }
         }
-        if (rr != null) for (m in elvia.navi.routing.RouteMode.values()) { val r = runCatching { localRoute(rr, from, d, via, hd, m) }.getOrNull() ?: continue
+        if (rr != null) for (m in elvia.navi.routing.RouteMode.values()) { val r = runCatching { localRoute(rr, from, d, via, hd, m, lot) }.getOrNull() ?: continue
             list += Opt(if (keys.hasNaver) "${m.label}(기기)" else m.label, r, r.totalTimeS, null, emptyList(), m, null) }
         val uniq = ArrayList<Opt>()
         for (o in list) if (uniq.none { sameRoad(it, o) }) uniq += o
@@ -1634,7 +1654,7 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     /** 실시간 교통으로 더 빠른 길이 생겼는지 5분마다 확인 (네이버 키 + 설정 켬일 때만). 3분 이상 빠르면 바꾸고 알림 */
     private fun liveTrafficCheck() {
-        if (!prefs.liveReroute || !keys.hasNaver || !st.guiding || st.arrived || st.rerouting) return
+        if (!prefs.liveReroute || !keys.hasNaver || !st.guiding || st.arrived || st.rerouting || lotFrom != null) return
         val now = System.currentTimeMillis(); if (now - liveCheckAt < 5 * 60_000) return; liveCheckAt = now
         val d = dest ?: return; val pos = curPos ?: return; val remain = guidance?.let { st.remain } ?: return
         val curS = lastRemainS; val gen = routeGen; val rr = rerouter

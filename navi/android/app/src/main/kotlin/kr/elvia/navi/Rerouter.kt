@@ -30,6 +30,9 @@ class Rerouter(val router: Router) {
         return hypot(px - bx * t, py - by * t)
     }
 
+    /** 0.2.24 아파트 단지·주차장처럼 도로에서 떨어진 곳에 (거의) 서 있는가 → 나갈 도로를 여럿 비교해서 고름 */
+    fun offRoad(pos: LatLon, speedKmh: Double): Boolean = speedKmh < 15 && runCatching { router.exits(pos.lat, pos.lon).isNotEmpty() }.getOrDefault(false)
+
     /** 최근 GPS 몇 개로 도로를 고르는 맵매칭 (갈림길·평행 도로에서 한 점만 보고 옆 도로로 잘못 붙는 것 방지) */
     private val matcher = elvia.navi.routing.MapMatcher(router)
     @Volatile var lastMatchedOff = -1.0; private set
