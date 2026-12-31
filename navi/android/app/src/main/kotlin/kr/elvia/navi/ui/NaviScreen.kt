@@ -860,12 +860,14 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 15.sp)
                     if (st.onlineVoice) Toggle("더 자연스러운 온라인 음성", "onlineVoice", "기계음이 덜해요. 켜면 도로·목적지 이름이 든 안내 글을 음성 엔진(구글 등) 서버로 보내 음성으로 바꿔요. 늦거나 끊기면 바로 기기 음성으로 말해요")
                     else Text("온라인 음성: 지금 음성 엔진에는 없어요. ‘Google 음성 인식 및 합성’을 기본 엔진으로 고르면 쓸 수 있어요.", color = t.sb, fontSize = 15.sp)
+                    Seg("안내 말투", "talkStyle", listOf("friendly" to "편하게", "plain" to "예전처럼"), "거리와 방향은 같고 말투만 달라요")
                     Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
                     Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
                     Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)
                 }
                 Group("소리") {
                     Toggle("안내할 때 음악 줄이기", "guideDuck", "안내가 끝나면 원래 소리로 돌아와요. 끄면 음악 소리를 그대로 둬요")
+                    Seg("소리 종류", "soundSet", listOf("soft" to "부드러운 소리", "classic" to "예전 소리"), "누르면 카메라 알림음을 들려줘요")
                     Toggle("효과음", "effects", "회전 직전·카메라·도착 알림음")
                     Toggle("말 대신 알림음", "chimeOnly", "카메라는 말하지 않고 알림음만")
                     Toggle("‘코코’로 부르기", "naviWake", "켜면 내비 화면에서 ‘코코’로 불러 목적지를 말할 수 있어요. ELVIA 비서가 켜져 있어야 하고, 비서가 대신 듣고 내비를 깨워요. 지금: ${a.settingValue("cocoStatus")}")

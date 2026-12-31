@@ -8,7 +8,7 @@ import android.media.SoundPool
 import android.util.Log
 
 /**
- * ELVIA 효과음 (navi/sound/make_sounds.py 로 합성한 전용 소리).
+ * ELVIA 효과음 (navi/sound/make_sounds.py·make_sounds_soft.py 로 합성한 전용 소리).
  * 내비 안내용 오디오로 재생하고, 재생하는 동안 음악 소리를 잠깐 줄인다(덕킹).
  */
 class SoundFx(ctx: Context) {
@@ -17,14 +17,22 @@ class SoundFx(ctx: Context) {
     private val pool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build()
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    private val h = android.os.Handler(android.os.Looper.getMainLooper())
     private val ids = HashMap<String, Int>()
     var warnVolume = 1.0f          // 경고음 볼륨 (메뉴의 '경고음 볼륨')
     var enabled = true             // '효과음 끄기'
 
-    init {
+    /** 0.2.37 소리 묶음: soft(부드러운 소리) / classic(예전 소리). 고른 것만 메모리에 올림 */
+    private val ctx = ctx.applicationContext; private var sampleId = 0
+    var kind = ""; set(v) { if (field == v) return; field = v; load() }
+    init { pool.setOnLoadCompleteListener { _, id, ok -> if (ok == 0 && id == sampleId) h.post { sampleId = 0; play("cam_approach") } } }
+    /** 소리 묶음을 바꾸고 다 읽히면 한 번 들려줌 */
+    fun sample(v: String) { if (kind == v) play("cam_approach") else { kind = v; sampleId = ids["cam_approach"] ?: 0 } }
+    private fun load() {
+        ids.values.forEach { pool.unload(it) }; ids.clear()
         for (n in listOf("cam_approach", "speed_warn", "speed_warn_hi", "section_warn", "school_zone", "hazard", "turn_soon",
             "reroute", "arrive", "gps_lost", "gps_ok", "tunnel", "suggest", "mic_open", "mic_close", "tap")) {
-            val res = ctx.resources.getIdentifier(n, "raw", ctx.packageName)
+            val res = (if (kind == "soft") ctx.resources.getIdentifier("soft_$n", "raw", ctx.packageName) else 0).takeIf { it != 0 } ?: ctx.resources.getIdentifier(n, "raw", ctx.packageName)
             if (res != 0) ids[n] = pool.load(ctx, res, 1)
         }
     }
@@ -37,7 +45,6 @@ class SoundFx(ctx: Context) {
         Log.i("ELVIA", "SOUND $name")
     }
 
-    private val h = android.os.Handler(android.os.Looper.getMainLooper())
     private val hold = elvia.navi.ai.DuckHold(); private var held = false
     /** 안내할 때 음악을 줄일지. 끄면 음악 소리를 건드리지 않음 */
     var duck = true; set(v) { field = v; if (!v) { hold.release(); apply() } }

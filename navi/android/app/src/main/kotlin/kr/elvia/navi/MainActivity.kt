@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             } }
         })
         if (!firstRun || st.locationOk) startGps()   // 처음이면 안내 화면에서 설명한 뒤에 묻는다
-        fx = SoundFx(this); fx.enabled = prefs.effects; fx.duck = prefs.guideDuck; fx.warnVolume = prefs.warnVolume
+        fx = SoundFx(this); fx.kind = prefs.soundSet; fx.enabled = prefs.effects; fx.duck = prefs.guideDuck; fx.warnVolume = prefs.warnVolume
         // 위치 권한을 묻는 중이면 겹쳐 묻지 않음(두 번째 요청은 무시됨) → 위치 답을 받은 뒤 물음
         if (!firstRun && st.locationOk) askNotify()
         ui.postDelayed(gpsWatch, 1000); carStart()
@@ -1246,7 +1246,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         guideVoice?.let { it.load(); st.voices = it.choices; st.onlineVoice = it.hasOnline }
     }
     private fun speak(raw: String, id: String = raw.hashCode().toString(), urgent: Boolean = false) {
-        val text = elvia.navi.ai.NaviVoice.soften(raw)   // 0.2.28 딱딱한 안내문을 부드러운 말로
+        val text = elvia.navi.ai.NaviVoice.soften(raw).let { if (prefs.talkStyle == "friendly") elvia.navi.ai.NaviVoice.friendly(it) else it }   // 0.2.28 딱딱한 안내문을 부드러운 말로 · 0.2.37 편한 말투
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
         if (prefs.guideVolume <= 0f) { if (id == choiceUtterance) choiceSpoken(id); return }   // 0.2.31 음소거면 음악 소리도 줄이지 않음
         if (guideVoice == null && ttsBusy && id != choiceUtterance) ttsKeep(text)   // 엔진을 켜는 중이면 준비되자마자 읽음
@@ -1802,6 +1802,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
+        "soundSet" -> prefs.soundSet; "talkStyle" -> prefs.talkStyle
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString(); "laneGuide" -> prefs.laneGuide.toString()
         "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "cocoSelf" -> prefs.cocoSelf.toString(); "cocoStatus" -> elvia.navi.ai.CocoPolicy.status(prefs.naviWake, prefs.cocoSelf, assistantOn(), assistantCoco()); "panelAlpha" -> prefs.panelAlpha
         else -> ""
@@ -1850,6 +1851,8 @@ class MainActivity : ComponentActivity(), NaviActions {
             "onlineVoice" -> { prefs.onlineVoice = value == "true"; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
             "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
+            "soundSet" -> { prefs.soundSet = value; fx.sample(value) }
+            "talkStyle" -> { prefs.talkStyle = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }
             "chimeOnly" -> prefs.chimeOnly = value == "true"
             "cameraDistance" -> { prefs.cameraDistance = value; camEngine?.updateSettings(prefs.cameraSettings()) }

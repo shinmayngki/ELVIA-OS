@@ -19,6 +19,28 @@ object NaviVoice {
         return s.replace("·", ", ").trim()
     }
 
+    /**
+     * 0.2.37 옆자리에서 말해 주듯: soften을 거친 말을 더 짧고 편하게. 거리·방향·길 이름·제한속도는 그대로 두고 말투만 바꾼다.
+     * 모르는 모양의 문장은 그대로 돌려준다.
+     */
+    fun friendly(soft: String): String {
+        var s = soft
+        // 목적지·경유지: "300미터 앞에서, 목적지예요" → "목적지까지 300미터 남았어요"
+        s = s.replace(Regex("^([\\d.]+(?:미터|킬로미터)) 앞에서, (목적지|경유지)예요"), "$2까지 $1 남았어요")
+        // 회전교차로: "잠시 후, 회전교차로에서 두 번째 출구로" → "곧 회전교차로예요. 두 번째 출구로"
+        s = s.replace(Regex("^잠시 후, 회전교차로에서 "), "곧 회전교차로예요. ").replace(Regex("^([\\d.]+(?:미터|킬로미터)) 앞에서, 회전교차로에서 "), "$1 앞 회전교차로에서, ")
+        // 멀리서는 미리 귀띔, 가까우면 또렷하게
+        s = s.replace(Regex("^([\\d.]+킬로미터 앞에서, [^.]*?)(좌회전|우회전|유턴)하세요"), "$1$2할 거예요")
+        s = s.replace(Regex("^잠시 후, ([^.]*?)(좌회전|우회전|유턴)하세요"), "곧 $1$2이에요").replace(Regex("^잠시 후, "), "곧 ")
+        s = s.replace(Regex("이어서 ([^.]*?)(좌회전|우회전|유턴)하세요"), "그리고 바로 $1$2이에요").replace("이어서 ", "그리고 바로 ")
+        // 단속·주의
+        s = s.replace(Regex("^(\\d+미터) 앞 (?=[^.]*카메라가 있어요)"), "$1 앞에 ").replace(Regex("^(\\d+미터) 앞 (?=[^.]*구간이에요)"), "$1 앞부터 ")
+        s = s.replace(Regex("제한속도는 (\\d*0)킬로미터예요"), "제한속도 $1이에요").replace("속도를 줄여 주세요", "속도를 조금 줄여 주세요")
+        s = s.replace("구간단속을 시작해요", "여기부터 구간단속이에요").replace(Regex("구간 평균 속도가 약 (\\d+)킬로미터예요"), "지금 평균 속도가 $1킬로미터 정도예요")
+        s = s.replace("경로를 다시 찾았어요", "새 길로 안내할게요").replace("안내를 마칠게요. 수고하셨어요", "안내는 여기까지예요. 운전하느라 고생 많으셨어요")
+        return s
+    }
+
     /** 문장으로 나눔(짧은 문장은 앞말에 붙임). 글자는 빠뜨리지 않는다 */
     fun parts(text: String): List<String> {
         val out = ArrayList<String>()
@@ -30,8 +52,8 @@ object NaviVoice {
     fun tone(s: String, index: Int): Pair<Float, Float> = when {
         s.endsWith("?") -> 0.99f to 1.04f
         Regex("줄여 주세요|주의|조심|위험").containsMatchIn(s) -> 0.96f to 0.98f
-        Regex("도착|수고|시작할게요|반가|좋은|바꿨어요|찾았어요").containsMatchIn(s) -> 1.0f to 1.03f
-        s.startsWith("잠시 후") -> 1.0f to 1.01f
+        Regex("도착|수고|고생|시작할게요|반가|좋은|바꿨어요|찾았어요").containsMatchIn(s) -> 1.0f to 1.03f
+        s.startsWith("잠시 후") || s.startsWith("곧 ") -> 1.0f to 1.01f
         index > 0 -> 0.98f to 0.98f
         else -> 0.98f to 1.0f
     }

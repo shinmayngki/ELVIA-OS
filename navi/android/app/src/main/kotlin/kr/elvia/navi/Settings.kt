@@ -16,6 +16,8 @@ class Settings(ctx: Context) {
     var guideVolume: Float get() = p.getFloat("guideVolume", 1f); set(v) = p.edit().putFloat("guideVolume", v).apply()
     var warnVolume: Float get() = p.getFloat("warnVolume", 1f); set(v) = p.edit().putFloat("warnVolume", v).apply()
     var effects: Boolean get() = p.getBoolean("effects", true); set(v) = p.edit().putBoolean("effects", v).apply()
+    var soundSet: String get() = p.getString("soundSet", "soft") ?: "soft"; set(v) = p.edit().putString("soundSet", v).apply()   // 0.2.37 soft 부드러운 소리 / classic 예전 소리
+    var talkStyle: String get() = p.getString("talkStyle", "friendly") ?: "friendly"; set(v) = p.edit().putString("talkStyle", v).apply()   // 0.2.37 friendly 편한 말투 / plain 예전 말투
     var chimeOnly: Boolean get() = p.getBoolean("chimeOnly", false); set(v) = p.edit().putBoolean("chimeOnly", v).apply()  // 말 대신 알림음
     var cameraDistance: String get() = p.getString("cameraDistance", "normal")!!; set(v) = p.edit().putString("cameraDistance", v).apply()  // near/normal/far
     var laneGuide: Boolean get() = p.getBoolean("laneGuide", true); set(v) = p.edit().putBoolean("laneGuide", v).apply()  // 0.2.10 차선 안내
