@@ -14,7 +14,7 @@ class CarLink(c: Context, private val onSpeed: (Int?) -> Unit) {
     private var worker: HandlerThread? = null; private var h: Handler? = null
     @Volatile private var module: IBinder? = null
     @Volatile private var alive = false
-    private var bound = false
+    private var bound = false; private var refused = 0
     val connected get() = module != null
     var found = false; private set
 
@@ -50,7 +50,7 @@ class CarLink(c: Context, private val onSpeed: (Int?) -> Unit) {
         unbind()
         bound = true   // 실패해도 unbind 는 불러야 함
         val ok = runCatching { app.bindService(Intent(ACTION).setPackage(PKG), conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
-        if (!ok) { unbind(); Log.i("ELVIA", "car link: bind refused") }
+        if (!ok) { unbind(); Log.i("ELVIA", "car link: bind refused"); if (++refused < 6) h?.postDelayed({ bind() }, 30_000) }   // 부팅 직후엔 거절될 수 있음
     }
     private fun unbind() { if (bound) { bound = false; runCatching { app.unbindService(conn) } } }
 

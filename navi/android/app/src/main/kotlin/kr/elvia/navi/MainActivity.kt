@@ -517,7 +517,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             sx.restAhead(f.pos, f.headingDeg, kinds = rk)?.let { (s, d) ->
                 if (now - (spoken[s.id] ?: 0L) > 30 * 60_000) { spoken[s.id] = now
                     val km = if (d >= 1000) "${"%.0f".format(d / 1000)}킬로미터" else "${((d / 100).roundToInt() * 100)}미터"
-                    speak("$km 앞에 ${s.name}${if (s.kind == "shelter" && !s.name.contains("쉼터")) " 쉼터" else ""}가 있어요.") }
+                    speak("$km 앞에 ${elvia.navi.ai.Say.i(s.name + if (s.kind == "shelter" && !s.name.contains("쉼터")) " 쉼터" else "")} 있어요.") }
             }
         }
     }
@@ -617,7 +617,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val cal = Calendar.getInstance().apply { add(Calendar.SECOND, gs.remainingS) }
         val h = cal.get(Calendar.HOUR_OF_DAY)
         st.eta = "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${"%02d".format(cal.get(Calendar.MINUTE))}"
-        st.remainMin = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} 남음"
+        st.remainMin = "${elvia.navi.ai.Say.duration(mins)} 남음"
         st.remainDist = if (gs.remainingM >= 10_000) "${(gs.remainingM / 1000.0).roundToInt()} km" else "%.1f km".format(gs.remainingM / 1000.0)
         st.tripProgress = (gs.progressM / r.length.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
@@ -841,7 +841,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             val kind = st.savePlace; val key = if (kind == "fav") r.name else kind
             places.setFavorite(key, elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address))
             st.savePlace = ""; openSearch(false)
-            speak(when (kind) { "home" -> "${r.name}을 집으로 저장했어요."; "work" -> "${r.name}을 회사로 저장했어요."; else -> "${r.name}을 즐겨찾기에 넣었어요." })
+            speak(when (kind) { "home" -> "${elvia.navi.ai.Say.eul(r.name)} 집으로 저장했어요."; "work" -> "${elvia.navi.ai.Say.eul(r.name)} 회사로 저장했어요."; else -> "${elvia.navi.ai.Say.eul(r.name)} 즐겨찾기에 넣었어요." })
             return
         }
         // 도로망이 없으면 눈에 보이게 알린다(전에는 보이지 않는 곳에만 적혀 반응이 없어 보였음)
@@ -867,7 +867,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 if (gen != routeGen) return@post
                 st.rerouting = false
                 if (route == null) { st.searching = true; st.searchMsg = "${r.name}까지 경로를 찾지 못했어요."; speak("경로를 찾지 못했어요."); Log.w("ELVIA", "ROUTE failed to ${r.name}"); return@post }
-                if (route.length < 30) { st.searching = true; st.searchMsg = "${r.name}은(는) 바로 근처예요."; speak("목적지 바로 근처예요."); return@post }
+                if (route.length < 30) { st.searching = true; st.searchMsg = "${elvia.navi.ai.Say.eun(r.name)} 바로 근처예요."; speak("목적지 바로 근처예요."); return@post }
                 Log.i("ELVIA", "ROUTE to ${r.name}: ${route.length.roundToInt()} m in $ms ms")
                 places.addRecent(elvia.navi.ai.Place(r.name, r.lat, r.lon, r.address), System.currentTimeMillis(),
                     Calendar.getInstance().get(Calendar.DAY_OF_WEEK).let { (it + 5) % 7 + 1 }, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -1202,6 +1202,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun speak(raw: String, id: String = raw.hashCode().toString(), urgent: Boolean = false) {
         val text = elvia.navi.ai.NaviVoice.soften(raw)   // 0.2.28 딱딱한 안내문을 부드러운 말로
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
+        if (prefs.guideVolume <= 0f) { if (id == choiceUtterance) choiceSpoken(id); return }   // 0.2.31 음소거면 음악 소리도 줄이지 않음
         guideVoice?.say(text, id, urgent)   // 음성 엔진이 없으면 음악 소리를 줄인 채로 두지 않음
     }
 
@@ -1337,9 +1338,9 @@ class MainActivity : ComponentActivity(), NaviActions {
                 elvia.navi.ai.Question.SPEED_LIMIT -> st.limit?.let { "지금 도로 제한속도는 시속 ${it}킬로미터예요." } ?: "지금 도로의 제한속도는 자료에 없어요."
                 elvia.navi.ai.Question.NEXT_REST_AREA -> restSay()
                 else -> if (!st.guiding || st.remainMin.isBlank()) none else when (a.what) {
-                    elvia.navi.ai.Question.ARRIVAL_TIME -> "${st.eta.replace(":", "시 ")}분에 도착할 것 같아요. ${st.remainMin}았어요."
+                    elvia.navi.ai.Question.ARRIVAL_TIME -> "${elvia.navi.ai.Say.clock(st.eta)}에 도착할 것 같아요. ${elvia.navi.ai.Say.left(st.remainMin)}."
                     elvia.navi.ai.Question.REMAINING_DISTANCE -> "${st.remainDist.replace("km", "킬로미터")} 남았어요."
-                    else -> "${st.remainMin}았어요. ${st.eta.replace(":", "시 ")}분 도착 예정이에요."
+                    else -> "${elvia.navi.ai.Say.left(st.remainMin)}. ${elvia.navi.ai.Say.clock(st.eta)} 도착 예정이에요."
                 }
             }
             is elvia.navi.ai.DriveAction.Via -> if (!st.guiding) (if (a.query.isBlank()) none else null) else {
@@ -1522,7 +1523,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (!voicePick) return
         voicePick = false
         if (res.isEmpty() && !st.viaMode) pendingStop = ""   // 목적지를 못 찾았으면 들를 곳도 잊는다
-        if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’을(를) 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
+        if (res.isEmpty()) { voiceSay("‘${st.voiceQuery}’${elvia.navi.ai.Say.eul(st.voiceQuery).takeLast(1)} 찾지 못했어요", st.searchMsg.ifBlank { "다른 이름으로 다시 말씀해 주세요" }, 7000); return }
         // 바로 안내는 이름이 말한 것과 같을 때만: 결과가 하나여도 이름이 다르면(대전역 → '대전') 목록을 보여 주고 묻는다
         val q = kr.elvia.navi.data.PlaceIndex.norm(st.voiceQuery)
         fun same(r: kr.elvia.navi.data.SearchResult) = !r.guessedName && kr.elvia.navi.data.PlaceIndex.norm(r.name).let { it == q || it == q + "역" }
@@ -1613,9 +1614,9 @@ class MainActivity : ComponentActivity(), NaviActions {
             ui.post {
                 if (gen != routeGen) return@post
                 st.rerouting = false
-                if (nr == null) { voiceSay("${v.name} 경유 경로를 찾지 못했어요", "원래 경로로 계속 안내해요.", 6000); speak("${v.name}을 경유하는 경로를 찾지 못했어요."); return@post }
+                if (nr == null) { voiceSay("${v.name} 경유 경로를 찾지 못했어요", "원래 경로로 계속 안내해요.", 6000); speak("${elvia.navi.ai.Say.eul(v.name)} 경유하는 경로를 찾지 못했어요."); return@post }
                 Log.i("ELVIA", "VIA ${v.name}: ${nr.length.roundToInt()} m")
-                speak(if (viaPoint != null) "들를 곳을 ${v.name}${GuidanceEngine.ro(v.name)} 바꿨어요." else "${v.name}을 경유합니다.")   // 경유지는 한 곳만: 앞의 것이 바뀌면 알림
+                speak(if (viaPoint != null) "들를 곳을 ${v.name}${GuidanceEngine.ro(v.name)} 바꿨어요." else "${elvia.navi.ai.Say.eul(v.name)} 경유합니다.")   // 경유지는 한 곳만: 앞의 것이 바뀌면 알림
                 viaPoint = via
                 startGuidanceKeepingDest(nr, d, online?.traffic ?: emptyList())
             }
@@ -1631,7 +1632,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 실시간 교통(네이버 키)과 기기 안 계산을 합친 경로 후보 하나 */
     private class Opt(val name: String, val route: Route, val timeS: Int, val toll: Int?, val traffic: List<kr.elvia.navi.data.Traffic>, val mode: elvia.navi.routing.RouteMode?, val naver: String?)
     private var opts: List<Opt> = emptyList()
-    private fun hm(s: Int): String { val m = (s / 60.0).roundToInt(); return if (m >= 60) "${m / 60}시간 ${m % 60}분" else "${m}분" }
+    private fun hm(s: Int): String = elvia.navi.ai.Say.duration((s / 60.0).roundToInt())
 
     /** 거의 같은 길(거리 1% 안, 시간 1분 안) */
     private fun sameRoad(a: Opt, b: Opt) = Math.abs(a.route.length - b.route.length) < b.route.length * 0.01 && Math.abs(a.timeS - b.timeS) < 60

@@ -32,7 +32,7 @@ class SoundFx(ctx: Context) {
     fun play(name: String) {
         if (!enabled) return
         val id = ids[name] ?: return
-        hold.effect(now()); apply()
+        if (warnVolume > 0f) { hold.effect(now(), name.startsWith("speed_warn")); apply() }   // 소리를 0으로 해 뒀으면 음악도 건드리지 않음
         pool.play(id, warnVolume, warnVolume, 1, 0, 1f)
         Log.i("ELVIA", "SOUND $name")
     }

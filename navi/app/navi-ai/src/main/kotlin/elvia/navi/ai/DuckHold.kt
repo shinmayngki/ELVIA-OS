@@ -7,7 +7,8 @@ class DuckHold {
     val releaseAt get() = until
     fun speech(now: Long) { speaking = true; until = now + MAX_MS }
     fun speechEnd(now: Long) { speaking = false; until = now + 600 }
-    fun effect(now: Long) { if (!speaking || now >= until) { speaking = false; until = maxOf(until, now + 1800) } }
+    /** repeats: 과속 경고음처럼 되풀이되는 소리. 다음 소리까지 이어서 줄여 둬 음악이 커졌다 작아졌다 하지 않게 */
+    fun effect(now: Long, repeats: Boolean = false) { if (!speaking || now >= until) { speaking = false; until = maxOf(until, now + if (repeats) 3000 else 1800) } }
     fun release() { speaking = false; until = 0 }
     fun holding(now: Long) = now < until
     companion object { const val MAX_MS = 15_000L }

@@ -742,7 +742,7 @@ fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 /** 주변 주유소·주차장 (경로 앞쪽 우선) — 누르면 경유지로 들름 */
 @Composable
 fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 주변 ${st.nearbyTitle}", a, m) {
-    if (st.nearby.isEmpty()) Text("가까운 ${st.nearbyTitle}을(를) 찾지 못했어요.", color = t.sb, fontSize = 17.sp)
+    if (st.nearby.isEmpty()) Text("가까운 ${elvia.navi.ai.Say.eul(st.nearbyTitle)} 찾지 못했어요.", color = t.sb, fontSize = 17.sp)
     androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(st.nearby.size) { i -> val r = st.nearby[i]
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickNearby(r) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

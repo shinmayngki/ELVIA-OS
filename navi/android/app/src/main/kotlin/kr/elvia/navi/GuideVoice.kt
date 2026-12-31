@@ -39,10 +39,11 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true }.getOrDefault(false)
 
     fun say(text: String, key: String, urgent: Boolean) {
-        val now = SystemClock.uptimeMillis(); val parts = NaviVoice.parts(text)
-        if (parts.isEmpty()) { onEnd(key); return }
+        val now = SystemClock.uptimeMillis()
+        if (text.isBlank()) { onEnd(key); return }
         items.values.removeAll { now - it.at > 60_000 }
         val net = prefs.onlineVoice && online != null && gate.allow(urgent, now) && network()
+        val parts = if (net) listOf(text) else NaviVoice.parts(text)   // 온라인은 한 번에: 문장마다 서버를 부르면 말 사이가 끊김
         if (urgent) items.clear()
         parts.forEachIndexed { i, p -> val (r, h) = NaviVoice.tone(p, i); put(Item(p, r, h, key.takeIf { i == parts.lastIndex }, net, urgent, now), urgent && i == 0) }
         if (net) watch(gate.waitMs(urgent))
