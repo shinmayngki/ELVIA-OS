@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private val st = NaviState()
     private lateinit var mapView: MapView
     private lateinit var navi: NaviMap
-    private var tts: TextToSpeech? = null
+    private var tts: TextToSpeech? = null; private var guideVoice: GuideVoice? = null
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
     @Volatile private var rerouter: Rerouter? = null
@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             } }
         })
         if (!firstRun || st.locationOk) startGps()   // 처음이면 안내 화면에서 설명한 뒤에 묻는다
-        fx = SoundFx(this); fx.enabled = prefs.effects; fx.warnVolume = prefs.warnVolume
+        fx = SoundFx(this); fx.enabled = prefs.effects; fx.duck = prefs.guideDuck; fx.warnVolume = prefs.warnVolume
         // 위치 권한을 묻는 중이면 겹쳐 묻지 않음(두 번째 요청은 무시됨) → 위치 답을 받은 뒤 물음
         if (!firstRun && st.locationOk) askNotify()
         ui.postDelayed(gpsWatch, 1000); carStart()
@@ -178,12 +178,6 @@ class MainActivity : ComponentActivity(), NaviActions {
             runCatching { java.io.File(filesDir, "device.txt").writeText(st.deviceInfo) }
         }
         tts = TextToSpeech(this) { ok -> if (ok != TextToSpeech.SUCCESS) { st.ttsWarn = "음성 엔진을 시작하지 못했어요. 화면 안내만 나와요."; return@TextToSpeech }
-            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {   // 말하는 동안만 음악을 줄임
-                override fun onStart(id: String?) { fx.speechStart() }   // 0.2.8: 앞 문장을 끊고 말할 때도 음악 줄임 유지
-                override fun onDone(id: String?) { if (tts?.isSpeaking != true) fx.speechEnd(); choiceSpoken(id) }
-                @Deprecated("") override fun onError(id: String?) { fx.speechEnd() }
-                override fun onStop(id: String?, interrupted: Boolean) { fx.speechEnd() }
-            })
             run {
             val lr = tts?.setLanguage(Locale.KOREAN) ?: TextToSpeech.LANG_NOT_SUPPORTED
             if (lr == TextToSpeech.LANG_MISSING_DATA || lr == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -192,14 +186,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             } else Log.i("ELVIA", "TTS Korean ok, engine=${tts?.defaultEngine}")
             tts?.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            tts?.setSpeechRate(prefs.speechRate)
-            // 안내 음성 고르기: 기기에 설치된 한국어 목소리 목록(인터넷이 필요한 목소리는 뒤로)
-            runCatching {
-                val vs = tts?.voices.orEmpty().filter { it.locale.language == "ko" && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
-                    .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.name }))
-                st.voices = listOf("" to "기기 기본") + vs.mapIndexed { i, v -> v.name to "목소리 ${i + 1}${if (v.isNetworkConnectionRequired) " (인터넷)" else ""}" }
-                Log.i("ELVIA", "TTS voices ko=${vs.size}")
-            }
+            tts?.let { t -> guideVoice = GuideVoice(this, t, prefs, fx) { choiceSpoken(it) }.also { v -> t.setOnUtteranceProgressListener(v) } }
             applyVoice()
         } }
 
@@ -636,7 +623,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         camChip()
         if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this); clearTrip()
-            if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 5000) }
+            if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 7000) }
         // 알림 (뒤로 가 있어도 다음 안내가 보이게)
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
         if (st.guiding && !gs.arrived && !st.arrived && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
@@ -1210,14 +1197,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 자동: 대기 중엔 파란 점, 안내 중엔 흰 원 화살표 */
     private fun carIconNow() = if (prefs.carIcon == "auto") (if (st.guiding) "loc-dot-nav" else "loc-dot") else prefs.carIcon
     private fun applyVoice() {
-        val n = prefs.voiceName; if (n.isBlank()) { runCatching { tts?.defaultVoice?.let { if (it.locale.language == "ko") tts?.voice = it } }; return }
-        runCatching { tts?.voices?.firstOrNull { it.name == n }?.let { tts?.voice = it } }
+        guideVoice?.let { it.load(); st.voices = it.choices; st.onlineVoice = it.hasOnline }
     }
-    private fun speak(text: String, id: String = text.hashCode().toString(), urgent: Boolean = false) {
+    private fun speak(raw: String, id: String = raw.hashCode().toString(), urgent: Boolean = false) {
+        val text = elvia.navi.ai.NaviVoice.soften(raw)   // 0.2.28 딱딱한 안내문을 부드러운 말로
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
-        val t = tts ?: return   // 0.2.7: 음성 엔진이 없으면 음악 소리를 줄인 채로 두지 않음
-        fx.speechStart()
-        if (t.speak(text, if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, id) != TextToSpeech.SUCCESS) fx.speechEnd()
+        guideVoice?.say(text, id, urgent)   // 음성 엔진이 없으면 음악 소리를 줄인 채로 두지 않음
     }
 
     // 버튼
@@ -1742,7 +1727,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun settingValue(key: String): String = when (key) {
         "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "carIcon" -> prefs.carIcon; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
         "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
-        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
+        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "guideDuck" -> prefs.guideDuck.toString()
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
         "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
@@ -1791,8 +1776,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             "camHigh" -> { prefs.camHigh = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "speedOver" -> { prefs.speedOver = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "textScale" -> { prefs.textScaleF = value.toFloat(); navi.textScale = prefs.textScale(); reloadMap = true }
-            "speechRate" -> { prefs.speechRate = value.toFloat(); tts?.setSpeechRate(prefs.speechRate); tts?.stop(); speak("이 빠르기로 안내할게요.") }
+            "speechRate" -> { prefs.speechRate = value.toFloat(); tts?.stop(); speak("이 빠르기로 안내할게요.") }
             "voiceName" -> { prefs.voiceName = value; applyVoice(); tts?.stop(); speak("이 목소리로 안내할게요.") }
+            "guideDuck" -> { prefs.guideDuck = value == "true"; fx.duck = prefs.guideDuck }
+            "onlineVoice" -> { prefs.onlineVoice = value == "true"; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
             "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }
@@ -1831,6 +1818,6 @@ class MainActivity : ComponentActivity(), NaviActions {
         roadExec.shutdownNow(); carLink?.stop(); carLink = null
         runCatching { unregisterReceiver(askReceiver) }; runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
-        sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
+        sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); guideVoice?.close(); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }

@@ -66,6 +66,8 @@ class Settings(ctx: Context) {
     var textScaleF: Float get() = p.getFloat("textScaleF", textScaleOld()); set(v) = p.edit().putFloat("textScaleF", v).apply()
     /** 안내 음성 이름("" = 기기 기본), 말 빠르기 0.7~1.5 */
     var voiceName: String get() = p.getString("voiceName", "") ?: ""; set(v) = p.edit().putString("voiceName", v).apply()
+    var guideDuck: Boolean get() = p.getBoolean("guideDuck", true); set(v) = p.edit().putBoolean("guideDuck", v).apply()   // 0.2.28 안내할 때 음악 줄이기
+    var onlineVoice: Boolean get() = p.getBoolean("onlineVoice", false); set(v) = p.edit().putBoolean("onlineVoice", v).apply()   // 0.2.28 온라인 고품질 음성(글이 엔진 서버로 감 → 기본 꺼짐)
     var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
     var buildings3d: Boolean get() = p.getBoolean("buildings3d", true); set(v) = p.edit().putBoolean("buildings3d", v).apply()
     var showTraffic: Boolean get() = p.getBoolean("showTraffic", true); set(v) = p.edit().putBoolean("showTraffic", v).apply()

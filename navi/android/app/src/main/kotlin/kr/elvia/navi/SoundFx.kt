@@ -32,18 +32,25 @@ class SoundFx(ctx: Context) {
     fun play(name: String) {
         if (!enabled) return
         val id = ids[name] ?: return
-        am.requestAudioFocus(focus)
+        hold.effect(now()); apply()
         pool.play(id, warnVolume, warnVolume, 1, 0, 1f)
-        // 효과음이 끝나면 음악 볼륨을 돌려줌 (전에는 앱을 닫을 때까지 음악이 작게 들렸음)
-        h.removeCallbacks(giveBack); if (!speaking) h.postDelayed(giveBack, 1800)
         Log.i("ELVIA", "SOUND $name")
     }
 
     private val h = android.os.Handler(android.os.Looper.getMainLooper())
-    private val giveBack = Runnable { if (!speaking) am.abandonAudioFocusRequest(focus) }
-    @Volatile private var speaking = false
+    private val hold = elvia.navi.ai.DuckHold(); private var held = false
+    /** 안내할 때 음악을 줄일지. 끄면 음악 소리를 건드리지 않음 */
+    var duck = true; set(v) { field = v; if (!v) { hold.release(); apply() } }
+    private fun now() = android.os.SystemClock.uptimeMillis()
+    private val giveBack = Runnable { apply() }
+    /** 메인 스레드에서만. 줄여 둘 시간이면 한 번만 요청하고, 지났으면 반드시 돌려줌 */
+    private fun apply() {
+        h.removeCallbacks(giveBack)
+        if (duck && hold.holding(now())) { if (!held) { held = true; am.requestAudioFocus(focus); Log.i("ELVIA", "MUSIC down") }; h.postAtTime(giveBack, hold.releaseAt + 20) }
+        else if (held) { held = false; am.abandonAudioFocusRequest(focus); Log.i("ELVIA", "MUSIC back") }
+    }
     /** 안내 음성이 나오는 동안 음악을 줄여 둠 (말이 끝나면 돌려줌) */
-    fun speechStart() { h.post { speaking = true; h.removeCallbacks(giveBack); am.requestAudioFocus(focus) } }
-    fun speechEnd() { h.post { speaking = false; h.removeCallbacks(giveBack); h.postDelayed(giveBack, 600) } }
-    fun release() { h.removeCallbacks(giveBack); am.abandonAudioFocusRequest(focus); pool.release() }
+    fun speechStart() { h.post { hold.speech(now()); apply() } }
+    fun speechEnd() { h.post { hold.speechEnd(now()); apply() } }
+    fun release() { hold.release(); apply(); am.abandonAudioFocusRequest(focus); pool.release() }
 }

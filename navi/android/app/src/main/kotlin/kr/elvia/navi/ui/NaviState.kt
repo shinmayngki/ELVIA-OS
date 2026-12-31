@@ -89,6 +89,7 @@ class NaviState {
     var resume by mutableStateOf("")                            // 앱이 꺼지기 전 안내하던 목적지 이름 ("이어서 안내할까요?"), 비어 있으면 안 보임
     var endAsk by mutableStateOf(false)                         // 안내 종료를 한 번 눌러 확인을 기다리는 중
     var camMuted by mutableStateOf(false)                       // 지금 카메라의 음성을 껐음
+    var onlineVoice by mutableStateOf(false)   // 음성 엔진에 온라인 한국어 목소리가 있는가
     var voices by mutableStateOf<List<Pair<String, String>>>(emptyList())   // 고를 수 있는 한국어 안내 음성 (이름, 보이는 이름)
     var settingsRev by mutableStateOf(0)                        // 설정이 바뀌면 화면 다시 그림
 }
