@@ -58,6 +58,13 @@ object NaviVoice {
         else -> 0.98f to 1.0f
     }
 
+    /** 0.2.38 목소리 느낌. calm: 순정 내비처럼 조금 낮고 고르게, bright: 조금 높고 가볍게. 크게 바꾸면 기계음이 심해져 조금만 */
+    fun feel(t: Pair<Float, Float>, feel: String): Pair<Float, Float> = when (feel) {
+        "calm" -> (1f + (t.first - 1f) / 2) * 0.97f to (1f + (t.second - 1f) / 2) * 0.96f
+        "bright" -> t.first * 1.02f to t.second * 1.04f
+        else -> t
+    }
+
     /** 1 여성, 2 남성, 0 모름. 구글 음성 엔진의 이름 규칙 */
     fun gender(name: String): Int { val n = name.lowercase()
         return if ("-x-ism" in n || "-x-kob" in n || "smtf" in n || "female" in n) 1 else if ("-x-koc" in n || "-x-kod" in n || "smtm" in n || Regex("(^|[^a-z])male").containsMatchIn(n)) 2 else 0 }

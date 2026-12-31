@@ -58,6 +58,12 @@ def slide(f0, f1, d=.2, dec=5.):
     return np.stack([s, s], 1)
 
 
+def drop(f0, f1, d=.1):
+    """물방울: 음이 빠르게 올라가며 사라짐"""
+    x = np.arange(int(SR * d)) / SR; f = f0 * (f1 / f0) ** ((x / d) ** 1.6); s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * np.minimum(x / (.16 * d), .5)) * np.exp(-3.2 * x / d); m = int(SR * .02); s[-m:] *= np.linspace(1, 0, m) ** 2
+    return np.stack([s, s], 1)
+
+
 def seq(*p):
     out = np.zeros((int(SR * max(t + len(s) / SR for t, s, *_ in p)) + 1, 2))
     for t, s, *g in p: i = int(SR * t); out[i:i + len(s)] += s * (g[0] if g else 1)
@@ -94,7 +100,9 @@ S = {
     "gps_ok": (seq((0, tone(N("D5"), .4, 7)), (.14, tone(N("A5"), .6, 5))), .16, -15, "GPS 돌아옴 — 올라가는 두 음"),
     "tunnel": (seq((0, pad([N("D4"), N("A4"), N("D5")], .9, .18, 2.5))), .20, -18, "터널 — 낮고 은은하게 번지는 화음"),
     "suggest": (seq((0, tone(N("E6"), .4, 7, air=.25)), (.15, tone(N("B5"), .7, 5, air=.25))), .18, -15, "휴게소·주유 제안 — 조용한 두 음"),
-    "mic_open": (seq((0, slide(N("D5"), N("A5"), .22))), .10, -11.5, "듣기 시작 — 살짝 올라감"),
+    "mic_a": (seq((0, tone(N("A5"), .22, 13, .005, .22, .22)), (.085, tone(N("E6"), .36, 9.5, .006, .18, .2)), (.085, pad([N("A4"), N("E5")], .36, .05, 6), .3)), .14, -12.5, "듣기 시작 1 — 맑게 톡 열리는 두 음"),
+    "mic_b": (seq((0, tone(N("D5"), .4, 9, .01, .5, .12)), (.05, tone(N("A5"), .4, 8.5, .01, .35, .12), .9), (.10, tone(N("F#6"), .38, 9, .012, .1, .08), .45), (0, pad([N("D4"), N("A4")], .45, .06, 5), .4)), .16, -13, "듣기 시작 2 — 따뜻하게 번지는 화음"),
+    "mic_c": (seq((0, drop(620, 1180, .1)), (.11, drop(830, 1660, .15), .85)), .16, -13, "듣기 시작 3 — 물방울 두 개"),
     "mic_close": (seq((0, slide(N("A5"), N("D5"), .22))), .10, -12, "듣기 끝 — 살짝 내려감"),
     "tap": (tone(N("D6"), .05, 90, .001, .2, .3), .02, -26, "버튼 — 아주 짧은 '톡'"),
 }
@@ -108,7 +116,7 @@ def limit(y, top=.89):
 if __name__ == "__main__":
     demo = []
     for name, (x, amt, db, desc) in S.items():
-        y = hp(room(x, amt, .2 if name in ("mic_open", "mic_close", "tap") else .45), 90); y *= 10 ** ((db - loud(y)) / 20); peak = np.abs(y).max()
+        y = hp(room(x, amt, .2 if name[:3] in ("mic", "tap") else .45), 90); y *= 10 ** ((db - loud(y)) / 20); peak = np.abs(y).max()
         if peak > .89: y = limit(y)
         pcm = (y * 32767).astype(np.int16); wavfile.write(OUT / f"soft_{name}.wav", SR, pcm)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(OUT / f"soft_{name}.wav"), "-c:a", "libvorbis", "-q:a", "5", str(OUT / f"soft_{name}.ogg")], check=True)

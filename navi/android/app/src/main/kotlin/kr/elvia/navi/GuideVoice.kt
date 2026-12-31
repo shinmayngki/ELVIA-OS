@@ -45,7 +45,7 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
         val net = prefs.onlineVoice && online != null && gate.allow(urgent, now) && network()
         val parts = if (net) listOf(text) else NaviVoice.parts(text)   // 온라인은 한 번에: 문장마다 서버를 부르면 말 사이가 끊김
         if (urgent) items.clear()
-        parts.forEachIndexed { i, p -> val (r, h) = NaviVoice.tone(p, i); put(Item(p, r, h, key.takeIf { i == parts.lastIndex }, net, urgent, now), urgent && i == 0) }
+        parts.forEachIndexed { i, p -> val (r, h) = NaviVoice.feel(NaviVoice.tone(p, i), prefs.voiceFeel); put(Item(p, r, h, key.takeIf { i == parts.lastIndex }, net, urgent, now), urgent && i == 0) }
         if (net) watch(gate.waitMs(urgent))
     }
     private fun put(it: Item, flush: Boolean) {

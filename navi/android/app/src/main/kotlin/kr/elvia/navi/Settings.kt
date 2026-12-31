@@ -17,6 +17,11 @@ class Settings(ctx: Context) {
     var warnVolume: Float get() = p.getFloat("warnVolume", 1f); set(v) = p.edit().putFloat("warnVolume", v).apply()
     var effects: Boolean get() = p.getBoolean("effects", true); set(v) = p.edit().putBoolean("effects", v).apply()
     var soundSet: String get() = p.getString("soundSet", "soft") ?: "soft"; set(v) = p.edit().putString("soundSet", v).apply()   // 0.2.37 soft 부드러운 소리 / classic 예전 소리
+    /** 0.2.38 상황별 알림: 말만/소리+말/소리만/끄기 */
+    fun cue(c: elvia.navi.ai.Cue): String = elvia.navi.ai.SoundPlan.mode(c, p.getString("cue_${c.key}", null))
+    fun cue(c: elvia.navi.ai.Cue, v: String) = p.edit().putString("cue_${c.key}", v).apply()
+    var micSound: String get() = p.getString("micSound", "mic_a") ?: "mic_a"; set(v) = p.edit().putString("micSound", v).apply()   // 듣기 시작음 mic_a/b/c, mic_open(예전)
+    var voiceFeel: String get() = p.getString("voiceFeel", "calm") ?: "calm"; set(v) = p.edit().putString("voiceFeel", v).apply()   // calm 순정처럼 차분하게 / normal 목소리 그대로 / bright 밝게
     var talkStyle: String get() = p.getString("talkStyle", "friendly") ?: "friendly"; set(v) = p.edit().putString("talkStyle", v).apply()   // 0.2.37 friendly 편한 말투 / plain 예전 말투
     var chimeOnly: Boolean get() = p.getBoolean("chimeOnly", false); set(v) = p.edit().putBoolean("chimeOnly", v).apply()  // 말 대신 알림음
     var cameraDistance: String get() = p.getString("cameraDistance", "normal")!!; set(v) = p.edit().putString("cameraDistance", v).apply()  // near/normal/far

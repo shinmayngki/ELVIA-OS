@@ -72,7 +72,15 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var lastAddrAt = 0L
     private lateinit var directions: kr.elvia.navi.data.NaverDirections
     private lateinit var placeSearch: kr.elvia.navi.data.NaverPlaces
-    private var lastSpeedWarn = 0L
+    private val speedCue = elvia.navi.ai.SpeedCue(); private var lastSlowSay = elvia.navi.ai.SpeedCue.FAR
+    /** 지금 안내 말이 나올 수 있는가 */
+    private fun canTalk() = prefs.guideVolume > 0f && guideVoice != null
+    /** 0.2.38 상황별로 정한 대로 소리와 말을 냄. 말이 막혀 있으면 소리로 대신함 */
+    private fun cue(c: elvia.navi.ai.Cue, sound: String, delay: Long, talk: Boolean = true, force: String? = null, say: (() -> Unit)? = null) {
+        val m = force ?: prefs.cue(c); val ok = talk && canTalk()
+        val beep = elvia.navi.ai.SoundPlan.sounds(m, ok); if (beep) fx.play(sound)
+        if (say != null && ok && elvia.navi.ai.SoundPlan.speaks(m)) { if (beep) ui.postDelayed({ say() }, delay) else say() }
+    }
     private val ui = Handler(Looper.getMainLooper())
     private var route: Route? = null
     private var guidance: GuidanceEngine? = null
@@ -170,7 +178,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             } }
         })
         if (!firstRun || st.locationOk) startGps()   // 처음이면 안내 화면에서 설명한 뒤에 묻는다
-        fx = SoundFx(this); fx.kind = prefs.soundSet; fx.enabled = prefs.effects; fx.duck = prefs.guideDuck; fx.warnVolume = prefs.warnVolume
+        fx = SoundFx(this); fx.kind = prefs.soundSet; fx.mic = prefs.micSound; fx.enabled = prefs.effects; fx.duck = prefs.guideDuck; fx.warnVolume = prefs.warnVolume
         // 위치 권한을 묻는 중이면 겹쳐 묻지 않음(두 번째 요청은 무시됨) → 위치 답을 받은 뒤 물음
         if (!firstRun && st.locationOk) askNotify()
         ui.postDelayed(gpsWatch, 1000); carStart()
@@ -421,9 +429,10 @@ class MainActivity : ComponentActivity(), NaviActions {
             // 0.2.16 같은 카메라를 네 번까지 말하던 것: 처음 한 번 + 300m 안에서 한 번. 과속 중이면 단계마다 말함
             val say = first || a.speeding || (a.stageMeters <= 300 && !camSaid)
             if (a.stageMeters <= 300) camSaid = true
-            fx.play(if (first && a.camera.schoolZone) "school_zone" else "cam_approach")      // 띵동 → 음성
             val muteSpeed = !prefs.camSpeedVoice && a.camera.limitKmh > 0 && !a.camera.signalOnly && !a.camera.schoolZone
-            if (say && !st.camMuted && !prefs.chimeOnly && !muteSpeed) ui.postDelayed({ speak(a.speech) }, if (first && a.camera.schoolZone) 1000 else 700)
+            // 0.2.38 말할 때만 알림(전에는 단계마다 소리만 따로 울렸음). '말 대신 알림음'이 켜져 있으면 소리만
+            if (say && !st.camMuted) cue(if (a.camera.schoolZone) elvia.navi.ai.Cue.SCHOOL_CAMERA else elvia.navi.ai.Cue.CAMERA, if (first && a.camera.schoolZone) "school_zone" else "cam_approach",
+                if (first && a.camera.schoolZone) 1000 else 700, talk = !muteSpeed, force = "sound".takeIf { prefs.chimeOnly }) { speak(a.speech) }
             activeCam = a.camera; activeCamDist = a.actualMeters.toDouble()
         }
         activeCam?.let { c ->
@@ -435,12 +444,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun sectionTick(events: List<elvia.navi.camera.SectionEvent>) {
         val voice = !prefs.chimeOnly && prefs.camSpeedVoice
         for (e in events) when (e) {
-            is elvia.navi.camera.SectionEvent.Enter -> { st.camMuted = false; fx.play("cam_approach")
+            is elvia.navi.camera.SectionEvent.Enter -> { st.camMuted = false
                 val len = e.section.lengthM.takeIf { it >= 1000 }?.let { ", 약 ${(it / 1000).roundToInt()}킬로미터 구간입니다." } ?: ""
                 Log.i("ELVIA", "SECTION enter ${e.section.start.id} ${e.section.limitKmh} ${e.section.lengthM.roundToInt()} m")
-                if (voice) ui.postDelayed({ speak("구간단속을 시작합니다. 제한속도 ${e.section.limitKmh}킬로미터$len") }, 700) }
-            is elvia.navi.camera.SectionEvent.Over -> if (!st.camMuted) { fx.play("section_warn")
-                if (voice) ui.postDelayed({ speak("구간 평균 속도가 약 ${e.avgKmh}킬로미터예요. 속도를 줄여 주세요.") }, 700) }
+                cue(elvia.navi.ai.Cue.SECTION, "cam_approach", 700, talk = voice) { speak("구간단속을 시작합니다. 제한속도 ${e.section.limitKmh}킬로미터$len") } }
+            is elvia.navi.camera.SectionEvent.Over -> if (!st.camMuted) {
+                cue(elvia.navi.ai.Cue.SECTION_OVER, "section_warn", 700, talk = voice) { speak("구간 평균 속도가 약 ${e.avgKmh}킬로미터예요. 속도를 줄여 주세요.") } }
             is elvia.navi.camera.SectionEvent.Exit -> { Log.i("ELVIA", "SECTION exit avg=${e.avgKmh}/${e.limitKmh}")
                 if (voice && !st.camMuted) speak("구간단속이 끝났어요. 평균 속도는 약 ${e.avgKmh}킬로미터예요."); st.camMuted = false }
             is elvia.navi.camera.SectionEvent.Left -> { Log.i("ELVIA", "SECTION left"); st.camMuted = false }
@@ -492,11 +501,11 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
         val ov = prefs.speedOver
         val over0 = if (activeCam?.schoolZone == true || zoneKind == "child" || lim == null) 0.0 else if (ov < 0) lim * -ov / 100.0 else ov.toDouble()   // 음수는 퍼센트
-        if (prefs.speedBeep && lim != null && f.speedKmh > lim + over0 + 0.5) {
-            val over = (f.speedKmh - lim) / lim
-            val gap = (1800 - over * 6000).toLong().coerceIn(500, 1800)
-            val nowMs = mono()
-            if (nowMs - lastSpeedWarn > gap) { lastSpeedWarn = nowMs; fx.play(if (over > 0.2) "speed_warn_hi" else "speed_warn") }
+        val over = if (prefs.speedBeep && lim != null && f.speedKmh > lim + over0 + 0.5) (f.speedKmh - lim) / lim else null
+        when (speedCue.step(mono(), over, prefs.cue(elvia.navi.ai.Cue.SPEED), canTalk(), lastSlowSay)) {
+            elvia.navi.ai.SpeedCue.Act.SAY -> speak("제한속도 ${lim}킬로미터. 속도를 줄이세요.")
+            elvia.navi.ai.SpeedCue.Act.BEEP -> fx.play("speed_warn"); elvia.navi.ai.SpeedCue.Act.BEEP_HI -> fx.play("speed_warn_hi")
+            elvia.navi.ai.SpeedCue.Act.NONE -> Unit
         }
     }
     /** 주의 안내: 보호구역 진입, 앞쪽 휴게소·졸음쉼터 (목적지가 있든 없든) */
@@ -510,7 +519,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 시속 80km 넘게 달리면(고속도로·고가) 근처 학교 때문에 말하지 않음
         if (z != null && entered && f.speedKmh in 10.0..80.0 && now - (spoken[z.first.id] ?: 0L) > 10 * 60_000) {
             spoken[z.first.id] = now
-            fx.play("cam_approach"); ui.postDelayed({ speak("${kr.elvia.navi.data.SafetyIndex.zoneLabel(z.first.kind)}입니다. 속도를 줄여 주세요.") }, 500)
+            cue(elvia.navi.ai.Cue.ZONE, "cam_approach", 500) { speak("${kr.elvia.navi.data.SafetyIndex.zoneLabel(z.first.kind)}입니다. 속도를 줄여 주세요.") }
         }
         if (f.speedKmh > 60) {
             val rk = buildSet { if (prefs.restServices) add("services"); if (prefs.restShelter) add("shelter") }
@@ -590,7 +599,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (prefs.guideItems == "cam" && a.instruction.sign != 4) return@forEach   // 단속 정보만: 회전 안내는 말하지 않음(화면에는 표시)
             val txt = if (!prefs.autoEnd) a.text.replace(" 안내를 종료합니다.", "") else a.text   // 자동 종료를 껐으면 '종료합니다'라고 하지 않음
             // 0.2.8: '잠시 후'·300m 회전 안내는 앞에 쌓인 긴 안내(휴게소·재탐색 등)를 끊고 바로 말함(회전을 지난 뒤에 나오지 않게)
-            if (a.stageM == 0 && a.instruction.sign != 4) { fx.play("turn_soon"); ui.postDelayed({ speak(txt, urgent = true) }, 450) } else speak(txt, urgent = a.stageM in 1..300)
+            if (a.stageM == 0 && a.instruction.sign != 4) cue(elvia.navi.ai.Cue.TURN, "turn_soon", 450) { speak(txt, urgent = true) } else speak(txt, urgent = a.stageM in 1..300)
         }
         camTick(f); safetyTick(f)
         // 화면 값
@@ -626,7 +635,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.tripProgress = (gs.progressM / r.length.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
         st.remain = "${elvia.navi.ai.Say.duration(mins)} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         camChip()
-        if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this); clearTrip()
+        if (gs.arrived && !st.arrived) { cue(elvia.navi.ai.Cue.ARRIVE, "arrive", 0); NaviService.stop(this); clearTrip()
             if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 7000) }
         // 알림 (뒤로 가 있어도 다음 안내가 보이게)
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
@@ -708,7 +717,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (prev != null && loc.hasSpeed() && kmh > 15 && dt >= 0.4 && moved < kmh / 3.6 * dt * 0.1 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, mono(), 0)
-        if (st.gpsLost) { st.gpsLost = false; if (gpsSaid) fx.play("gps_ok"); gpsSaid = false; Log.i("ELVIA", "GPS back after ${mono() - lastGpsAt} ms") }
+        if (st.gpsLost) { st.gpsLost = false; if (gpsSaid) cue(elvia.navi.ai.Cue.GPS_BACK, "gps_ok", 0) { speak("GPS가 다시 잡혔어요.") }; gpsSaid = false; Log.i("ELVIA", "GPS back after ${mono() - lastGpsAt} ms") }
         lastLocNanos = loc.elapsedRealtimeNanos
         lastGpsAt = mono(); lastFix = f; drPos = null; drSpeed = kmh; if (lastAcc in 0.1..20.0) { val n = carSpeed.samples; carSpeed.gps(kmh, android.os.SystemClock.uptimeMillis()); if (carSpeed.samples != n && carSpeed.samples % 10 == 0 || carSpeed.samples == 200 && ++carSave % 60 == 0) { prefs.carRatio = carSpeed.ratio.toFloat(); prefs.carLearned = carSpeed.samples } }; carState(); st.gpsWaiting = false; st.gpsFix = true; st.approx = false
         if (st.guiding && sim == null) tick(f, inTunnel = weak) else if (!st.guiding) freeDrive(f)
@@ -744,7 +753,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             val gap = mono() - lastGpsAt
             if (gap < 2000) return
             if (!st.gpsLost) { st.gpsLost = true; gpsSaid = false; Log.i("ELVIA", "GPS lost → dead reckoning at ${lostSpeed().roundToInt()} km/h") }
-            if (!gpsSaid && gap > 5000) { gpsSaid = true; fx.play(if (lostSpeed() > 20) "tunnel" else "gps_lost") }   // 0.2.33 2~3초씩 잠깐 끊길 때마다 소리가 나던 것
+            if (!gpsSaid && gap > 5000) { gpsSaid = true; cue(elvia.navi.ai.Cue.GPS_LOST, if (lostSpeed() > 20) "tunnel" else "gps_lost", 0) { speak("GPS가 잠깐 끊겼어요.") } }   // 0.2.33 2~3초씩 잠깐 끊길 때마다 소리가 나던 것
             val d0 = drPos ?: (progressM + lostSpeed() / 3.6 * (gap - 500) / 1000.0)   // 0.2.25 끊긴 2초 동안 간 거리도 더함(뒤로 물러나 보이던 것)
             // 0.2.8: 1분 넘으면 추정 멈춤. 0.2.16: 도로망에 터널로 적힌 구간이면 터널 끝까지(최대 10분) 이어 감 — 긴 터널에서 안내가 멈추던 것
             if (gap > 60_000 && (gap > 600_000 || !inTunnelAt(r, d0))) return
@@ -1182,7 +1191,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return; val gen = ++routeGen
             Log.i("ELVIA", "REROUTE trigger off=${gs.offRouteM.roundToInt()} m otherRoad=$lastOther")
             val quietFail = now - rerouteFailAt < 60_000   // 0.2.32 길 자료가 없는 곳에서 8초마다 같은 말을 되풀이하지 않게
-            if (!quietFail) fx.play("reroute")
+            if (!quietFail) cue(elvia.navi.ai.Cue.REROUTE, "reroute", 0)
             Thread {
                 val t = mono()
                 val via = viaPoint
@@ -1196,7 +1205,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                     Log.i("ELVIA", "REROUTE done in $ms ms: ${nr.length.roundToInt()} m, ${nr.instructions.size} instructions")
                     rerouteFailAt = 0L; val nl = nr; val eng = GuidanceEngine(nl); wrongSince = 0L; route = nl; guidance = eng; progressM = 0.0; drPos = null; sim?.follow(nl)
                     navi.setRoute(emptyList(), nl.coords); setTraffic(nl, online?.traffic ?: emptyList())
-                    speak("경로를 다시 찾았습니다.")
+                    if (elvia.navi.ai.SoundPlan.speaks(prefs.cue(elvia.navi.ai.Cue.REROUTE))) speak("경로를 다시 찾았습니다.")
                     // 새 경로를 먼저 보여 주고, 시간이 걸리는 제한속도 붙이기는 뒤에서 채움
                     if (online != null) Thread { runCatching { eng.limits = rr.annotateLimits(nl) } }.apply { isDaemon = true }.start()
                 }
@@ -1247,7 +1256,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     private fun speak(raw: String, id: String = raw.hashCode().toString(), urgent: Boolean = false) {
         val text = elvia.navi.ai.NaviVoice.soften(raw).let { if (prefs.talkStyle == "friendly") elvia.navi.ai.NaviVoice.friendly(it) else it }   // 0.2.28 딱딱한 안내문을 부드러운 말로 · 0.2.37 편한 말투
-        Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text
+        Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text; if ("줄여 주세요" in text) lastSlowSay = mono()
         if (prefs.guideVolume <= 0f) { if (id == choiceUtterance) choiceSpoken(id); return }   // 0.2.31 음소거면 음악 소리도 줄이지 않음
         if (guideVoice == null && ttsBusy && id != choiceUtterance) ttsKeep(text)   // 엔진을 켜는 중이면 준비되자마자 읽음
         guideVoice?.say(text, id, urgent)   // 음성 엔진이 없으면 음악 소리를 줄인 채로 두지 않음
@@ -1524,8 +1533,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         wakeStop(); runCatching { wakeRec?.destroy() }; wakeRec = null   // 0.2.7: 호출 인식기를 완전히 놓은 뒤 명령을 들음(겹치면 '사용 중(8)' 오류)
         if (st.voice != 0 || voiceChoose != null) return
         Log.i("ELVIA", "WAKE 코코 rest='$rest'")
-        if (voiceCommand(rest)) { fx.play("mic_open") }
-        else if (VoiceDest.parse(rest).isNotEmpty()) { fx.play("mic_open"); tts?.stop(); destHeard(rest) }
+        if (voiceCommand(rest)) cue(elvia.navi.ai.Cue.MIC, "mic_open", 0)
+        else if (VoiceDest.parse(rest).isNotEmpty()) { cue(elvia.navi.ai.Cue.MIC, "mic_open", 0); tts?.stop(); destHeard(rest) }
         else { st.voice = 1; st.voiceText = "무엇을 도와드릴까요?"; st.voiceSub = "목적지를 말씀해 주세요"; ui.postDelayed({ if (st.voice == 1) { st.voice = 0; mic() } }, 250) }
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
@@ -1535,7 +1544,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (assistantInstalled) runCatching {   // 이 앱이 직접 듣는 동안 비서 호출어 듣기를 잠깐 쉬게 함
             sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L).let { Seal.sign(this, it) })
         }
-        fx.play("mic_open")
+        cue(elvia.navi.ai.Cue.MIC, "mic_open", 0)
         ui.removeCallbacks(hideVoice)
         st.voice = 1
         if (asking.isNotEmpty()) { st.voiceText = asking; st.voiceSub = "맞으면 ‘응’, 아니면 ‘아니’라고 말씀해 주세요" }
@@ -1802,13 +1811,15 @@ class MainActivity : ComponentActivity(), NaviActions {
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
+        "micSound" -> prefs.micSound; "voiceFeel" -> prefs.voiceFeel
         "soundSet" -> prefs.soundSet; "talkStyle" -> prefs.talkStyle
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString(); "laneGuide" -> prefs.laneGuide.toString()
         "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "cocoSelf" -> prefs.cocoSelf.toString(); "cocoStatus" -> elvia.navi.ai.CocoPolicy.status(prefs.naviWake, prefs.cocoSelf, assistantOn(), assistantCoco()); "panelAlpha" -> prefs.panelAlpha
-        else -> ""
+        else -> if (key.startsWith("cue_")) elvia.navi.ai.Cue.of(key.drop(4))?.let { prefs.cue(it) } ?: "" else ""
     }
     override fun setting(key: String, value: String) {
         var reloadMap = false
+        if (key.startsWith("cue_")) elvia.navi.ai.Cue.of(key.drop(4))?.let { prefs.cue(it, value) }
         when (key) {
             "theme" -> { prefs.theme = value; themeName = value; reloadMap = true }
             "routeColor" -> { prefs.routeColor = value; navi.routeColor = value; reloadMap = true }
@@ -1851,6 +1862,8 @@ class MainActivity : ComponentActivity(), NaviActions {
             "onlineVoice" -> { prefs.onlineVoice = value == "true"; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
             "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
+            "micSound" -> { prefs.micSound = value; fx.mic = value; fx.play("mic_open") }
+            "voiceFeel" -> { prefs.voiceFeel = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "soundSet" -> { prefs.soundSet = value; fx.sample(value) }
             "talkStyle" -> { prefs.talkStyle = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }

@@ -26,20 +26,22 @@ class SoundFx(ctx: Context) {
     private val ctx = ctx.applicationContext; private var sampleId = 0
     var kind = ""; set(v) { if (field == v) return; field = v; load() }
     init { pool.setOnLoadCompleteListener { _, id, ok -> if (ok == 0 && id == sampleId) h.post { sampleId = 0; play("cam_approach") } } }
+    /** 듣기 시작음. 소리 묶음과 상관없이 따로 고름 */
+    var mic = "mic_a"
     /** 소리 묶음을 바꾸고 다 읽히면 한 번 들려줌 */
     fun sample(v: String) { if (kind == v) play("cam_approach") else { kind = v; sampleId = ids["cam_approach"] ?: 0 } }
     private fun load() {
         ids.values.forEach { pool.unload(it) }; ids.clear()
         for (n in listOf("cam_approach", "speed_warn", "speed_warn_hi", "section_warn", "school_zone", "hazard", "turn_soon",
-            "reroute", "arrive", "gps_lost", "gps_ok", "tunnel", "suggest", "mic_open", "mic_close", "tap")) {
-            val res = (if (kind == "soft") ctx.resources.getIdentifier("soft_$n", "raw", ctx.packageName) else 0).takeIf { it != 0 } ?: ctx.resources.getIdentifier(n, "raw", ctx.packageName)
+            "reroute", "arrive", "gps_lost", "gps_ok", "tunnel", "suggest", "mic_open") + MICS) {
+            val res = (if (kind == "soft" || n in MICS) ctx.resources.getIdentifier("soft_$n", "raw", ctx.packageName) else 0).takeIf { it != 0 } ?: ctx.resources.getIdentifier(n, "raw", ctx.packageName)
             if (res != 0) ids[n] = pool.load(ctx, res, 1)
         }
     }
 
     fun play(name: String) {
         if (!enabled) return
-        val id = ids[name] ?: return
+        val id = ids[if (name == "mic_open") mic else name] ?: return
         if (warnVolume > 0f) { hold.effect(now(), name.startsWith("speed_warn")); apply() }   // 소리를 0으로 해 뒀으면 음악도 건드리지 않음
         pool.play(id, warnVolume, warnVolume, 1, 0, 1f)
         Log.i("ELVIA", "SOUND $name")
@@ -60,4 +62,5 @@ class SoundFx(ctx: Context) {
     fun speechStart() { h.post { hold.speech(now()); apply() } }
     fun speechEnd() { h.post { hold.speechEnd(now()); apply() } }
     fun release() { hold.release(); apply(); am.abandonAudioFocusRequest(focus); pool.release() }
+    private companion object { val MICS = listOf("mic_a", "mic_b", "mic_c") }
 }
