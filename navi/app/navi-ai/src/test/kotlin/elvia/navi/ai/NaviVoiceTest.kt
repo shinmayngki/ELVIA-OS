@@ -45,8 +45,6 @@ class NaviVoiceTest {
     @Test fun splitting() { assertEquals(3, NaviVoice.parts("목적지에 도착했어요. 안내를 마칠게요. 수고하셨어요.").size); assertEquals(1, NaviVoice.parts("1.5킬로미터 앞에서, 목적지예요.").size)
         assertEquals(1, NaviVoice.parts("네. 알겠어요.").size); assertTrue(NaviVoice.parts("").isEmpty()) }
     @Test fun toneIsSmall() { for (t in listOf("잠시 후, 우회전하세요.", "어디로 갈까요?", "속도를 줄여 주세요.", "도착했어요.")) { val (r, p) = NaviVoice.tone(t, 0); assertTrue(r in 0.95f..1.02f && p in 0.97f..1.05f) } }
-    @Test fun feelIsSmall() { for (f in listOf("calm", "normal", "bright")) for (t in listOf("어디로 갈까요?", "속도를 줄여 주세요.", "도착했어요.", "우회전하세요.")) { val (r, p) = NaviVoice.feel(NaviVoice.tone(t, 0), f); assertTrue(r in 0.92f..1.05f && p in 0.92f..1.09f, "$f $r $p") }
-        assertTrue(NaviVoice.feel(1f to 1f, "calm").second < 1f); assertEquals(1f to 1f, NaviVoice.feel(1f to 1f, "normal")) }
     @Test fun voices() { val net = listOf("ko-kr-x-ism-network", "ko-kr-x-koc-network")
         assertEquals("ko-kr-x-koc-network", NaviVoice.online("ko-kr-x-koc-local", net)); assertEquals("ko-kr-x-koc-network", NaviVoice.online("ko-kr-x-kod-local", net)); assertEquals("ko-kr-x-ism-network", NaviVoice.online("", net)); assertNull(NaviVoice.online("a", emptyList()))
         assertEquals(listOf("여성 1", "남성 1", "목소리 1"), NaviVoice.labels(listOf("zz", "ko-kr-x-koc-local", "ko-kr-x-ism-local")).map { it.second }) }

@@ -861,7 +861,8 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     if (st.onlineVoice) Toggle("더 자연스러운 온라인 음성", "onlineVoice", "기계음이 덜해요. 켜면 도로·목적지 이름이 든 안내 글을 음성 엔진(구글 등) 서버로 보내 음성으로 바꿔요. 늦거나 끊기면 바로 기기 음성으로 말해요")
                     else Text("온라인 음성: 지금 음성 엔진에는 없어요. ‘Google 음성 인식 및 합성’을 기본 엔진으로 고르면 쓸 수 있어요.", color = t.sb, fontSize = 15.sp)
                     Seg("안내 말투", "talkStyle", listOf("friendly" to "편하게", "plain" to "예전처럼"), "거리와 방향은 같고 말투만 달라요")
-                    Seg("목소리 느낌", "voiceFeel", listOf("calm" to "차분하게", "normal" to "그대로", "bright" to "밝게"), "‘차분하게’는 순정 내비처럼 낮고 고른 톤이에요. 누르면 들려줘요")
+                    Choice("목소리 느낌", "voiceFeel", elvia.navi.ai.VoiceMood.choices)
+                    Text("누르면 바로 들려줘요. 곧 회전할 때와 속도를 줄여야 할 때는 어떤 느낌이든 느려지지 않아요.", color = t.sb, fontSize = 15.sp)
                     Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
                     Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
                     Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)

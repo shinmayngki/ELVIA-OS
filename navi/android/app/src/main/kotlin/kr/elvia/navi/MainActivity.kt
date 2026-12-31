@@ -1362,11 +1362,18 @@ class MainActivity : ComponentActivity(), NaviActions {
         search(dest)
     }
 
+    /** 0.2.39 목소리 느낌을 바꾸고 어울리는 기기 목소리를 고름 */
+    private fun mood(key: String) {
+        prefs.voiceFeel = key
+        elvia.navi.ai.VoiceMood.of(key)?.let { m -> val names = st.voices.map { it.first }.filter { it.isNotEmpty() }; prefs.voiceName = elvia.navi.ai.NaviVoice.forMood(m, names, prefs.voiceName) }
+        applyVoice()
+    }
     /**
      * 0.2.8: '집으로 가자', '회사 가자', '안내 종료해 줘'는 장소 검색이 아니라 바로 실행(전에는 '집'을 검색하거나 '안내 종료'를 장소로 찾음).
      * 이미 들어 있는 한국어 명령 해석기(IntentParser)를 먼저 쓰고, 해당 없으면 기존 목적지 검색.
      */
     private fun voiceCommand(heard: String): Boolean {
+        elvia.navi.ai.VoiceMood.heard(heard)?.let { m -> mood(m.key); st.settingsRev++; val t = "네, ${m.label} 안내할게요."; voiceSay(t, "“$heard”", 3500); speak(t); return true }
         driveSay(heard)?.let { voiceSay(it, "“$heard”", 4500); speak(it); return true }
         val cmd = runCatching { elvia.navi.ai.IntentParser.parse(heard) }.getOrNull() ?: return false
         when (cmd) {
@@ -1863,7 +1870,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
             "micSound" -> { prefs.micSound = value; fx.mic = value; fx.play("mic_open") }
-            "voiceFeel" -> { prefs.voiceFeel = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
+            "voiceFeel" -> { mood(value); tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "soundSet" -> { prefs.soundSet = value; fx.sample(value) }
             "talkStyle" -> { prefs.talkStyle = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }

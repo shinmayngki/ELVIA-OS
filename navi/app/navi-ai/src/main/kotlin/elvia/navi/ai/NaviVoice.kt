@@ -58,11 +58,14 @@ object NaviVoice {
         else -> 0.98f to 1.0f
     }
 
-    /** 0.2.38 목소리 느낌. calm: 순정 내비처럼 조금 낮고 고르게, bright: 조금 높고 가볍게. 크게 바꾸면 기계음이 심해져 조금만 */
-    fun feel(t: Pair<Float, Float>, feel: String): Pair<Float, Float> = when (feel) {
-        "calm" -> (1f + (t.first - 1f) / 2) * 0.97f to (1f + (t.second - 1f) / 2) * 0.96f
-        "bright" -> t.first * 1.02f to t.second * 1.04f
-        else -> t
+    /** 목소리 느낌 적용. "bright"는 0.2.38에서 고른 값, 모르는 값은 목소리 그대로 */
+    fun feel(t: Pair<Float, Float>, feel: String, quick: Boolean = false): Pair<Float, Float> =
+        VoiceMood.of(feel)?.apply(t, quick) ?: if (feel == "bright") t.first * 1.02f to t.second * 1.04f else t
+
+    /** 느낌에 맞는 기기 목소리. 여성이 둘이면 나눠 쓰고, 남성을 고른 사람은 그대로 */
+    fun forMood(m: VoiceMood, names: List<String>, current: String): String {
+        val women = labels(names).map { it.first }.filter { gender(it) == 1 }
+        return if (gender(current) == 2 || women.isEmpty()) current else women[if (m.second && women.size > 1) 1 else 0]
     }
 
     /** 1 여성, 2 남성, 0 모름. 구글 음성 엔진의 이름 규칙 */
