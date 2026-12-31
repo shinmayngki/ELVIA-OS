@@ -53,7 +53,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     // 상단 상태바·하단 독은 ELVIA OS(시스템)가 그린다 → 앱은 지도 화면만 (디자인 좌표에서 위 56, 아래 80 을 뺀 위치)
     CompositionLocalProvider(LocalPanelAlpha provides st.panelAlpha) {
     Box(Modifier.fillMaxSize().background(t.bg).systemBarsPadding()) {
-        val gap = dockGap(st.dockGap)   // 지도는 끝까지 채우고 버튼·막대만 독 위로 올림
+        val gap = dockGap(st, st.dockGap)   // 지도는 끝까지 채우고 버튼·막대만 독 위로 올림
         AndroidView({ mapView }, Modifier.fillMaxSize())
         // 0.2.8: 지도 저작자 표시(OpenStreetMap ODbL 필수). 지도 기본 표시를 꺼 두었으므로 직접 작게 보여 줌
         Text("© OpenStreetMap contributors", color = Color(0x99888888), fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp + gap))
@@ -61,11 +61,11 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         val frame = LocalFrame.current
         // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
         val port = LocalPortrait.current
-        val bottomY = if (port) (-118).dp else (-20).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
+        val bottomY = if (port) (-118).dp else (-12).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
         // 0.2.17 아래 가운데 막대: 왼쪽 빠른 메뉴(안전운전이면 마이크)와 오른쪽 지도 버튼 사이에 꼭 맞춤
         val barL = if (st.guiding) 452f else 116f; val room = frame.width - barL - 104f
         val barAt = if (port) Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width(minOf(620f, frame.width - 40f).dp)
-            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, (-20).dp).width(minOf(620f, room).dp)
+            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, (-12).dp).width(minOf(620f, room).dp)
         val low = frame.height < (if (port) 1060f else 625f)                 // 낮은 화면: 속도 표시를 가로로 눕힘(마이크와 겹치지 않게)
         val chipX = if (low) 196.dp else 112.dp
         if (st.guiding) {
@@ -119,9 +119,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-290).dp else (-202).dp)
         // 듣는 동안(voice 1)이나 검색 창이 열린 동안에는 잠깐 숨겼다가 다시 보여 줌 → 창끼리 겹치지 않음
         val low3 = !panel && st.voice != 1
-        Fade(st.nearbyTitle.isNotBlank() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-20).dp)) { NearbyPanel(st, t, actions, Modifier) }
+        Fade(st.nearbyTitle.isNotBlank() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-12).dp)) { NearbyPanel(st, t, actions, Modifier) }
         // 0.2.17: 경로 선택 창은 빠른 메뉴 오른쪽 ~ 지도 버튼 왼쪽 사이 (전에는 좁은 화면에서 카메라·보호구역 표시를 덮었음). 넘치는 카드는 옆으로 넘김
-        Fade(st.routeOptions.isNotEmpty() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-20).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
+        Fade(st.routeOptions.isNotEmpty() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-12).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0 && !st.rerouting) Row((if (panel && !port) Modifier.offset(568.dp, 132.dp) else Modifier.align(Alignment.TopCenter).offset(y = bannerY)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -141,7 +141,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
-        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-108).dp else (-20).dp
+        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-100).dp else (-12).dp
         Fade(st.voice == 1 || (st.voice != 0 && (panel || (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()))), Modifier.align(Alignment.BottomStart).offset(if (low && !port && st.guiding) barL.dp else 108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
@@ -160,7 +160,7 @@ private const val PORT_PANEL_Y = 226f
 
 /** 0.2.25 앱 위에 떠서 아래를 덮는 독을 피할 높이. 창 위치가 바뀌면(분할↔전체) 다시 잰다 */
 @Composable
-private fun dockGap(setting: String): androidx.compose.ui.unit.Dp {
+private fun dockGap(st: NaviState, setting: String): androidx.compose.ui.unit.Dp {
     val view = androidx.compose.ui.platform.LocalView.current
     val d = androidx.compose.ui.platform.LocalDensity.current
     var win by remember { mutableStateOf(android.graphics.Rect()) }
@@ -176,7 +176,7 @@ private fun dockGap(setting: String): androidx.compose.ui.unit.Dp {
     }
     val real = remember(win) { android.graphics.Point().also { @Suppress("DEPRECATION") view.display?.getRealSize(it) } }
     val bars = WindowInsets.systemBars
-    return with(d) { elvia.navi.ai.DockGap.px(setting, real.x, real.y, win.bottom, bars.getBottom(d)).toDp() }
+    return with(d) { elvia.navi.ai.DockGap.px(setting, real.y, win.bottom, bars.getBottom(d)).also { st.dockPx = it }.toDp() }
 }
 
 /** 창이 갑자기 뜨고 사라지지 않게: 짧은 페이드 + 살짝 커지며 등장 */
@@ -910,7 +910,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Seg("화면 글자와 버튼 크기", "uiScale", listOf("1.0" to "보통", "1.15" to "크게", "1.25" to "아주 크게"), "지도 위 글자·버튼·창을 함께 키워요. 가로로 긴 화면에서는 ‘크게’까지만 커져요")
                     Toggle("차량 속도 함께 쓰기", "carSpeed", st.carSpeed)
                     Toggle("상단바 숨기기", "hideBar", "전체화면에서 시계·배터리 줄을 감춰요. 위에서 쓸어내리면 잠깐 보여요")
-                    Seg("화면 아래 여백", "dockGap", listOf("auto" to "자동", "0" to "없음", "0.08" to "조금", "0.1" to "보통", "0.13" to "많이"), "전체화면에서 아래 막대가 마이크나 버튼을 가리면 늘려 주세요. 분할 화면에는 적용하지 않아요")
+                    Seg("화면 아래 여백", "dockGap", listOf("auto" to "없음", "0.08" to "조금", "0.1" to "보통", "0.13" to "많이"), "전체화면에서 아래 막대가 마이크나 버튼을 가리면 늘려 주세요. 분할 화면에는 적용하지 않아요")
                     Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)
                     Toggle("경로선에 교통정보 색상 표시", "showTraffic", "서행 주황 · 정체 빨강 (네이버 지도 키가 있을 때)")
                     Toggle("속도에 맞춰 지도 배율 조절", "autoZoom", "빠르면 넓게, 회전 앞에서는 가깝게")

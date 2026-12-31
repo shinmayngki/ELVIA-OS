@@ -296,6 +296,8 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
 
     /** animMs>0: 버튼으로 시점을 바꿀 때 부드럽게 이동(주행 중 GPS 갱신은 0 = 즉시) */
     private val CHUNK = 200
+    /** 아래로 비운 높이(px). 차가 아래 막대에 가리지 않게 */
+    var bottomGap: () -> Int = { 0 }
     private var carPos: LatLon? = null; private var carB = 0.0; private var turnAt = 0L
     /** frame: 주행 중 매 장면. 버튼으로 시점을 옮기는 동안([holdUntil])에는 카메라를 건드리지 않아 전환이 끊기지 않음 */
     fun follow(pos: LatLon, bearing: Double, animMs: Int = 0, frame: Boolean = false) {
@@ -320,7 +322,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         // 지도 영역 안에서 차 위치: 가로 720/1280, 세로 0.76 (확정 디자인 Map 기준, 창 비율 그대로)
         // 0.2.12 세로 화면: 가로 가운데, 세로 0.72 (아래 막대·빠른 메뉴가 두 줄로 쌓여 더 높음)
         val port = h > w * 1.1
-        val left = (2 * (if (port) 0.5 else 0.5625) * w - w).coerceAtLeast(0.0); val top = (2 * (if (port) 0.72 else 0.76) * h - h).coerceAtLeast(0.0)
+        val left = (2 * (if (port) 0.5 else 0.5625) * w - w).coerceAtLeast(0.0); val top = (2 * (if (port) 0.72 else 0.76) * (h - bottomGap()) - h).coerceAtLeast(0.0)
         val cam = CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
             .zoom(zoom + zoomNow).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build())
         if (animMs > 0) { holdUntil = now + animMs; m.easeCamera(cam, animMs) } else m.moveCamera(cam)

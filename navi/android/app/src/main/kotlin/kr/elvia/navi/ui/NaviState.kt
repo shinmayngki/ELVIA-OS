@@ -37,6 +37,7 @@ class NaviState {
     var northUp by mutableStateOf(false)
     var showLimit by mutableStateOf(true)
     var panelAlpha by mutableStateOf(0.7f)        // 지도 위 창 불투명도(설정: 창 투명도)
+    @Volatile var dockPx = 0                      // 아래로 비운 높이(px): 지도에서 차 위치도 그만큼 올림
     var dockGap by mutableStateOf("auto")         // 아래 독 여백(설정: 화면 아래 여백)
     var uiScale by mutableStateOf(1.15f)          // 글자·버튼 크기(설정: 화면 글자와 버튼 크기)
     var lastSpeech by mutableStateOf("")
