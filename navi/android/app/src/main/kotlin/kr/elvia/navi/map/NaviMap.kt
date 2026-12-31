@@ -49,12 +49,24 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var failListener = false
     /** 건물 입체(3D 모드 + 설정 켬일 때만 보임) */
     var buildings = true
-    fun showBuildings(on: Boolean) { buildings = on; style?.let { applyBuildings(it) } }
+    fun showBuildings(on: Boolean) { buildings = on; style?.let { applyBuildings(it); applyStores(it) } }
     /** 입체 건물을 끄면 평면 건물을 주행 배율(15 이상)까지 보여 줌 — 전에는 건물이 아예 사라졌음 */
     private fun applyBuildings(s: Style) = runCatching {
         s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE))
         s.getLayer("building-flat")?.setMaxZoom(if (buildings) 15f else 24f)
     }
+
+    /** 가게 이름을 얼마나 보여 줄지 (설정 + 속도). 지도를 다시 부르지 않고 바로 바뀜 */
+    var storeLevel = "normal"; private set
+    private var storeFast = false
+    fun showStores(level: String) { storeLevel = level; style?.let { applyStores(it) } }
+    fun storeSpeed(kmh: Double) { val f = elvia.navi.ai.StoreLabels.fast(kmh, storeFast); if (f != storeFast) { storeFast = f; style?.let { applyStores(it) } } }
+    private fun applyStores(s: Style) = runCatching {
+        s.getLayer("store-poi")?.minZoom = elvia.navi.ai.StoreLabels.chainZoom(storeLevel).toFloat()
+        val all = elvia.navi.ai.StoreLabels.allZoom(storeLevel, storeFast, tilt < 1)   // 2D는 기울기 0
+        s.getLayer("store-more")?.let { l -> if (all != null) l.minZoom = all.toFloat()
+            l.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (all != null) Property.VISIBLE else Property.NONE)) }
+    }.onFailure { Log.w("ELVIA", "stores: $it") }
 
     fun load(themeKey: String, onReady: () -> Unit) {
         if (!failListener) { failListener = true; view.addOnDidFailLoadingMapListener { e -> Log.e("ELVIA", "map load failed: $e") } }   // 한 번만 등록
@@ -80,7 +92,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
-                applyBuildings(s)
+                applyBuildings(s); applyStores(s)
                 fun col(k: String, d: String): String {
                     if (routeColor.isNotBlank() && k == "line") return routeColor
                     if (routeColor.isNotBlank() && k == "case") return darker(routeColor)
@@ -94,7 +106,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 val wc = org.maplibre.android.style.expressions.Expression.interpolate(
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
                     org.maplibre.android.style.expressions.Expression.stop(12, 8f), org.maplibre.android.style.expressions.Expression.stop(18, 26f))
-                fun add(l: Layer) { if (s.getLayer("road-name") != null) s.addLayerBelow(l, "road-name") else s.addLayer(l) }
+                fun add(l: Layer) { val under = listOf("store-more", "road-name").firstOrNull { s.getLayer(it) != null }; if (under != null) s.addLayerBelow(l, under) else s.addLayer(l) }
                 add(LineLayer("route-done", "route-done").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-done-far", "route-done-far").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-case", "route").withProperties(lineColor(col("case", "#109468")), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))

@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         mapView = MapView(this, org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(this).localIdeographFontFamilyEnabled(true).localIdeographFontFamily("sans-serif")); mapView.onCreate(b)
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir, assets).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
-        navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = carIconNow(); navi.carSize = prefs.carIconSize; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
+        navi.showStores(prefs.storeLevel); navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = carIconNow(); navi.carSize = prefs.carIconSize; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         navi.onGesture = { if (st.preview.isNotBlank()) st.previewLeft = 0 }   // 지도를 살펴보면 자동 출발을 멈춤
@@ -561,6 +561,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 보호구역이라 30으로 '가정'한 값으로는 경고음을 울리지 않음 (학교 옆 큰길에서 계속 울렸음). 표시만 함
         speedBeep(f, warnLimit(null))
         val now = mono()
+        navi.storeSpeed(f.speedKmh)
         if (prefs.autoZoom) navi.zoomAim = speedZoom(f.speedKmh, null) else navi.zoomAim = 0.0
         followAgain(f, 20_000)
         // 0.2.16 목적지 없이 달릴 때도 다른 앱을 띄우면 카메라 안내가 끊기지 않게
@@ -581,6 +582,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 방향은 실제로 달리며 얻었을 때만 넘김 (정차·출발 직후의 엉뚱한 방향으로 판단하지 않게)
         val (gs, anns) = g.update(f.pos, f.speedKmh, if (sim != null || inTunnel || lastGoodHeading >= 0) f.headingDeg else Double.NaN)
         onRouteNow = gs.offRouteM < 30 && !gs.wrongWay
+        navi.storeSpeed(f.speedKmh)
         if (prefs.autoZoom) navi.zoomAim = speedZoom(f.speedKmh, gs.next?.let { gs.distanceToNextM }) else navi.zoomAim = 0.0
         followAgain(f, 10_000)
         progressM = gs.progressM; curPos = f.pos; keepTrip()
@@ -1794,7 +1796,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
         "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "guideDuck" -> prefs.guideDuck.toString()
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
-        "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
+        "storeLevel" -> prefs.storeLevel; "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
         "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> if (prefs.dockGap == "0") "auto" else prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
         "zoneChild" -> prefs.zoneChild.toString(); "zoneSenior" -> prefs.zoneSenior.toString(); "restServices" -> prefs.restServices.toString(); "restShelter" -> prefs.restShelter.toString()
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
@@ -1814,6 +1816,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             // 지도 뷰모드: 3D / 2D / 정북 고정(2D + 북쪽 위)
             "viewMode" -> { prefs.northUp = value == "north"; prefs.mode3d = value == "3d"; st.mode3d = prefs.mode3d; st.northUp = prefs.northUp; navi.northUp = prefs.northUp
                 applyMode(); navi.recenter(); st.following = true }
+            "storeLevel" -> { prefs.storeLevel = value; navi.showStores(value) }
             "buildings3d" -> { prefs.buildings3d = value == "true"; applyMode() }
             "showTraffic" -> { prefs.showTraffic = value == "true"; lastTraffic?.let { (r, segs) -> if (r === route) navi.setTraffic(r, if (prefs.showTraffic) segs else emptyList()) } }
             "guideItems" -> prefs.guideItems = value

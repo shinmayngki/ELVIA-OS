@@ -304,6 +304,15 @@ def style(theme, mode="3d"):
          "filter": ["==", ["geometry-type"], "LineString"],
          "layout": {"text-field": NAME, "text-font": FONT, "text-size": 12, "symbol-placement": "line"},
          "paint": {"text-color": t["water_label"], "text-halo-color": t["halo"], "text-halo-width": 1.2}},
+        # 일반 가게: 도로 이름·체인점보다 아래라 자리가 모자라면 양보. 배율 조건은 filter의 ["zoom"]이 정수로만 계산되어 minzoom으로 둠.
+        # 얼마나 보일지는 앱이 설정·속도에 맞춰 바꿈 (StoreLabels.kt)
+        {"id": "store-more", "type": "symbol", "source": "stores", "source-layer": "stores", "minzoom": 16.2,
+         "filter": ["all", ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]], [">", ["get", "rank"], 4]],
+         "layout": {"icon-image": STORE_ICON, "icon-size": z(16, 0.8, 18, 1.0),
+                    "text-field": STORE_NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
+                    "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
+                    "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
+         "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
         {"id": "road-name", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
          "minzoom": 13, "filter": ["!", cls("rail", "transit", "path", "service", "track")],
          "layout": {"text-field": NAME, "text-font": FONT, "symbol-placement": "line",
@@ -322,8 +331,8 @@ def style(theme, mode="3d"):
            "paint": {"text-color": "#FFFFFF"}}
           for kind, klass, minz, off, spacing in (("mw", "motorway", 7, [0, 0.18], 450),
                                                   ("nr", "trunk", 9, [0, 0.05], 550))],
-        # 상가정보 가게 (카페·음식점·편의점·병원·약국·숙박): 프랜차이즈(rank 낮음) 먼저
-        {"id": "store-poi", "type": "symbol", "source": "stores", "source-layer": "stores", "minzoom": 16.3,
+        # 상가정보 가게 (카페·음식점·편의점·병원·약국·숙박): 유명 체인점(rank 4 이하). 일반 가게는 store-more
+        {"id": "store-poi", "type": "symbol", "source": "stores", "source-layer": "stores", "minzoom": 15.2,
          "filter": ["all", ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]], ["<=", ["get", "rank"], 4]],
          "layout": {"icon-image": STORE_ICON, "icon-size": z(16, 0.8, 18, 1.0),
                     "text-field": STORE_NAME, "text-font": FONT, "text-size": 11.5, "text-max-width": 8,
@@ -384,11 +393,9 @@ def style(theme, mode="3d"):
                 l["layout"]["icon-size"] = z(15, 0.9, 18, 1.15)
             if l["id"] == "road-name":
                 l["layout"]["text-size"] = z(13, 11.5, 17, 15, 18, 16)
-            if l["id"] == "store-poi":
-                l["minzoom"] = 15.6
-                l["filter"] = ["!", ["in", ["get", "icon"], ["literal", ["poi-fuel", "poi-charging"]]]]
-                l["layout"]["text-size"] = z(15.6, 12, 18, 15)
-                l["layout"]["icon-size"] = z(15.6, 0.85, 18, 1.15)
+            if l["id"] in ("store-poi", "store-more"):
+                l["layout"]["text-size"] = z(15.2, 12, 18, 15)
+                l["layout"]["icon-size"] = z(15.2, 0.85, 18, 1.15)
     return {
         "version": 8,
         "name": f"ELVIA {DESIGN_THEMES.get(theme.rsplit('-', 1)[0], '블루')} {'Day' if light else 'Night'}",

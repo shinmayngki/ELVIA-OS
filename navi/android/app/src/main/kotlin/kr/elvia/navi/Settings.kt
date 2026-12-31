@@ -69,6 +69,8 @@ class Settings(ctx: Context) {
     var guideDuck: Boolean get() = p.getBoolean("guideDuck", true); set(v) = p.edit().putBoolean("guideDuck", v).apply()   // 0.2.28 안내할 때 음악 줄이기
     var onlineVoice: Boolean get() = p.getBoolean("onlineVoice", false); set(v) = p.edit().putBoolean("onlineVoice", v).apply()   // 0.2.28 온라인 고품질 음성(글이 엔진 서버로 감 → 기본 꺼짐)
     var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
+    /** 가게 이름 표시: many / normal / few */
+    var storeLevel: String get() = p.getString("storeLevel", "normal")!!; set(v) = p.edit().putString("storeLevel", v).apply()
     var buildings3d: Boolean get() = p.getBoolean("buildings3d", true); set(v) = p.edit().putBoolean("buildings3d", v).apply()
     var showTraffic: Boolean get() = p.getBoolean("showTraffic", true); set(v) = p.edit().putBoolean("showTraffic", v).apply()
     /** 안내 항목: basic = 길 안내 + 단속, cam = 단속 정보만(회전 안내는 말하지 않음) */

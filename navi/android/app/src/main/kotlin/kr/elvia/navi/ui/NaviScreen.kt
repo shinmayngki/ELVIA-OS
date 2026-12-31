@@ -904,6 +904,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("지도 보기") {
                     Seg("지도 뷰", "viewMode", listOf("3d" to "3D", "2d" to "2D", "north" to "정북 고정"))
                     Seg("3D 건물 보기", "buildings3d", onOff)
+                    Seg("가게 이름 표시", "storeLevel", elvia.navi.ai.StoreLabels.LEVELS, "빨리 달릴 때는 길이 가려지지 않게 유명한 가게만 남겨요")
                     Seg("야간 모드", "dayNight", listOf("auto" to "자동", "night" to "항상 켜기", "day" to "끄기"))
                     Seg("지도 확대 비율", "zoomLevel", listOf("near" to "가깝게", "mid" to "중간", "far" to "멀리"))
                     Bar("지도 글자 크기", "textScale", 0.8f, 1.6f, "A", "A") { "${(it * 100).roundToInt()}%" }
