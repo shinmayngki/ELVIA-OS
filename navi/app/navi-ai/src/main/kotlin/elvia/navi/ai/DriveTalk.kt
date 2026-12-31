@@ -29,7 +29,7 @@ object DriveTalk {
 
     fun parse(said: String): DriveAction? {
         val heard = Tidy.tidy(said)
-        val c = heard.lowercase().replace(Regex("[\\s?!.,~]"), "").replace(Regex("^(?:헤이)?(?:엘비아|코코야?)"), "")
+        val c = heard.lowercase().replace(Regex("[\\s?!.,~]"), "").replace(Regex("^(?:헤이)?(?:엘비아|코코야?)"), "").replace(Regex("^음성안내(?:소리)?"), "안내음성")   // 0.2.33 "음성 안내 꺼 줘"
         if (c.isEmpty() || c.length > 40) return null
         fun m(r: String) = Regex("^(?:$r)$").matches(c)
 

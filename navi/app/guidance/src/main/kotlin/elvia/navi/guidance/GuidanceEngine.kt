@@ -190,8 +190,8 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         fun ro(word: String): String {
             val c = word.trim().lastOrNull() ?: return "로"
             if (c in '가'..'힣') { val jong = (c - '가') % 28; return if (jong == 0 || jong == 8) "로" else "으로" }
-            if (c.isDigit()) return if (c in "136780") "으로" else "로"   // 일·삼·육·칠·팔·영 → 받침
-            return if (c.lowercaseChar() in "lmnr") "으로" else "로"
+            if (c.isDigit()) return if (c in "036") "으로" else "로"   // 영·삼·육. 일·칠·팔은 ㄹ받침이라 "로"
+            return if (c.lowercaseChar() in "mn") "으로" else "로"
         }
         fun arrowFor(sign: Int): String = when (sign) {
             -98, -8, 8 -> "uturn"; -7 -> "keep-left"; 7 -> "keep-right"; -3 -> "sharp-left"; -2 -> "left"; -1 -> "slight-left"

@@ -11,7 +11,7 @@ class DriveTalkTest {
         same(DriveAction.Options, "경로 다시 찾아 줘", "다른 길로 가자", "다른 경로 보여 줘", "재탐색해 줘", "무료 도로로 가 줘", "통행료 없는 길로 안내해 줘", "안 막히는 길 찾아 줘")
         same(DriveAction.Zoom(1), "지도 확대해 줘", "지도 좀 더 크게 해 줘"); same(DriveAction.Zoom(-1), "지도 축소해 줘", "지도 좀 줄여 줘")
         same(DriveAction.View(ViewMode.DRIVE_3D), "3D로 바꿔 줘", "지도 입체로 보여 줘"); same(DriveAction.View(ViewMode.HEADING_UP_2D), "2D 지도로 바꿔 줘")
-        same(DriveAction.Volume(false, level = 0), "내비 소리 꺼 줘", "안내 음성 꺼 줘"); same(DriveAction.Volume(false, on = true), "안내 음성 다시 켜 줘")
+        same(DriveAction.Volume(false, level = 0), "내비 소리 꺼 줘", "안내 음성 꺼 줘", "음성 안내 꺼 줘"); same(DriveAction.Volume(false, on = true), "안내 음성 다시 켜 줘")
         same(DriveAction.Volume(false, change = 1), "내비 소리 키워 줘", "안내 음성 좀 크게 해 줘"); same(DriveAction.Volume(true, change = -1), "경고음 줄여 줘")
         same(DriveAction.Volume(false, level = 50), "내비 볼륨 50으로 맞춰 줘")
         same(DriveAction.Ask(Question.REMAINING_TIME), "몇 분 남았어", "얼마나 남았어", "얼마나 더 걸려?"); same(DriveAction.Ask(Question.ARRIVAL_TIME), "언제 도착해", "도착 시간 언제야", "몇 시에 도착해?")

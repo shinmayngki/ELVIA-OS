@@ -13,7 +13,7 @@ import elvia.navi.ai.OnlineVoiceGate
  * 0.2.28 안내 음성. 문장마다 억양을 조금씩 달리해 읽고, 사용자가 켜면 음성 엔진의 온라인 고품질 목소리를 쓴다.
  * 온라인 음성이 제때 나오지 않으면 남은 말을 기기 음성으로 바로 다시 읽는다(회전 안내가 늦지 않게). 모든 상태는 메인 스레드에서만 바꾼다.
  */
-class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: Settings, private val fx: SoundFx, private val onEnd: (String) -> Unit) : UtteranceProgressListener() {
+class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: Settings, private val fx: SoundFx, private val onDead: (String) -> Unit, private val onEnd: (String) -> Unit) : UtteranceProgressListener() {
     private class Item(val text: String, val rate: Float, val pitch: Float, val key: String?, val online: Boolean, val urgent: Boolean, val at: Long) { var started = false }
     private val app = c.applicationContext; private val ui = Handler(Looper.getMainLooper())
     private val items = LinkedHashMap<String, Item>(); private var n = 0; private var lastDone = 0L
@@ -54,7 +54,7 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
             (if (it.online) online else local)?.let { v -> tts.voice = v }
             tts.setSpeechRate((prefs.speechRate * it.rate).coerceIn(0.5f, 2f)); tts.setPitch(it.pitch)
             tts.speak(it.text, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, id) == TextToSpeech.SUCCESS }.getOrDefault(false)
-        if (!ok) { items.remove(id); if (items.isEmpty()) fx.speechEnd() }
+        if (!ok) { items.remove(id); if (items.isEmpty()) fx.speechEnd(); onDead(it.text) }   // 0.2.33 엔진 연결이 끊김
     }
     private val check = Runnable {
         val now = SystemClock.uptimeMillis(); val head = items.values.firstOrNull { it.online } ?: return@Runnable

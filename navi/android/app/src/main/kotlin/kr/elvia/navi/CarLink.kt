@@ -60,7 +60,7 @@ class CarLink(c: Context, private val onSpeed: (Int?) -> Unit) {
         val m = runCatching { val d = Parcel.obtain(); val r = Parcel.obtain()
             try { d.writeInterfaceToken(TOOLKIT); d.writeInt(CAN_MODULE); service.transact(1, d, r, 0); r.readException(); r.readStrongBinder() } finally { d.recycle(); r.recycle() } }.getOrNull()
         if (m != null && call(m, 3, true)) { module = m; Log.i("ELVIA", "car link: connected"); return }
-        if (tries < WAITS.size) h?.postDelayed({ open(service, tries + 1) }, WAITS[tries])
+        if (tries < 20) h?.postDelayed({ open(service, tries + 1) }, WAITS.getOrElse(tries) { 60_000L })   // 0.2.33 늦게 준비되는 기기도 있어 15분쯤 더 물음
     }
     /** 3 = 값 받기 시작(지금 값도 바로), 4 = 그만 받기 */
     private fun call(m: IBinder, tx: Int, now: Boolean): Boolean = runCatching { val d = Parcel.obtain()

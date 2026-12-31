@@ -94,6 +94,7 @@ class GuidanceEngineTest {
         report.appendLine("■ 문장 예시: \"${e.sentence(right, 300, null)}\" / \"${e.sentence(right, 0, r.instructions.first { it.sign == -2 })}\" / \"${e.sentence(right, 1000, null)}\"")
         assertTrue(e.sentence(right, 300, null).startsWith("300미터 앞에서"))
         assertEquals("로", GuidanceEngine.ro("세종대로22길"))   // 길: ㄹ받침 → 로; assertEquals("로", GuidanceEngine.ro("서초대로"))
+        assertEquals("로", GuidanceEngine.ro("국도 7")); assertEquals("로", GuidanceEngine.ro("타워 1")); assertEquals("으로", GuidanceEngine.ro("출구 3")); assertEquals("로", GuidanceEngine.ro("GS칼텍스 ABL"))
         assertEquals("로", GuidanceEngine.ro("동수원로")); assertEquals("으로", GuidanceEngine.ro("청계천"))
         assertTrue("(으)" !in e.sentence(right, 300, null))
     }
