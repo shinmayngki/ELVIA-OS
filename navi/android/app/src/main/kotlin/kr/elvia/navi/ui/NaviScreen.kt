@@ -61,11 +61,11 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         val frame = LocalFrame.current
         // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
         val port = LocalPortrait.current
-        val bottomY = if (port) (-118).dp else (-12).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
+        val bottomY = if (port) (-118).dp else (-4).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
         // 0.2.17 아래 가운데 막대: 왼쪽 빠른 메뉴(안전운전이면 마이크)와 오른쪽 지도 버튼 사이에 꼭 맞춤
         val barL = if (st.guiding) 452f else 116f; val room = frame.width - barL - 104f
         val barAt = if (port) Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width(minOf(620f, frame.width - 40f).dp)
-            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, (-12).dp).width(minOf(620f, room).dp)
+            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, 0.dp).width(minOf(620f, room).dp)
         val low = frame.height < (if (port) 1060f else 625f)                 // 낮은 화면: 속도 표시를 가로로 눕힘(마이크와 겹치지 않게)
         val chipX = if (low) 196.dp else 112.dp
         if (st.guiding) {
@@ -82,7 +82,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
             }
             // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
             if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, barAt)
-            QuickBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, bottomY))
+            QuickBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, if (port) bottomY else 0.dp))
         }
         // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
         // 세로 화면: 회전 카드·속도 아래 가운데 (bannerY)
@@ -119,9 +119,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-290).dp else (-202).dp)
         // 듣는 동안(voice 1)이나 검색 창이 열린 동안에는 잠깐 숨겼다가 다시 보여 줌 → 창끼리 겹치지 않음
         val low3 = !panel && st.voice != 1
-        Fade(st.nearbyTitle.isNotBlank() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-12).dp)) { NearbyPanel(st, t, actions, Modifier) }
+        Fade(st.nearbyTitle.isNotBlank() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-4).dp)) { NearbyPanel(st, t, actions, Modifier) }
         // 0.2.17: 경로 선택 창은 빠른 메뉴 오른쪽 ~ 지도 버튼 왼쪽 사이 (전에는 좁은 화면에서 카메라·보호구역 표시를 덮었음). 넘치는 카드는 옆으로 넘김
-        Fade(st.routeOptions.isNotEmpty() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-12).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
+        Fade(st.routeOptions.isNotEmpty() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-4).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
         if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0 && !st.rerouting) Row((if (panel && !port) Modifier.offset(568.dp, 132.dp) else Modifier.align(Alignment.TopCenter).offset(y = bannerY)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
             Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -141,7 +141,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
-        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-100).dp else (-12).dp
+        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-92).dp else (-4).dp
         Fade(st.voice == 1 || (st.voice != 0 && (panel || (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()))), Modifier.align(Alignment.BottomStart).offset(if (low && !port && st.guiding) barL.dp else 108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
@@ -236,6 +236,10 @@ interface NaviActions {
 
 /** 지도 위 창의 불투명도(설정 → 창 투명도). 설정·키 입력·지도 받기 같은 대화상자는 solid=true로 늘 불투명. */
 private val LocalPanelAlpha = androidx.compose.runtime.compositionLocalOf { 1f }
+
+/** 0.2.30 가로 화면의 아래 막대는 화면 맨 아래에 붙으므로 위쪽 모서리만 둥글게 */
+@Composable
+private fun bottomShape(): Shape = if (LocalPortrait.current) RoundedCornerShape(22.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
 
 @Composable
 private fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Modifier {
@@ -390,7 +394,7 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
 @Composable
 fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     BoxWithConstraints(m) { val slim = maxWidth < 540.dp      // 좁으면 현재 시각은 빼고 도착·남은 거리를 크게
-    Row(Modifier.fillMaxWidth().card(t, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().card(t, bottomShape()).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // 경로 변경: 다른 경로 카드 열기
         Column(Modifier.size(74.dp, 66.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.quick("route") }.semantics { contentDescription = "경로 변경" },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -428,7 +432,7 @@ fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 /** 안전운전 모드 아래 막대: 표시 · 현재 위치 · 목적지 검색 버튼 */
 @Composable
 fun SafeBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Row(m.height(76.dp).card(t, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(m.height(76.dp).card(t, bottomShape()).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.gps, 18.dp, t.p); Spacer(Modifier.width(6.dp)); Text("안전운전", color = t.p, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -483,7 +487,7 @@ fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 
 @Composable
 fun QuickBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = bottomShape()
     Row(m.card(t, shape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun Q(icon: ImageVector, label: String, c: Color = t.tx, onClick: () -> Unit = {}) =
             Column(Modifier.size(72.dp, 60.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
