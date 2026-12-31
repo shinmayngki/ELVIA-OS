@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         org.maplibre.android.log.Logger.setVerbosity(if (intent.getBooleanExtra("verbose", false)) org.maplibre.android.log.Logger.VERBOSE else org.maplibre.android.log.Logger.WARN)
         // 상태바·내비게이션바(독)는 OS 것을 그대로 둔다 — 앱은 그 사이 지도 화면만
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        prefs = Settings(this)
+        prefs = Settings(this); topBar()
         themeName = intent.getStringExtra("theme") ?: prefs.theme
         st.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else autoNight()
         st.mode3d = if (intent.hasExtra("mode")) intent.getStringExtra("mode") == "3d" else prefs.mode3d
@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
         navi.onUserMove = { st.following = false }
         navi.onGesture = { if (st.preview.isNotBlank()) st.previewLeft = 0 }   // 지도를 살펴보면 자동 출발을 멈춤
+        st.dockGap = prefs.dockGap
         st.uiScale = prefs.uiScale.toFloatOrNull()?.coerceIn(1f, 1.25f) ?: 1.15f
         keys = kr.elvia.navi.data.ApiKeys(this); naver = kr.elvia.navi.data.NaverMaps(keys); directions = kr.elvia.navi.data.NaverDirections(keys)
         placeSearch = kr.elvia.navi.data.NaverPlaces(this, keys)
@@ -300,15 +301,20 @@ class MainActivity : ComponentActivity(), NaviActions {
     // 0.2.7: 비서가 켜져 있으면 마이크는 비서만 듣고 '코코'도 비서가 대신 알아들어 알려 줌(둘이 동시에 들으면 Android가 한쪽에 무음을 줘서
     // '엘비아'도 '코코'도 잘 안 들렸음). 비서 소식이 75초 넘게 없으면 내비가 다시 직접 듣는다.
     @Volatile private var assistantCocoUntil = 0L
+    /** 비서가 '엘비아'를 듣고 있음(= 마이크를 쥐고 있음). '코코' 준비 여부와는 별개 */
+    @Volatile private var assistantOnUntil = 0L
+    private fun assistantOn() = android.os.SystemClock.elapsedRealtime() < assistantOnUntil
+    private fun selfListen() = elvia.navi.ai.CocoPolicy.selfListen(prefs.naviWake, prefs.cocoSelf, assistantOn())
     private fun assistantCoco() = android.os.SystemClock.elapsedRealtime() < assistantCocoUntil
     private val cocoReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
             if (!Seal.fromAssistant(c, i)) return
             when (i.action) {
                 "kr.elvia.navi.action.ASSISTANT_WAKE" -> ui.post {
-                    val on = i.getBooleanExtra("on", false) && i.getBooleanExtra("coco", false)
+                    val mic = i.getBooleanExtra("on", false); val on = mic && i.getBooleanExtra("coco", false)
+                    assistantOnUntil = if (mic) android.os.SystemClock.elapsedRealtime() + 75_000L else 0L
                     assistantCocoUntil = if (on) android.os.SystemClock.elapsedRealtime() + 75_000L else 0L
-                    if (on) { if (st.voice == 0) wakeStop() } else if (wakeVisible && prefs.naviWake) wakeSchedule(500)
+                    if (mic) { if (st.voice == 0) wakeStop() } else if (wakeVisible && prefs.naviWake) wakeSchedule(500)
                 }
                 "kr.elvia.navi.action.COCO_WAKE" -> ui.post {
                     if (wakeVisible && prefs.naviWake && st.voice == 0 && voiceChoose == null) { Log.i("ELVIA", "WAKE 코코 (비서가 들음)"); wakeGo(i.getStringExtra("rest").orEmpty()) }
@@ -463,6 +469,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 카메라 → 구간단속 순으로 아는 제한속도 */
     private fun camLimit() = activeCam?.limitKmh?.takeIf { it > 0 } ?: sections?.active?.limitKmh
+    /** 0.2.25 경고음 기준 속도: 보호구역에서는 실제 속도 단속이 앞에 있을 때만 (카메라도 없는데 계속 울리던 것) */
+    private fun warnLimit(road: Int?): Int? = elvia.navi.ai.SpeedWarn.limit(activeCam?.limitKmh, activeCam?.signalOnly == true, sections?.active?.limitKmh, road, zoneKind != null || activeCam?.schoolZone == true)
     /** 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게 */
     private fun speedBeep(f: Simulator.SimFix, lim: Int?) {
         // 기준: 설정한 만큼 넘으면(즉시/3/5/10…). 어린이보호구역 카메라 구간은 항상 즉시
@@ -508,13 +516,34 @@ class MainActivity : ComponentActivity(), NaviActions {
         else -> "도로망 데이터가 아직 없어요. 지도 데이터를 다 받은 뒤에 경로를 계산할 수 있어요."
     }
 
+    /** 0.2.25 경로가 없거나 벗어났을 때: 달리는 도로의 가운데 선에 붙여서 이어 움직임. 도로 고르기는 뒤에서 계산 */
+    private val roadExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val roadBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var roadLine: elvia.navi.routing.RoadLine? = null; private var roadOf: elvia.navi.routing.Router? = null; private var driveSeq = 0
+    private fun driveFree(f: Simulator.SimFix) {
+        val mps = f.speedKmh / 3.6; val hd = if (f.headingDeg.isNaN()) 0.0 else f.headingDeg; val seq = ++driveSeq
+        fun raw() { val (l, a) = elvia.navi.guidance.CarMotion.straight(f.pos, hd, mps); navi.drive(l, a, mps) }
+        val rt = rerouter?.router ?: return raw()
+        if (!roadBusy.compareAndSet(false, true)) return
+        val good = if (lastGoodHeading >= 0 || sim != null) hd else -1.0; val acc = lastAcc
+        val ok = runCatching { roadExec.execute {
+            val l = runCatching {
+                if (roadOf !== rt) { roadOf = rt; roadLine = elvia.navi.routing.RoadLine(rt) }
+                roadLine?.on(f.pos.lat, f.pos.lon, good, f.speedKmh, acc, System.currentTimeMillis())
+            }.getOrNull()
+            roadBusy.set(false)
+            ui.post { if (seq == driveSeq && !isDestroyed) { if (l != null) navi.drive(l.pts, l.along, mps) else raw() } }
+        } }.isSuccess
+        if (!ok) { roadBusy.set(false); raw() }
+    }
+
     /** 목적지 없이 주행: 지도 따라가기 + 속도·단속카메라 */
     private fun freeDrive(f: Simulator.SimFix) {
-        navi.drive(f.pos, if (f.headingDeg.isNaN()) 0.0 else f.headingDeg)
+        driveFree(f)
         camTick(f); camChip(); safetyTick(f)
         st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(camLimit())
         // 보호구역이라 30으로 '가정'한 값으로는 경고음을 울리지 않음 (학교 옆 큰길에서 계속 울렸음). 표시만 함
-        speedBeep(f, camLimit())
+        speedBeep(f, warnLimit(null))
         val now = System.currentTimeMillis()
         if (prefs.autoZoom) navi.zoomAim = speedZoom(f.speedKmh, null) else navi.zoomAim = 0.0
         followAgain(f, 20_000)
@@ -583,14 +612,16 @@ class MainActivity : ComponentActivity(), NaviActions {
         val note = "${st.distText}${st.distUnit} ${st.street} · ${st.eta} 도착"
         if (st.guiding && !gs.arrived && !st.arrived && note != lastNotify && System.currentTimeMillis() - lastNotifyAt > 3000) { lastNotify = note; lastNotifyAt = System.currentTimeMillis(); NaviService.update(this, note) }
         st.arrived = st.arrived || gs.arrived
-        speedBeep(f, camLimit() ?: gs.speedLimit)   // 가정한 30km/h로는 울리지 않음
+        speedBeep(f, warnLimit(gs.speedLimit))   // 가정한 30km/h로는 울리지 않음
         if (!st.arrived) checkOffRoute(f, gs, inTunnel)   // 도착한 뒤에는 목적지로 다시 찾지 않음
-        navi.drive(if (gs.offRouteM > 25) f.pos else gs.snapped, f.headingDeg)   // 부드럽게 이어서 이동
+        // 0.2.25 경로 선을 따라 끊기지 않게 이동. 경로를 벗어났으면 실제로 달리는 도로에 붙임
+        if (gs.offRouteM > 25 || gs.wrongWay) driveFree(f)
+        else { driveSeq++; val mps = f.speedKmh / 3.6; val (l, a) = elvia.navi.guidance.CarMotion.cut(r, gs.progressM, mps); navi.drive(l, a, mps) }
         val t = System.currentTimeMillis()
         if (t - lastRouteDraw > 400) {
             lastRouteDraw = t
             val i = idxOf(r, gs.progressM)
-            navi.setRoute(r.coords.subList(0, i + 1) + gs.snapped, listOf(gs.snapped) + r.coords.subList(i + 1, r.coords.size))
+            navi.progress(r.coords, i, gs.snapped)
         }
         if (t - lastLog > 2000) { lastLog = t
             Log.i("ELVIA", "STATE s=${gs.progressM.roundToInt()} v=${st.speed} next=${st.sign}/${st.distText}${st.distUnit} ${st.street} cam=${st.cameraChip} eta=${st.eta} ${st.remain}") }
@@ -684,7 +715,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             val gap = System.currentTimeMillis() - lastGpsAt
             if (gap < 2000) return
             if (!st.gpsLost) { st.gpsLost = true; fx.play(if (drSpeed > 20) "tunnel" else "gps_lost"); Log.i("ELVIA", "GPS lost → dead reckoning at ${drSpeed.roundToInt()} km/h") }
-            val d0 = drPos ?: progressM
+            val d0 = drPos ?: (progressM + drSpeed / 3.6 * (gap - 500) / 1000.0)   // 0.2.25 끊긴 2초 동안 간 거리도 더함(뒤로 물러나 보이던 것)
             // 0.2.8: 1분 넘으면 추정 멈춤. 0.2.16: 도로망에 터널로 적힌 구간이면 터널 끝까지(최대 10분) 이어 감 — 긴 터널에서 안내가 멈추던 것
             if (gap > 60_000 && (gap > 600_000 || !inTunnelAt(r, d0))) return
             // 0.2.8: 추정 위치로는 도착 처리하지 않음 — 목적지 60m 앞에서 멈춤(터널에서 GPS가 끊긴 채 '도착했습니다'·안내 종료 방지)
@@ -860,7 +891,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         navi.setRoute(emptyList(), o.route.coords); setTraffic(o.route, o.traffic); st.following = false
         st.previewEta = clockText(System.currentTimeMillis() + o.timeS * 1000L)
         val w = mapView.width.toDouble(); val h = mapView.height.toDouble(); val port = h > w * 1.1
-        if (port) navi.fit(o.route.coords, w * 0.08, h * 0.5, w * 0.16, h * 0.14) else navi.fit(o.route.coords, w * 0.42, h * 0.1, w * 0.12, h * 0.12)
+        if (port) navi.fit(o.route.coords, w * 0.08, h * 0.5, w * 0.16, h * 0.14) else navi.fit(o.route.coords, w * 0.52, h * 0.1, w * 0.12, h * 0.12)
     }
     private fun clockText(ms: Long) = java.text.SimpleDateFormat("a h:mm", java.util.Locale.KOREAN).format(java.util.Date(ms))
     /** 자동 출발 초읽기: 듣는 중·설정을 보는 동안은 멈춰 있고, 지도나 다른 경로를 만지면 끝남(직접 '안내 시작'을 눌러야 출발) */
@@ -1345,20 +1376,20 @@ class MainActivity : ComponentActivity(), NaviActions {
     private val wakeMicPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) wakeSchedule(500) }
     private val wakeLoop = Runnable { wakeListen() }
     private val wakeFire = Runnable { wakeGo(wakeRest) }
-    private fun wakeSchedule(ms: Long) { ui.removeCallbacks(wakeLoop); ui.postDelayed(wakeLoop, ms) }
+    private fun wakeSchedule(ms: Long) { if (!prefs.cocoSelf) return; ui.removeCallbacks(wakeLoop); ui.postDelayed(wakeLoop, ms) }
     private fun wakeStop() { ui.removeCallbacks(wakeLoop); ui.removeCallbacks(wakeFire); runCatching { wakeRec?.cancel() } }
     /** ELVIA 비서가 깔려 있으면 비서가 '코코'·'엘비아'를 대신 듣는다. 내비까지 기기 음성인식기를 붙잡고 있으면
      *  비서 마이크가 '사용 중(8)' 오류로 실패해서, 이때는 내비의 '코코' 대기를 쓰지 않는다. */
     private val assistantInstalled by lazy { runCatching { packageManager.getPackageInfo("com.k3.assistant", 0); true }.getOrDefault(false) }
-    private fun wakeAllowed() = wakeVisible && prefs.naviWake && android.os.SystemClock.elapsedRealtime() >= assistantBusyUntil && !assistantCoco() && st.voice == 0 && voiceChoose == null && !voicePick &&
+    private fun wakeAllowed() = wakeVisible && prefs.naviWake && android.os.SystemClock.elapsedRealtime() >= assistantBusyUntil && selfListen() && st.voice == 0 && voiceChoose == null && !voicePick &&
         tts?.isSpeaking != true &&
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
         android.speech.SpeechRecognizer.isRecognitionAvailable(this)
     private fun wakeListen() {
-        if (!wakeVisible || !prefs.naviWake) return
+        if (!wakeVisible || !prefs.naviWake || !prefs.cocoSelf) return   // 0.2.25 기본은 비서만 들음
         val now = android.os.SystemClock.elapsedRealtime()
         if (now < assistantBusyUntil) { wakeSchedule(assistantBusyUntil - now + 300); return }   // 0.2.7: 비서가 듣는 동안 쉬었다가 반드시 다시 시작(전엔 여기서 끝나 '코코'가 영영 꺼졌음)
-        if (assistantCoco()) { wakeSchedule(5000); return }                                   // 비서가 대신 듣는 중
+        if (assistantOn()) { wakeSchedule(5000); return }                                   // 비서가 대신 듣는 중
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { askMicOnce(); return }
         if (!wakeAllowed()) { wakeSchedule(1500); return }
         val r = wakeRec ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { wakeRec = it }
@@ -1683,13 +1714,13 @@ class MainActivity : ComponentActivity(), NaviActions {
         "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
-        "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale
+        "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> prefs.dockGap; "hideBar" -> prefs.hideBar.toString()
         "zoneChild" -> prefs.zoneChild.toString(); "zoneSenior" -> prefs.zoneSenior.toString(); "restServices" -> prefs.restServices.toString(); "restShelter" -> prefs.restShelter.toString()
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
         "viewMode" -> if (prefs.northUp) "north" else if (prefs.mode3d) "3d" else "2d"
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString(); "laneGuide" -> prefs.laneGuide.toString()
-        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "panelAlpha" -> prefs.panelAlpha
+        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "cocoSelf" -> prefs.cocoSelf.toString(); "cocoStatus" -> elvia.navi.ai.CocoPolicy.status(prefs.naviWake, prefs.cocoSelf, assistantOn(), assistantCoco()); "panelAlpha" -> prefs.panelAlpha
         else -> ""
     }
     override fun setting(key: String, value: String) {
@@ -1720,6 +1751,8 @@ class MainActivity : ComponentActivity(), NaviActions {
             "liveReroute" -> prefs.liveReroute = value == "true"
             "autoZoom" -> prefs.autoZoom = value == "true"
             "routePreview" -> { prefs.routePreview = value == "true"; if (!prefs.routePreview && st.preview.isNotBlank()) st.previewLeft = 0 }
+            "hideBar" -> { prefs.hideBar = value == "true"; topBar() }
+            "dockGap" -> { prefs.dockGap = value; st.dockGap = value }
             "uiScale" -> { prefs.uiScale = value; st.uiScale = value.toFloatOrNull()?.coerceIn(1f, 1.25f) ?: 1.15f }
             "camLow" -> { prefs.camLow = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "camMid" -> { prefs.camMid = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
@@ -1741,6 +1774,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "autoEnd" -> prefs.autoEnd = value == "true"
             "carIcon" -> { prefs.carIcon = value; navi.changeCarIcon(carIconNow()) }
             "panelAlpha" -> { prefs.panelAlpha = value; st.panelAlpha = value.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 1f }
+            "cocoSelf" -> { prefs.cocoSelf = value == "true"; if (prefs.cocoSelf) { micAsked = false; wakeSchedule(500) } else wakeStop() }
             "naviWake" -> { prefs.naviWake = value == "true"; tellAssistant(); if (prefs.naviWake) { micAsked = false; wakeSchedule(500) } else wakeStop() }
         }
         st.settingsRev++
@@ -1749,11 +1783,20 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
 
     override fun onStart() { super.onStart(); mapView.onStart() }
+    /** 0.2.25 상단바: 전체화면이면 숨김(설정에서 끌 수 있음), 분할 화면이면 그대로. 다른 창이 떴다 사라지면 시스템이 다시 띄우므로 매번 적용 */
+    private fun topBar() {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (prefs.hideBar && !isInMultiWindowMode) c.hide(WindowInsetsCompat.Type.statusBars()) else c.show(WindowInsetsCompat.Type.statusBars())
+    }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) topBar() }
+    override fun onMultiWindowModeChanged(multi: Boolean, c: android.content.res.Configuration) { super.onMultiWindowModeChanged(multi, c); topBar() }
     override fun onResume() { super.onResume(); mapView.onResume(); wakeVisible = true; tellAssistant(); wakeSchedule(1000) }
     override fun onPause() { wakeVisible = false; tellAssistant(); wakeStop(); if (st.voice == 1) voiceCancel(); mapView.onPause(); super.onPause() }   // 0.2.7: 화면을 떠나면 듣던 명령도 멈춤
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
+        roadExec.shutdownNow()
         runCatching { unregisterReceiver(askReceiver) }; runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
         sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }

@@ -26,6 +26,7 @@ class Settings(ctx: Context) {
     var carIcon: String get() = p.getString("carIcon", "auto") ?: "auto"; set(v) = p.edit().putString("carIcon", v).apply()   // 내 차 아이콘
     var carIconSize: Float get() = p.getFloat("carIconSize", 1f); set(v) = p.edit().putFloat("carIconSize", v).apply()   // 지도 위 내 차 크기 배율
     var panelAlpha: String get() = p.getString("panelAlpha", "0.7") ?: "0.7"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
+    var cocoSelf: Boolean get() = p.getBoolean("cocoSelf", false); set(v) = p.edit().putBoolean("cocoSelf", v).apply()   // 0.2.25 비서가 꺼졌을 때 내비가 직접 듣기 · 기본 끔(마이크 켜고 끄는 소리)
     var naviWake: Boolean get() = p.getBoolean("gilWake", true); set(v) = p.edit().putBoolean("gilWake", v).apply()      // "코코"로 부르기 · 기본 켬, 사용자가 끌 수 있음
     var autoEnd: Boolean get() = p.getBoolean("autoEnd", true); set(v) = p.edit().putBoolean("autoEnd", v).apply()        // 도착하면 안내 자동 종료 (말과 맞게 기본 켬)
     // 단속카메라 첫 안내 거리: 카메라 제한속도별 (50 미만 / 50~80 / 80 이상)
@@ -48,6 +49,8 @@ class Settings(ctx: Context) {
     /** 0.2.17 목적지를 고르면 바로 출발하지 않고 경로를 먼저 보여 줌 */
     var routePreview: Boolean get() = p.getBoolean("routePreview", true); set(v) = p.edit().putBoolean("routePreview", v).apply()
     /** 0.2.17 화면 글자·버튼 크기: 1.0 보통 / 1.15 크게(기본) / 1.25 아주 크게 */
+    var hideBar: Boolean get() = p.getBoolean("hideBar", true); set(v) = p.edit().putBoolean("hideBar", v).apply()   // 0.2.25 전체화면에서 상단바 숨기기
+    var dockGap: String get() = p.getString("dockGap", "auto") ?: "auto"; set(v) = p.edit().putString("dockGap", v).apply()   // 0.2.25 아래 독에 가리지 않게 비울 높이(auto 또는 화면 높이 비율)
     var uiScale: String get() = p.getString("uiScale", "1.15") ?: "1.15"; set(v) = p.edit().putString("uiScale", v).apply()
     var autoZoom: Boolean get() = p.getBoolean("autoZoom", true); set(v) = p.edit().putBoolean("autoZoom", v).apply()
     fun driveZoom(): Double = when (zoomLevel) { "near" -> 17.4; "far" -> 15.6; else -> 16.6 }
