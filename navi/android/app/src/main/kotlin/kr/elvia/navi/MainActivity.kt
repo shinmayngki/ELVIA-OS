@@ -477,7 +477,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (!dialOn) { dialOn = true; ui.post(dialStep) }
     }
     /** 0.2.26 순정 CAN 연결이 알려 주는 차량 속도. GPS 와 맞을 때만 씀 */
-    private val carSpeed = elvia.navi.guidance.CarSpeed(); private var carLink: CarLink? = null
+    private val carSpeed by lazy { elvia.navi.guidance.CarSpeed(prefs.carRatio.toDouble(), prefs.carLearned) }; private var carLink: CarLink? = null
+    private var carSave = 0
     private fun carStart() {
         carLink?.stop(); carLink = null; carSpeed.lost(); carState()
         if (prefs.carSpeed) carLink = CarLink(this) { v -> ui.post { if (!isDestroyed && carLink != null) onCarSpeed(v) } }.also { it.start() }
@@ -488,7 +489,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         carState()
     }
     private fun carState() { val s = carSpeed.state()
-        st.carSpeed = when { !prefs.carSpeed -> "꺼짐 · GPS 속도만 사용"; s == elvia.navi.guidance.CarSpeed.State.USING -> "차량 속도 사용 중"
+        st.carSpeed = when { !prefs.carSpeed -> "꺼짐 · GPS 속도만 사용"; s == elvia.navi.guidance.CarSpeed.State.USING -> "차량 속도 사용 중" + (if (carSpeed.samples >= 5) " · GPS와 맞춰 ${"%+.1f".format((carSpeed.ratio - 1) * 100)}% 보정" else " · GPS와 오차를 재는 중")
             s == elvia.navi.guidance.CarSpeed.State.CHECKING -> "차량 신호 받음 · 달리면서 GPS와 맞는지 확인 중"; s == elvia.navi.guidance.CarSpeed.State.MISMATCH -> "차량 신호가 GPS와 달라 GPS 속도 사용"
             carLink?.connected == true -> "연결됨 · 아직 속도 신호 없음"; carLink?.found == true -> "차량 신호에 연결하는 중"; else -> "이 기기에서 차량 신호를 찾지 못해 GPS 속도 사용" } }
     /** 터널처럼 GPS 가 끊긴 동안의 속도: 차량 속도가 있으면 그 값 */
@@ -718,7 +719,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
         lastLocNanos = loc.elapsedRealtimeNanos
-        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; carSpeed.gps(kmh, android.os.SystemClock.uptimeMillis()); carState(); st.gpsWaiting = false; st.gpsFix = true; st.approx = false
+        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; if (lastAcc in 0.1..20.0) { val n = carSpeed.samples; carSpeed.gps(kmh, android.os.SystemClock.uptimeMillis()); if (carSpeed.samples != n && carSpeed.samples % 10 == 0 || carSpeed.samples == 200 && ++carSave % 60 == 0) { prefs.carRatio = carSpeed.ratio.toFloat(); prefs.carLearned = carSpeed.samples } }; carState(); st.gpsWaiting = false; st.gpsFix = true; st.approx = false
         if (st.guiding && sim == null) tick(f, inTunnel = weak) else if (!st.guiding) freeDrive(f)
         updateAddress(f.pos)
     }
