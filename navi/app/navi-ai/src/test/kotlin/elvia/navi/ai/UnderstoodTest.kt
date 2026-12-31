@@ -19,12 +19,14 @@ class UnderstoodTest {
         assertEquals(DriveAction.Via("성심당"), DriveTalk.parse((say("via", "성심당") as Understood.Say).command))
     }
     @Test fun `확신이 낮으면 하지 않는다`() {
-        assertEquals(Understood.Ask("다른 경로로 가자", "reroute"), say("reroute", sure = 0.8f)); assertNull(say("reroute", sure = 0.5f)); assertNull(say("play", sure = 0.8f))
+        assertEquals(Understood.Ask("다른 경로로 가자", "reroute"), say("reroute", sure = 0.8f)); assertNull(say("reroute", sure = 0.45f)); assertNull(say("play", sure = 0.8f))
         assertEquals(true, Understood.answer("응 맞아")); assertEquals(false, Understood.answer("아니요")); assertNull(Understood.answer("대전역 가자")); assertEquals(Understood.same("지도 좀 키워!"), Understood.same("지도좀 키워"))
-        assertNull(say("none")); assertNull(say("via")); assertNull(say("near_gas", sure = 0.5f))
-        assertNull(say("nav_end", heard = "이제 그만하자")); assertNotNull(say("nav_end", heard = "여기부턴 아는 길이야"))
+        assertNull(say("none")); assertEquals(Understood.CHAT, (say("none", heard = "어제 비가 많이 왔지") as Understood.Ask).label); assertNull(say("place", heard = "국립 중앙 박물관")); assertNull(say("via")); assertNull(say("near_gas", sure = 0.5f))
+        assertNull(say("nav_end", heard = "이제 그만하자")); assertTrue(say("nav_end", heard = "여기부턴 아는 길이야") is Understood.Ask)
         assertEquals(Understood.Find("졸음쉼터"), say("near_rest", heard = "쉼터 없나")); assertEquals(Understood.Find("성심당 본점"), say("nav_to", "성심당 본점"))
         assertEquals(Understood.Find("스타벅스"), say("near_cafe", heard = "스타벅스 들르자")); assertNull(say("near_repair", heard = "엔진오일 언제 갈아야 돼")); assertNull(say("go_home", heard = "어머니 집으로 가자")); assertNotNull(say("go_home", heard = "피곤하다 우리 집 가자"))
+        assertEquals(Understood.Find("테헤란로 백오십이"), say("nav_to", "테헤란로 백오십", heard = "테헤란로 백오십이로 안내 부탁드려요"))
+        assertEquals(Understood.Keep, say("guide_off", sure = 0.6f, heard = "안내 음성 끄지 말고 놔둬")); assertEquals(Understood.Keep, say("none", heard = "길 바꾸지 말고 이대로 가자")); assertEquals(Understood.Say("안내 음성 줄여 줘", "guide_down"), say("guide_down", heard = "안내 끄지 말고 조금만 줄여"))
         assertEquals(Understood.Assistant, say("play")); assertNull(say("nav_to", ""))
     }
     @Test fun `낱말 조각 나누기`() {

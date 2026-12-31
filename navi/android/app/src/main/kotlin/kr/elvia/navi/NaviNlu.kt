@@ -32,7 +32,7 @@ object NaviNlu {
     }
 
     fun understand(heard: String): Understood? {
-        val e = engine ?: return null; val s = heard.trim()
+        val e = engine ?: return null; val s = heard.replace(Regex("[.,!?~…]+"), " ").replace(Regex("\\s+"), " ").trim()
         if (s.length !in 2..80) return null
         return try {
             val at = android.os.SystemClock.elapsedRealtime(); val (label, sure, slot) = run(e, s)
