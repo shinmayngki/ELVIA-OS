@@ -16,6 +16,7 @@ class NaviState {
     var thenStreet by mutableStateOf("")
     var progress by mutableStateOf(0f)            // 다음 회전까지 진행 막대 (0..1)
     var speed by mutableStateOf(0)
+    var carSpeed by mutableStateOf("")        // 0.2.26 차량 속도 신호 상태(설정 화면)
     var limit by mutableStateOf<Int?>(null)
     var cameraChip by mutableStateOf<String?>(null)
     var zoneChip by mutableStateOf<String?>(null)   // "어린이 보호구역" 등 (들어가 있는 동안)

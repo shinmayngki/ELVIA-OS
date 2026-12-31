@@ -11,6 +11,7 @@
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.k3.assistant" />   <!-- ELVIA 비서가 있으면 '코코' 대기를 멈춤(음성인식기 충돌 방지) -->
+        <package android:name="com.syu.ms" />        <!-- FYT 순정 차량 서비스: 차량 속도만 읽음 -->
     </queries>
     <application android:label="ELVIA Navigation" android:theme="@style/NaviLaunch"
         android:icon="@mipmap/navi_launcher" android:roundIcon="@mipmap/navi_launcher_round"

@@ -905,6 +905,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Choice("지도 테마", "theme", kr.elvia.navi.Settings.THEMES)
                     Choice("경로 색", "routeColor", kr.elvia.navi.Settings.ROUTE_COLORS)
                     Seg("화면 글자와 버튼 크기", "uiScale", listOf("1.0" to "보통", "1.15" to "크게", "1.25" to "아주 크게"), "지도 위 글자·버튼·창을 함께 키워요. 가로로 긴 화면에서는 ‘크게’까지만 커져요")
+                    Toggle("차량 속도 함께 쓰기", "carSpeed", st.carSpeed)
                     Toggle("상단바 숨기기", "hideBar", "전체화면에서 시계·배터리 줄을 감춰요. 위에서 쓸어내리면 잠깐 보여요")
                     Seg("화면 아래 여백", "dockGap", listOf("auto" to "자동", "0" to "없음", "0.08" to "조금", "0.1" to "보통", "0.13" to "많이"), "전체화면에서 아래 막대가 마이크나 버튼을 가리면 늘려 주세요. 분할 화면에는 적용하지 않아요")
                     Bar("창 투명도", "panelAlpha", 0.4f, 1f, "비침", "불투명", pct)

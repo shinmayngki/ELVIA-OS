@@ -49,6 +49,7 @@ class Settings(ctx: Context) {
     /** 0.2.17 목적지를 고르면 바로 출발하지 않고 경로를 먼저 보여 줌 */
     var routePreview: Boolean get() = p.getBoolean("routePreview", true); set(v) = p.edit().putBoolean("routePreview", v).apply()
     /** 0.2.17 화면 글자·버튼 크기: 1.0 보통 / 1.15 크게(기본) / 1.25 아주 크게 */
+    var carSpeed: Boolean get() = p.getBoolean("carSpeed", true); set(v) = p.edit().putBoolean("carSpeed", v).apply()   // 0.2.26 CAN 차량 속도 함께 쓰기
     var hideBar: Boolean get() = p.getBoolean("hideBar", true); set(v) = p.edit().putBoolean("hideBar", v).apply()   // 0.2.25 전체화면에서 상단바 숨기기
     var dockGap: String get() = p.getString("dockGap", "auto") ?: "auto"; set(v) = p.edit().putString("dockGap", v).apply()   // 0.2.25 아래 독에 가리지 않게 비울 높이(auto 또는 화면 높이 비율)
     var uiScale: String get() = p.getString("uiScale", "1.15") ?: "1.15"; set(v) = p.edit().putString("uiScale", v).apply()

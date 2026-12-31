@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         fx = SoundFx(this); fx.enabled = prefs.effects; fx.warnVolume = prefs.warnVolume
         // 위치 권한을 묻는 중이면 겹쳐 묻지 않음(두 번째 요청은 무시됨) → 위치 답을 받은 뒤 물음
         if (!firstRun && st.locationOk) askNotify()
-        ui.postDelayed(gpsWatch, 1000)
+        ui.postDelayed(gpsWatch, 1000); carStart()
         // 기기 정보 (FYT 헤드유닛 등 시험용): 해상도·밀도·안드로이드·칩셋
         resources.displayMetrics.let { dm ->
             val rm = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
@@ -469,6 +469,34 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 카메라 → 구간단속 순으로 아는 제한속도 */
     private fun camLimit() = activeCam?.limitKmh?.takeIf { it > 0 } ?: sections?.active?.limitKmh
+    /** 0.2.26 속도 숫자를 계기판처럼 이어서 바꿈 (GPS 는 1초에 한 번쯤만 알려 줌) */
+    private val dial = elvia.navi.guidance.SpeedDial(); private var dialOn = false
+    private fun showSpeed(kmh: Double) {
+        val now = android.os.SystemClock.uptimeMillis(); val car = if (sim == null) carSpeed.now() else null
+        dial.fix(car ?: kmh, now, direct = car != null)
+        if (!dialOn) { dialOn = true; ui.post(dialStep) }
+    }
+    /** 0.2.26 순정 CAN 연결이 알려 주는 차량 속도. GPS 와 맞을 때만 씀 */
+    private val carSpeed = elvia.navi.guidance.CarSpeed(); private var carLink: CarLink? = null
+    private fun carStart() {
+        carLink?.stop(); carLink = null; carSpeed.lost(); carState()
+        if (prefs.carSpeed) carLink = CarLink(this) { v -> ui.post { if (!isDestroyed && carLink != null) onCarSpeed(v) } }.also { it.start() }
+    }
+    private fun onCarSpeed(v: Int?) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (v == null) carSpeed.lost() else { carSpeed.car(v.toDouble(), now); carSpeed.now()?.let { if (sim == null) showSpeed(it) } }
+        carState()
+    }
+    private fun carState() { val s = carSpeed.state()
+        st.carSpeed = when { !prefs.carSpeed -> "꺼짐 · GPS 속도만 사용"; s == elvia.navi.guidance.CarSpeed.State.USING -> "차량 속도 사용 중"
+            s == elvia.navi.guidance.CarSpeed.State.CHECKING -> "차량 신호 받음 · 달리면서 GPS와 맞는지 확인 중"; s == elvia.navi.guidance.CarSpeed.State.MISMATCH -> "차량 신호가 GPS와 달라 GPS 속도 사용"
+            carLink?.connected == true -> "연결됨 · 아직 속도 신호 없음"; carLink?.found == true -> "차량 신호에 연결하는 중"; else -> "이 기기에서 차량 신호를 찾지 못해 GPS 속도 사용" } }
+    /** 터널처럼 GPS 가 끊긴 동안의 속도: 차량 속도가 있으면 그 값 */
+    private fun lostSpeed() = carSpeed.now() ?: drSpeed
+    private val dialStep: Runnable = object : Runnable { override fun run() {
+        val now = android.os.SystemClock.uptimeMillis(); st.speed = dial.step(now)
+        if (dial.settled(now) || isDestroyed) dialOn = false else ui.postDelayed(this, 100)
+    } }
     /** 0.2.25 경고음 기준 속도: 보호구역에서는 실제 속도 단속이 앞에 있을 때만 (카메라도 없는데 계속 울리던 것) */
     private fun warnLimit(road: Int?): Int? = elvia.navi.ai.SpeedWarn.limit(activeCam?.limitKmh, activeCam?.signalOnly == true, sections?.active?.limitKmh, road, zoneKind != null || activeCam?.schoolZone == true)
     /** 과속 경고음: 제한속도를 넘으면 반복, 많이 넘을수록 자주·높게 */
@@ -541,7 +569,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun freeDrive(f: Simulator.SimFix) {
         driveFree(f)
         camTick(f); camChip(); safetyTick(f)
-        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(camLimit())
+        showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit())
         // 보호구역이라 30으로 '가정'한 값으로는 경고음을 울리지 않음 (학교 옆 큰길에서 계속 울렸음). 표시만 함
         speedBeep(f, warnLimit(null))
         val now = System.currentTimeMillis()
@@ -575,7 +603,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         camTick(f); safetyTick(f)
         // 화면 값
-        st.speed = f.speedKmh.roundToInt(); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
+        showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
         gs.next?.let { n ->
             st.sign = n.sign
             val (dt, du) = fmt(gs.distanceToNextM.toDouble()); st.distText = dt; st.distUnit = du
@@ -646,7 +674,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7); return
         }
         runCatching {
-            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 1000L, 0f, gpsListener, android.os.Looper.getMainLooper())
+            lm.requestLocationUpdates(android.location.LocationManager.GPS_PROVIDER, 500L, 0f, gpsListener, android.os.Looper.getMainLooper())
             Log.i("ELVIA", "GPS on")
         }.onFailure { Log.w("ELVIA", "GPS unavailable: $it") }
         // GPS를 잡기 전에도 대략 위치가 보이게: 마지막으로 알던 위치, Wi-Fi·기지국 위치
@@ -667,6 +695,7 @@ class MainActivity : ComponentActivity(), NaviActions {
      * 실제 GPS 한 점: 정확도 나쁜 점 버림(50m 넘음), 느릴 때(5km/h 아래) 방향은 이전 값 유지(정차 중 화살표 빙글빙글 방지),
      * 끊겼다 돌아오면 알림음
      */
+    private var brgFrom: LatLon? = null
     private fun onLocation(loc: android.location.Location) {
         // 0.2.8: 정확도 50~100m 점은 안내 중이면 진행 거리에만 쓰고 이탈 판단(재탐색)에는 쓰지 않음(빌딩 숲·터널 입구) — Ferrostar·MapLibre 방식 참고
         val weak = loc.hasAccuracy() && loc.accuracy > 50f
@@ -681,14 +710,15 @@ class MainActivity : ComponentActivity(), NaviActions {
         val kmh = if (loc.hasSpeed()) loc.speed * 3.6
             else if (prev != null && dt in 0.2..5.0) (moved / dt * 3.6).let { v -> (lastFix?.speedKmh ?: v) * 0.4 + v * 0.6 }.coerceIn(0.0, 250.0) else 0.0
         val gpsBrg = if (loc.hasBearing()) loc.bearing.toDouble()
-            else if (prev != null && moved > 3) (Math.toDegrees(Math.atan2((loc.longitude - prev.lon) * Math.cos(Math.toRadians(prev.lat)), loc.latitude - prev.lat)) + 360) % 360 else null
+            else brgFrom?.takeIf { Route.dist(it, LatLon(loc.latitude, loc.longitude)) > 3 }?.let { p -> (Math.toDegrees(Math.atan2((loc.longitude - p.lon) * Math.cos(Math.toRadians(p.lat)), loc.latitude - p.lat)) + 360) % 360 }
+        LatLon(loc.latitude, loc.longitude).let { p -> if (brgFrom?.let { Route.dist(it, p) > 3 } != false) brgFrom = p }   // 0.2.26 자주 와도 3m 넘게 움직였을 때 방향을 잼
         // 속도는 있는데 위치가 그대로면 '얼어붙은' GPS (터널에서 일부 기기·가상 기기가 마지막 위치를 반복) → 끊긴 것으로 봄
-        if (prev != null && loc.hasSpeed() && kmh > 15 && dt >= 0.7 && moved < kmh / 3.6 * dt * 0.1 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
+        if (prev != null && loc.hasSpeed() && kmh > 15 && dt >= 0.4 && moved < kmh / 3.6 * dt * 0.1 && st.guiding) { Log.i("ELVIA", "GPS frozen (same position at ${kmh.roundToInt()} km/h)"); return }
         val hd = if (gpsBrg != null && kmh >= 5) gpsBrg.also { lastGoodHeading = it } else lastGoodHeading.takeIf { it >= 0 } ?: gpsBrg ?: 0.0
         val f = Simulator.SimFix(LatLon(loc.latitude, loc.longitude), kmh, hd, System.currentTimeMillis(), 0)
         if (st.gpsLost) { st.gpsLost = false; fx.play("gps_ok"); Log.i("ELVIA", "GPS back after ${System.currentTimeMillis() - lastGpsAt} ms") }
         lastLocNanos = loc.elapsedRealtimeNanos
-        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; st.gpsWaiting = false; st.gpsFix = true; st.approx = false
+        lastGpsAt = System.currentTimeMillis(); lastFix = f; drPos = null; drSpeed = kmh; carSpeed.gps(kmh, android.os.SystemClock.uptimeMillis()); carState(); st.gpsWaiting = false; st.gpsFix = true; st.approx = false
         if (st.guiding && sim == null) tick(f, inTunnel = weak) else if (!st.guiding) freeDrive(f)
         updateAddress(f.pos)
     }
@@ -702,29 +732,29 @@ class MainActivity : ComponentActivity(), NaviActions {
         override fun run() {
             ui.postDelayed(this, 500)
             // 주야간 '자동': 1분마다 시간 확인, 바뀌면 지도 색 전환
-            val nowMs = System.currentTimeMillis()
+            val nowMs = System.currentTimeMillis(); if (st.showSettings) carState()
             if (nowMs - nightCheckAt > 60_000) { nightCheckAt = nowMs
                 if (prefs.dayNight == "auto" && !intent.hasExtra("night")) { val n = autoNight(); if (n != st.night && mapReady) { st.night = n; reloadMapNow() } } }
             if (!st.guiding && lastGpsAt != 0L) {
                 // 목적지 없이 달리다 GPS가 끊기면 마지막 속도가 화면에 그대로 멈춰 있었음 → 속도·카메라 표시를 치우고 '찾는 중'으로
-                if (st.gpsFix && nowMs - lastGpsAt > 5000) { st.gpsFix = false; st.speed = 0; activeCam = null; activeCamDist = Double.MAX_VALUE; camChip(); st.cameraChip = null; st.cameraAlert = false; Log.i("ELVIA", "GPS lost (free drive)") }
+                if (st.gpsFix && nowMs - lastGpsAt > 5000) { st.gpsFix = false; if (carSpeed.now() == null) { dial.reset(); st.speed = 0 }; activeCam = null; activeCamDist = Double.MAX_VALUE; camChip(); st.cameraChip = null; st.cameraAlert = false; Log.i("ELVIA", "GPS lost (free drive)") }
                 if (safeService && !wakeVisible && nowMs - lastMoveAt > 10 * 60_000) { safeService = false; NaviService.stop(this@MainActivity) }   // 뒤에서 10분 넘게 서 있으면 끝냄
             }
             if (!st.guiding || sim != null || lastGpsAt == 0L) return
             val r = route ?: return; val g = guidance ?: return
             val gap = System.currentTimeMillis() - lastGpsAt
             if (gap < 2000) return
-            if (!st.gpsLost) { st.gpsLost = true; fx.play(if (drSpeed > 20) "tunnel" else "gps_lost"); Log.i("ELVIA", "GPS lost → dead reckoning at ${drSpeed.roundToInt()} km/h") }
-            val d0 = drPos ?: (progressM + drSpeed / 3.6 * (gap - 500) / 1000.0)   // 0.2.25 끊긴 2초 동안 간 거리도 더함(뒤로 물러나 보이던 것)
+            if (!st.gpsLost) { st.gpsLost = true; fx.play(if (lostSpeed() > 20) "tunnel" else "gps_lost"); Log.i("ELVIA", "GPS lost → dead reckoning at ${lostSpeed().roundToInt()} km/h") }
+            val d0 = drPos ?: (progressM + lostSpeed() / 3.6 * (gap - 500) / 1000.0)   // 0.2.25 끊긴 2초 동안 간 거리도 더함(뒤로 물러나 보이던 것)
             // 0.2.8: 1분 넘으면 추정 멈춤. 0.2.16: 도로망에 터널로 적힌 구간이면 터널 끝까지(최대 10분) 이어 감 — 긴 터널에서 안내가 멈추던 것
             if (gap > 60_000 && (gap > 600_000 || !inTunnelAt(r, d0))) return
             // 0.2.8: 추정 위치로는 도착 처리하지 않음 — 목적지 60m 앞에서 멈춤(터널에서 GPS가 끊긴 채 '도착했습니다'·안내 종료 방지)
-            val d = (d0 + drSpeed / 3.6 * 0.5).coerceAtMost(maxOf(d0, r.length - 60.0)); drPos = d
+            val d = (d0 + lostSpeed() / 3.6 * 0.5).coerceAtMost(maxOf(d0, r.length - 60.0)); drPos = d
             val i = idxOf(r, d); val a = r.coords[i]; val b = r.coords[i + 1]
             val seg = (r.cum[i + 1] - r.cum[i]).coerceAtLeast(0.01); val k = ((d - r.cum[i]) / seg).coerceIn(0.0, 1.0)
             val p = LatLon(a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k)
             val brg = (Math.toDegrees(Math.atan2((b.lon - a.lon) * Math.cos(Math.toRadians(a.lat)), b.lat - a.lat)) + 360) % 360
-            tick(Simulator.SimFix(p, drSpeed, brg, System.currentTimeMillis(), 0), inTunnel = true)
+            tick(Simulator.SimFix(p, lostSpeed(), brg, System.currentTimeMillis(), 0), inTunnel = true)
         }
     }
 
@@ -1714,7 +1744,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
-        "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> prefs.dockGap; "hideBar" -> prefs.hideBar.toString()
+        "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
         "zoneChild" -> prefs.zoneChild.toString(); "zoneSenior" -> prefs.zoneSenior.toString(); "restServices" -> prefs.restServices.toString(); "restShelter" -> prefs.restShelter.toString()
         "carIconSize" -> prefs.carIconSize.toString(); "camSpeedVoice" -> prefs.camSpeedVoice.toString(); "camSignal" -> prefs.camSignal.toString(); "camLane" -> prefs.camLane.toString()
         "camParking" -> prefs.camParking.toString(); "camSchool" -> prefs.camSchool.toString(); "zoomLevel" -> prefs.zoomLevel
@@ -1751,6 +1781,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "liveReroute" -> prefs.liveReroute = value == "true"
             "autoZoom" -> prefs.autoZoom = value == "true"
             "routePreview" -> { prefs.routePreview = value == "true"; if (!prefs.routePreview && st.preview.isNotBlank()) st.previewLeft = 0 }
+            "carSpeed" -> { prefs.carSpeed = value == "true"; carStart() }
             "hideBar" -> { prefs.hideBar = value == "true"; topBar() }
             "dockGap" -> { prefs.dockGap = value; st.dockGap = value }
             "uiScale" -> { prefs.uiScale = value; st.uiScale = value.toFloatOrNull()?.coerceIn(1f, 1.25f) ?: 1.15f }
@@ -1796,7 +1827,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onStop() { mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
-        roadExec.shutdownNow()
+        roadExec.shutdownNow(); carLink?.stop(); carLink = null
         runCatching { unregisterReceiver(askReceiver) }; runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
         sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
