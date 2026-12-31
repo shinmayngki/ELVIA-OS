@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         else if (st.needData.isBlank()) { st.boot = true; bootStarted = mono(); ui.post(bootTick) }   // 지도 데이터가 있을 때만 부팅 화면
         st.locationOk = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         st.hasKeys = keys.hasNaver; st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
+        ui.postDelayed({ NaviNlu.warmUp(this) }, 8000)   // 0.2.34 화면이 뜬 뒤 한가할 때
         setContent { NaviScreen(st, mapView, this) }
         // 0.2.16 뒤로 가기: 열린 창을 닫고, 닫을 것이 없으면 앱을 끄지 않고 뒤로 보냄 (전에는 바로 꺼져 길안내가 끝났음)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -1279,7 +1280,9 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var voiceChoose: List<kr.elvia.navi.data.SearchResult>? = null
     private var voiceRetry = 0
     private val hideVoice = Runnable { if (st.voice != 1) { st.voice = 0; st.voiceSub = ""; wakeSchedule(1200) } }
-    private val listenChoice = Runnable { if (voiceChoose != null) listen() }
+    private val listenChoice = Runnable { if (voiceChoose != null || confirm != null) listen() }
+    /** 0.2.34 "‘안내 음성 꺼 줘’, 이 말씀이세요?" 하고 대답을 기다리는 말: (들은 말, 알아들은 것) */
+    private var confirm: Pair<String, elvia.navi.ai.Understood.Ask>? = null
     private val micPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) mic() else voiceSay("마이크 권한이 없어 들을 수 없어요", "설정 › 앱 › ELVIA 내비에서 마이크를 허용해 주세요")
     }
@@ -1288,7 +1291,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         ui.removeCallbacks(hideVoice); if (hideMs > 0) ui.postDelayed(hideVoice, hideMs)
     }
     override fun voiceCancel() {
-        voicePick = false; voiceChoose = null
+        voicePick = false; voiceChoose = null; confirm = null
         ui.removeCallbacks(hideVoice); ui.removeCallbacks(listenChoice)
         recognizer?.cancel(); st.voice = 0; st.voiceSub = ""; wakeSchedule(1200)
     }
@@ -1326,7 +1329,17 @@ class MainActivity : ComponentActivity(), NaviActions {
         val said = if (both != null) "${both.second} 안내해 줘" else heard
         if (both != null) { st.viaMode = false; pendingStop = both.first; stopUntil = mono() + 180_000 }
         if (voiceCommand(said)) return
-        val dest = VoiceDest.parse(said)
+        val ai = if (both == null) NaviNlu.understand(heard) else null   // 0.2.34 규칙이 모르는 말: 기기 안의 명령 이해 AI
+        val taught = when (ai) { is elvia.navi.ai.Understood.Say -> Taught.of(this, heard, ai.label); is elvia.navi.ai.Understood.Ask -> Taught.of(this, heard, ai.label); else -> 0 }
+        if (taught != Taught.NO) {
+            if (ai is elvia.navi.ai.Understood.Say && voiceCommand(ai.command)) return
+            if (ai is elvia.navi.ai.Understood.Ask) {
+                if (taught == Taught.YES && ai.label != "nav_end" && voiceCommand(ai.command)) return
+                confirm = heard to ai; ask("‘${ai.command}’, 이 말씀이세요?", "맞으면 ‘응’, 아니면 ‘아니’라고 말씀해 주세요"); return
+            }
+        }
+        if (ai is elvia.navi.ai.Understood.Assistant) { "그 말은 ‘엘비아’라고 부르고 비서에게 말씀해 주세요.".let { voiceSay(it, "“$heard”", 4500); speak(it) }; return }
+        val dest = (ai as? elvia.navi.ai.Understood.Find)?.query ?: VoiceDest.parse(said)
         if (dest.isEmpty()) { voiceSay("어디로 갈까요?", "마이크를 눌러 목적지를 말씀해 주세요"); return }
         ui.removeCallbacks(hideVoice)
         st.voice = 2; st.voiceText = "‘$dest’ 찾는 중…"; st.voiceSub = "“$heard”"
@@ -1511,7 +1524,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
     private fun listen() {
-        val choosing = voiceChoose != null
+        val choosing = voiceChoose != null; val asking = confirm
         wakeStop(); runCatching { wakeRec?.destroy() }; wakeRec = null   // 0.2.8: '코코' 인식기를 완전히 놓고 듣기(두 인식기가 겹치면 '사용 중(8)')
         if (assistantInstalled) runCatching {   // 이 앱이 직접 듣는 동안 비서 호출어 듣기를 잠깐 쉬게 함
             sendBroadcast(android.content.Intent("com.k3.assistant.action.NAVI_MIC_PAUSE").setPackage("com.k3.assistant").putExtra("ms", 12_000L).let { Seal.sign(this, it) })
@@ -1519,7 +1532,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         fx.play("mic_open")
         ui.removeCallbacks(hideVoice)
         st.voice = 1
-        if (choosing) { st.voiceText = "몇 번째 장소로 안내할까요?"; st.voiceSub = "‘첫 번째’처럼 말씀해 주세요" }
+        if (asking != null) { st.voiceText = "‘${asking.second.command}’, 이 말씀이세요?"; st.voiceSub = "맞으면 ‘응’, 아니면 ‘아니’라고 말씀해 주세요" }
+        else if (choosing) { st.voiceText = "몇 번째 장소로 안내할까요?"; st.voiceSub = "‘첫 번째’처럼 말씀해 주세요" }
         else { st.voiceText = if (st.viaMode) "어디를 들를까요?" else "무엇을 도와드릴까요?"; st.voiceSub = "목적지를 말씀해 주세요" }
         val r = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : android.speech.RecognitionListener {
@@ -1539,7 +1553,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 releaseAssistant()
                 val quiet = e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 if (choosing && quiet) { choiceAgain(); return }
-                voiceChoose = null
+                voiceChoose = null; confirm = null
                 if (quiet) { voiceCancel(); return }   // 0.2.5: 못 들었으면 오류 문구 없이 조용히 닫음(다시 ‘코코’ 대기)
                 voiceSay(when {
                     quiet -> "잘 듣지 못했어요"
@@ -1553,7 +1567,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 releaseAssistant()
                 // 0.2.8: 번호 고르기는 후보 여러 개 중 번호로 알아들은 첫 후보를 씀('세 번째'를 '세번 째'·'새 번째'로 받아도)
                 if (choosing) { val names = voiceChoose?.map { it.name }.orEmpty(); choiceHeard(alts.firstOrNull { VoiceDest.choice(it, names) != -1 } ?: heard); return }
-                destHeard(heard)
+                if (confirm != null) confirmHeard(heard) else destHeard(heard)
             }
         })
         val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -1561,7 +1575,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
             .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-        try { r.startListening(i) } catch (e: RuntimeException) { voiceChoose = null; voiceSay("음성 인식을 시작하지 못했어요", "잠시 뒤 다시 눌러 주세요") }
+        try { r.startListening(i) } catch (e: RuntimeException) { voiceChoose = null; confirm = null; voiceSay("음성 인식을 시작하지 못했어요", "잠시 뒤 다시 눌러 주세요") }
     }
     /** 검색이 끝나면 불림: 음성으로 시작한 검색이면 결과를 보여 주고 몇 번째로 갈지 묻는다(하나뿐이면 바로 안내). */
     private fun voiceResults(res: List<kr.elvia.navi.data.SearchResult>) {
@@ -1585,8 +1599,18 @@ class MainActivity : ComponentActivity(), NaviActions {
         askChoice(if (st.viaMode) "들를 곳은 몇 번째로 할까요?" else "몇 번째 장소로 안내할까요?")
     }
     /** 질문을 말하고, 안내 음성이 끝날 즈음 번호 대답을 듣기 시작한다(자기 목소리를 듣지 않도록). */
-    private fun askChoice(q: String) {
-        voiceSay(q, "‘첫 번째’처럼 말씀해 주세요", 0)
+    private fun askChoice(q: String) = ask(q, "‘첫 번째’처럼 말씀해 주세요")
+    private fun confirmHeard(heard: String) {
+        val (said, ai) = confirm ?: return
+        confirm = null
+        when (elvia.navi.ai.Understood.answer(heard)) {
+            true -> { Taught.learn(this, said, ai.label, true); voiceCommand(ai.command) }
+            false -> { Taught.learn(this, said, ai.label, false); voiceSay("알겠어요", "마이크를 눌러 다시 말씀해 주세요", 2500) }
+            null -> destHeard(heard)   // 새로운 말
+        }
+    }
+    private fun ask(q: String, hint: String) {
+        voiceSay(q, hint, 0)
         ui.removeCallbacks(listenChoice)
         if (tts == null) { ui.postDelayed(listenChoice, 300); return }
         choiceUtterance = "choice-" + android.os.SystemClock.elapsedRealtime()

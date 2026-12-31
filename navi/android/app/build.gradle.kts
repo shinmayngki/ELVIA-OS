@@ -11,8 +11,8 @@ android {
         applicationId = "kr.elvia.navi"
         minSdk = 29                 // 안드로이드 10 이상
         targetSdk = 34
-        versionCode = 44
-        versionName = "0.2.33"
+        versionCode = 45
+        versionName = "0.2.34"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -25,6 +25,8 @@ android {
         "../../app/navi-ai/src/main/kotlin",
         "../../app/routing/src/main/kotlin",
     )
+    sourceSets["main"].assets.srcDirs("src/main/nlu")   // 0.2.34 명령 이해 AI
+    packaging { jniLibs { excludes += listOf("lib/x86/libonnxruntime*", "lib/x86_64/libonnxruntime*", "lib/armeabi-v7a/libonnxruntime*") } }   // 64비트 기기만. 없으면 규칙으로만 동작
     androidResources { noCompress += listOf("pmtiles", "geojson") }
 }
 
@@ -36,5 +38,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 }
