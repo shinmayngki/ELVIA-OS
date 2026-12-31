@@ -62,6 +62,9 @@ object DriveTalk {
         if (m("(?:지금|여기|이도로|이길)?제한속도$P(?:얼마|몇(?:키로|킬로|km)?)?$tail")) return DriveAction.Ask(Question.SPEED_LIMIT)
         if (m("(?:다음|가까운)휴게소(?:까지)?$P(?:얼마나|몇(?:키로|킬로|km|분)|어디)?(?:남았|걸려|있)?$tail")) return DriveAction.Ask(Question.NEXT_REST_AREA)
 
+        if (m("(?:이번|다음)(?:에|에는|엔|신호|신호등|교차로|사거리)*(?:에서|은|는)?(?:어디로|어느쪽으로)가(?:야)?$tail") || m("다음안내$P(?:뭐)?$tail") ||
+            m("(?:이제|여기서)(?:어디로|어느쪽으로)가(?:야)?$tail")) return DriveAction.Ask(Question.NEXT_TURN)
+
         if (m("(?:경유지|들를곳|경유)$P(?:추가|넣어|검색)?$END")) return DriveAction.Via("")
         // "가는 길에 주유소 들러 줘", "중간에 서울역 들렀다 가자"
         val via = Regex("^(?:가는\\s*길에|중간에|가다가)\\s*(.+?)(?:을|를|에|에서)?\\s*(?:좀\\s*)?(?:들러|들렀다|들렸다|들려|경유)\\s*(?:해|가자|가|줘|주세요|\\s)*[.!?]*$").find(heard.trim().replace(Regex("^(?:헤이\\s*)?엘비아[,\\s]*"), ""))

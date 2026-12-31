@@ -20,6 +20,14 @@ object Say {
     }
     /** 60 → "1시간", 65 → "1시간 5분", 7 → "7분" */
     fun duration(mins: Int): String = if (mins < 60) "${mins}분" else "${mins / 60}시간" + if (mins % 60 == 0) "" else " ${mins % 60}분"
+    /** 다음 안내: (30, "우회전", "대학로") → "30미터 앞에서 대학로로 우회전이에요" */
+    fun turn(meters: Int, action: String, street: String): String {
+        val far = if (meters >= 1000) "${"%.1f".format(meters / 1000.0).removeSuffix(".0")}킬로미터" else "${(meters / 10).coerceAtLeast(1) * 10}미터"
+        if (action == "목적지" || action == "경유지") return "$far 앞이 ${action}예요."
+        if (action.startsWith("회전교차로")) return "$far 앞 $action${if (closed(action)) "이에요" else "예요"}."
+        val to = street.trim().takeIf { it.isNotEmpty() && it.last() in '가'..'힣' && it != action }?.let { val j = (it.last() - '가') % 28; "$it${if (j == 0 || j == 8) "로" else "으로"} " } ?: ""
+        return "$far 앞에서 $to$action${if (closed(action)) "이에요" else "예요"}."
+    }
     /** 화면 글 "35분 남음" → 말 "35분 남았어요" */
     fun left(shown: String): String = shown.trim().removeSuffix("남음").trim() + " 남았어요"
 }

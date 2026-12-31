@@ -348,6 +348,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun tripPrefs() = getSharedPreferences("elvia_trip", MODE_PRIVATE)
     private fun saveTrip() { val d = dest ?: return; if (simulate) return
         tripPrefs().edit().putString("name", destName).putString("dest", "${d.lat},${d.lon}").putString("via", viaPoint?.let { "${it.lat},${it.lon}" } ?: "").putLong("at", System.currentTimeMillis()).apply() }
+    /** 0.2.32 '3시간 넘었으면 묻지 않음'은 출발이 아니라 마지막으로 안내하던 때부터: 먼 길을 가다 휴게소에서 시동을 꺼도 이어 갈 수 있게 */
+    private var tripKeptAt = 0L
+    private fun keepTrip() { if (simulate || st.arrived || dest == null) return
+        val now = System.currentTimeMillis(); if (now - tripKeptAt < 60_000) return
+        tripKeptAt = now; if (tripPrefs().contains("dest")) tripPrefs().edit().putLong("at", now).apply() }
     private fun clearTrip() { tripPrefs().edit().clear().apply(); st.resume = "" }
     private fun point(s: String?): LatLon? = s?.split(",")?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { LatLon(it[0], it[1]) }
     private val hideResume = Runnable { st.resume = "" }
@@ -575,6 +580,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (!navi.following && f.speedKmh > 10 && android.os.SystemClock.uptimeMillis() - navi.lastGestureAt > waitMs && !st.showSettings && !st.panelOpen && !st.searching && st.preview.isBlank()) recenter()
     }
 
+    private var lastNext: Triple<Route, elvia.navi.guidance.Instruction, Int>? = null   // "다음 신호에서 어디로 가?"에 답할 값
     private fun tick(f: Simulator.SimFix, inTunnel: Boolean = false) {
         val r = route ?: return; val g = guidance ?: return
         // 방향은 실제로 달리며 얻었을 때만 넘김 (정차·출발 직후의 엉뚱한 방향으로 판단하지 않게)
@@ -582,7 +588,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         onRouteNow = gs.offRouteM < 30 && !gs.wrongWay
         if (prefs.autoZoom) navi.zoomAim = speedZoom(f.speedKmh, gs.next?.let { gs.distanceToNextM }) else navi.zoomAim = 0.0
         followAgain(f, 10_000)
-        progressM = gs.progressM; curPos = f.pos
+        progressM = gs.progressM; curPos = f.pos; keepTrip()
         anns.forEach { a ->
             if (prefs.guideItems == "cam" && a.instruction.sign != 4) return@forEach   // 단속 정보만: 회전 안내는 말하지 않음(화면에는 표시)
             val txt = if (!prefs.autoEnd) a.text.replace(" 안내를 종료합니다.", "") else a.text   // 자동 종료를 껐으면 '종료합니다'라고 하지 않음
@@ -592,6 +598,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         camTick(f); safetyTick(f)
         // 화면 값
         showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
+        lastNext = gs.next?.let { Triple(r, it, gs.distanceToNextM) }
         gs.next?.let { n ->
             st.sign = n.sign
             val (dt, du) = fmt(gs.distanceToNextM.toDouble()); st.distText = dt; st.distUnit = du
@@ -613,14 +620,14 @@ class MainActivity : ComponentActivity(), NaviActions {
                 st.thenStreet = nextAfter.street.ifBlank { nextAfter.action }
             } else st.thenSign = null
         }
-        val mins = (gs.remainingS / 60.0).roundToInt(); lastRemainS = gs.remainingS; liveTrafficCheck()
+        val mins = (gs.remainingS / 60.0).roundToInt().coerceAtLeast(1); lastRemainS = gs.remainingS; liveTrafficCheck()
         val cal = Calendar.getInstance().apply { add(Calendar.SECOND, gs.remainingS) }
         val h = cal.get(Calendar.HOUR_OF_DAY)
         st.eta = "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${"%02d".format(cal.get(Calendar.MINUTE))}"
         st.remainMin = "${elvia.navi.ai.Say.duration(mins)} 남음"
         st.remainDist = if (gs.remainingM >= 10_000) "${(gs.remainingM / 1000.0).roundToInt()} km" else "%.1f km".format(gs.remainingM / 1000.0)
         st.tripProgress = (gs.progressM / r.length.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-        st.remain = "${if (mins >= 60) "${mins / 60}시간 ${mins % 60}분" else "${mins}분"} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
+        st.remain = "${elvia.navi.ai.Say.duration(mins)} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
         camChip()
         if (gs.arrived && !st.arrived) { fx.play("arrive"); NaviService.stop(this); clearTrip()
             if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 7000) }
@@ -713,8 +720,15 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     /** GPS 가 2초 넘게 끊기면(터널·지하차도) 경로를 따라 마지막 속도로 위치를 이어서 추정 */
     // 위치 리스너는 필드로 들고 있다가 화면이 사라지면 해제(지도 받은 뒤 다시 만들 때 옛 화면이 계속 위치를 받지 않게)
-    private val gpsListener = android.location.LocationListener { loc -> onLocation(loc) }
-    private val netListener = android.location.LocationListener { loc -> onApprox(loc, "network") }
+    /** 0.2.32 안드로이드 10은 아래 빈 함수들이 실제로 있어야 함: 없으면 위치를 껐다 켜거나 꺼진 채로 시작할 때 앱이 꺼짐(AbstractMethodError) */
+    private class Fixes(val onFix: (android.location.Location) -> Unit) : android.location.LocationListener {
+        override fun onLocationChanged(loc: android.location.Location) = onFix(loc)
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
+        @Deprecated("") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+    }
+    private val gpsListener = Fixes { onLocation(it) }
+    private val netListener = Fixes { onApprox(it, "network") }
     private var nightCheckAt = 0L
     private val gpsWatch = object : Runnable {
         override fun run() {
@@ -854,7 +868,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         // 위치를 전혀 모르면(서울시청에서 출발하는 엉뚱한 경로 대신) 위치를 잡을 때까지 기다리라고 알림
         if (lastFix == null && approxPos == null && !intent.getBooleanExtra("simdrive", false)) {
             st.searching = true; st.searchMsg = "아직 내 위치를 모르겠어요. GPS가 잡히면 다시 골라 주세요."; speak("내 위치를 잡은 뒤에 안내할게요."); return }
-        st.searching = false; st.panelOpen = false; st.rerouting = true; rr.mode = runCatching { elvia.navi.routing.RouteMode.valueOf(prefs.routeMode) }.getOrDefault(elvia.navi.routing.RouteMode.RECOMMEND); naverOpt = optFor(rr.mode); viaPoint = via; val gen = ++routeGen   // 마지막에 고른 경로 종류를 기억
+        st.searching = false; st.panelOpen = false; st.rerouting = true; rr.mode = runCatching { elvia.navi.routing.RouteMode.valueOf(prefs.routeMode) }.getOrDefault(elvia.navi.routing.RouteMode.RECOMMEND); naverOpt = optFor(rr.mode); val gen = ++routeGen   // 마지막에 고른 경로 종류를 기억
         if (st.preview.isNotBlank()) clearPreview()
         val from = here(); val hd = heading()
         Thread {
@@ -881,7 +895,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                     return@post
                 }
                 st.gpsWaiting = !simulate && lastFix == null
-                destName = r.name
+                destName = r.name; viaPoint = via   // 0.2.32 찾은 뒤에 바꿈: 못 찾으면 지금 가던 길의 들를 곳이 그대로 남게
                 speak(if (online != null) "${r.name}까지 실시간 교통 정보로 안내를 시작합니다." else "${r.name}까지 안내를 시작합니다.")
                 startGuidance(route, intent.getFloatExtra("speedup", 1f).toDouble())
                 setTraffic(route, online?.traffic ?: emptyList()); stopAfterStart()
@@ -1138,7 +1152,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         return lo.coerceIn(0, r.coords.size - 2)
     }
 
-    private var wrongSince = 0L
+    private var wrongSince = 0L; private var rerouteFailAt = 0L
     /** 0.2.24 단지·주차장 안에서 안내를 시작한 자리. 도로로 나갈 때까지는 '경로를 다시 찾았습니다'를 되풀이하지 않음 */
     private var lotFrom: LatLon? = null
     /** 경로 이탈 판단 → 재탐색 (Supervisor 규칙: 다른 도로 1초, 25m 2초, 터널 대기) */
@@ -1169,7 +1183,8 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (ds.any { it is elvia.navi.ai.Decision.DoReroute } && !st.rerouting) {
             st.rerouting = true; val pos = f.pos; val hd = f.headingDeg; val d = dest ?: return; val gen = ++routeGen
             Log.i("ELVIA", "REROUTE trigger off=${gs.offRouteM.roundToInt()} m otherRoad=$lastOther")
-            fx.play("reroute")
+            val quietFail = now - rerouteFailAt < 60_000   // 0.2.32 길 자료가 없는 곳에서 8초마다 같은 말을 되풀이하지 않게
+            if (!quietFail) fx.play("reroute")
             Thread {
                 val t = System.currentTimeMillis()
                 val via = viaPoint
@@ -1179,9 +1194,9 @@ class MainActivity : ComponentActivity(), NaviActions {
                 ui.post {
                     if (gen != routeGen || !st.guiding) return@post   // 그 사이 안내를 끝냈거나 새 경로를 골랐으면 버림
                     st.rerouting = false
-                    if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); voiceSay("새 경로를 찾지 못했어요", "잠시 후 다시 찾을게요. 지금 경로선은 그대로 보여 줘요.", 6000); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
+                    if (nr == null) { Log.w("ELVIA", "REROUTE failed ($ms ms)"); if (quietFail) return@post; rerouteFailAt = System.currentTimeMillis(); voiceSay("새 경로를 찾지 못했어요", "잠시 후 다시 찾을게요. 지금 경로선은 그대로 보여 줘요.", 6000); speak("새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요."); return@post }
                     Log.i("ELVIA", "REROUTE done in $ms ms: ${nr.length.roundToInt()} m, ${nr.instructions.size} instructions")
-                    val nl = nr; val eng = GuidanceEngine(nl); wrongSince = 0L; route = nl; guidance = eng; progressM = 0.0; drPos = null; sim?.follow(nl)
+                    rerouteFailAt = 0L; val nl = nr; val eng = GuidanceEngine(nl); wrongSince = 0L; route = nl; guidance = eng; progressM = 0.0; drPos = null; sim?.follow(nl)
                     navi.setRoute(emptyList(), nl.coords); setTraffic(nl, online?.traffic ?: emptyList())
                     speak("경로를 다시 찾았습니다.")
                     // 새 경로를 먼저 보여 주고, 시간이 걸리는 제한속도 붙이기는 뒤에서 채움
@@ -1337,6 +1352,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             is elvia.navi.ai.DriveAction.Ask -> when (a.what) {
                 elvia.navi.ai.Question.SPEED_LIMIT -> st.limit?.let { "지금 도로 제한속도는 시속 ${it}킬로미터예요." } ?: "지금 도로의 제한속도는 자료에 없어요."
                 elvia.navi.ai.Question.NEXT_REST_AREA -> restSay()
+                elvia.navi.ai.Question.NEXT_TURN -> if (!st.guiding) none else lastNext?.takeIf { it.first === route }?.let { elvia.navi.ai.Say.turn(it.third, it.second.action, it.second.street) } ?: "아직 다음 안내가 없어요. 도로를 따라 가 주세요."
                 else -> if (!st.guiding || st.remainMin.isBlank()) none else when (a.what) {
                     elvia.navi.ai.Question.ARRIVAL_TIME -> "${elvia.navi.ai.Say.clock(st.eta)}에 도착할 것 같아요. ${elvia.navi.ai.Say.left(st.remainMin)}."
                     elvia.navi.ai.Question.REMAINING_DISTANCE -> "${st.remainDist.replace("km", "킬로미터")} 남았어요."
@@ -1632,7 +1648,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 실시간 교통(네이버 키)과 기기 안 계산을 합친 경로 후보 하나 */
     private class Opt(val name: String, val route: Route, val timeS: Int, val toll: Int?, val traffic: List<kr.elvia.navi.data.Traffic>, val mode: elvia.navi.routing.RouteMode?, val naver: String?)
     private var opts: List<Opt> = emptyList()
-    private fun hm(s: Int): String = elvia.navi.ai.Say.duration((s / 60.0).roundToInt())
+    private fun hm(s: Int): String = elvia.navi.ai.Say.duration((s / 60.0).roundToInt().coerceAtLeast(1))
 
     /** 거의 같은 길(거리 1% 안, 시간 1분 안) */
     private fun sameRoad(a: Opt, b: Opt) = Math.abs(a.route.length - b.route.length) < b.route.length * 0.01 && Math.abs(a.timeS - b.timeS) < 60

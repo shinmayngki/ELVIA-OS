@@ -34,7 +34,7 @@ enum class PlaceCategory(val korean: String) {
 
 enum class ViewMode(val korean: String) { NORTH_UP_2D("2D 북쪽 고정"), HEADING_UP_2D("2D 진행 방향"), DRIVE_3D("3D 주행") }
 enum class VolumeTarget(val korean: String) { GUIDANCE("안내 음성"), WARNING("경고음") }
-enum class Question { REMAINING_TIME, REMAINING_DISTANCE, ARRIVAL_TIME, NEXT_REST_AREA, CURRENT_LOCATION, SPEED_LIMIT }
+enum class Question { REMAINING_TIME, REMAINING_DISTANCE, ARRIVAL_TIME, NEXT_REST_AREA, CURRENT_LOCATION, SPEED_LIMIT, NEXT_TURN }
 
 /** 안내 음성 우선순위 (높을수록 먼저, 낮은 것은 높은 것을 끊지 못함) */
 enum class SpeechPriority(val rank: Int) { INFO(1), SUGGESTION(2), TURN(3), CAMERA(4), WARNING(5) }
