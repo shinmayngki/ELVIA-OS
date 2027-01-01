@@ -17,6 +17,9 @@ class PlaceStore(private val file: File? = null) {
     val recents = ArrayList<Place>()
     val trips = ArrayList<Trip>()
 
+    /** 0.2.49 직접 친 검색어 (낱말, 시각), 최근 순 10개 */
+    val words = ArrayList<Pair<String, Long>>()
+
     init { load() }
 
     fun setFavorite(key: String, p: Place) { favorites[key] = p; save() }
@@ -30,6 +33,16 @@ class PlaceStore(private val file: File? = null) {
         while (trips.size > 500) trips.removeAt(0)
         save()
     }
+
+    fun removeFavorite(key: String) { if (favorites.remove(key) != null) save() }
+    /** 목록에서만 지움 (자주 가는 곳을 배우는 기록은 그대로) */
+    fun removeRecent(lat: Double, lon: Double) { if (recents.removeAll { near(it, Place("", lat, lon)) }) save() }
+    fun addWord(w: String, nowMs: Long) { val x = w.trim(); if (x.isEmpty()) return; words.removeAll { it.first == x }; words.add(0, x to nowMs); while (words.size > 10) words.removeAt(words.size - 1); save() }
+    fun removeWord(w: String) { if (words.removeAll { it.first == w }) save() }
+    /** 마지막으로 그곳을 고른 때. 모르면 0 */
+    fun lastTime(p: Place): Long = trips.lastOrNull { near(it.dest, p) }?.epochMs ?: 0L
+    /** 최근 장소와 검색어를 시간순으로 섞음: (장소 또는 null, 검색어 또는 빈 글, 시각) */
+    fun history(n: Int): List<Triple<Place?, String, Long>> = (recents.map { Triple<Place?, String, Long>(it, "", lastTime(it)) } + words.map { Triple<Place?, String, Long>(null, it.first, it.second) }).sortedByDescending { it.third }.take(n)
 
     private fun near(a: Place, b: Place) = Math.abs(a.lat - b.lat) < 0.0005 && Math.abs(a.lon - b.lon) < 0.0005
 
@@ -45,6 +58,7 @@ class PlaceStore(private val file: File? = null) {
         favorites.forEach { (k, p) -> sb.append("F\t").append(enc(k)).append('\t').append(line(p)).append('\n') }
         recents.forEach { sb.append("R\t").append(line(it)).append('\n') }
         trips.forEach { sb.append("T\t${it.epochMs}\t${it.weekday}\t${it.hour}\t").append(line(it.dest)).append('\n') }
+        words.forEach { (w, t) -> sb.append("Q\t$t\t").append(enc(w)).append('\n') }
         f.parentFile?.mkdirs()
         val tmp = File(f.path + ".tmp"); tmp.writeText(sb.toString()); tmp.renameTo(f)   // 쓰다 꺼져도 깨지지 않게
     }
@@ -58,6 +72,7 @@ class PlaceStore(private val file: File? = null) {
                 when (c[0]) {
                     "F" -> favorites[dec(c[1])] = place(c, 2)
                     "R" -> recents += place(c, 1)
+                    "Q" -> words += dec(c[2]) to c[1].toLong()
                     "T" -> trips += Trip(place(c, 4), c[1].toLong(), c[2].toInt(), c[3].toInt())
                 }
             }

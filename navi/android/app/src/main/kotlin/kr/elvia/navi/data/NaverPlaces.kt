@@ -61,7 +61,7 @@ class NaverPlaces(private val ctx: Context, private val keys: ApiKeys) {
                 val x = scaled(it.optString("mapx"), true) ?: return@mapNotNull null
                 val y = scaled(it.optString("mapy"), false) ?: return@mapNotNull null
                 val road = it.optString("roadAddress"); val jibun = it.optString("address")
-                SearchResult(plain(it.optString("title")), road.ifBlank { jibun }, y, x, meters(lat, lon, y, x))
+                SearchResult(plain(it.optString("title")), road.ifBlank { jibun }, y, x, meters(lat, lon, y, x), kind = plain(it.optString("category")).substringAfterLast('>').trim())
             }
         }
 

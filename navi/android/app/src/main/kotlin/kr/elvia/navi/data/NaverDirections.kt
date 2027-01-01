@@ -10,7 +10,7 @@ import java.net.URL
 
 /** 실시간 교통 구간: 경로 좌표 [from, to] 의 막힘 정도 (0 정보없음, 1 원활, 2 서행, 3 정체) */
 data class Traffic(val from: Int, val to: Int, val level: Int)
-data class OnlineRoute(val route: Route, val traffic: List<Traffic>, val durationS: Int, val tollFare: Int, val option: String)
+data class OnlineRoute(val route: Route, val traffic: List<Traffic>, val durationS: Int, val tollFare: Int, val option: String, val fuel: Int = 0)
 
 /**
  * 네이버 클라우드 Maps Directions 5 (실시간 교통 길찾기, 대표 계정 월 6만 건 무료 — 콘솔에서 한도 55,000 설정됨).
@@ -87,7 +87,7 @@ class NaverDirections(private val keys: ApiKeys, /** 통행료 차종 1~6, 0 이
         if (ins.lastOrNull()?.sign != 4) ins += Instruction(4, "도착", "", 0, 0, last, last)
         val summary = r.optJSONObject("summary")
         return OnlineRoute(Route(coords, ins, emptyList(), streets), traffic, (summary?.optLong("duration") ?: 0L).div(1000).toInt(),
-            summary?.optInt("tollFare") ?: 0, option)
+            summary?.optInt("tollFare") ?: 0, option, summary?.optInt("fuelPrice") ?: 0)
     }
 
     companion object {

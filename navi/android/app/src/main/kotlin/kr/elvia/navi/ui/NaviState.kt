@@ -25,6 +25,14 @@ class NaviState {
     var jamChip by mutableStateOf<String?>(null)    // 앞쪽 정체·사고·공사
     var faster by mutableStateOf<FasterOffer?>(null)   // 더 빠른 길 비교 카드
     var stops by mutableStateOf<List<StopRow>>(emptyList())   // 고속도로에서 앞으로 나올 곳
+    // 0.2.49 장소 확인 · 지도에서 고르기 · 최근 검색 · 경로 정체 막대
+    var place by mutableStateOf<PlaceView?>(null)
+    var mapPick by mutableStateOf(false); var mapPickName by mutableStateOf("")
+    var history by mutableStateOf<List<HistRow>>(emptyList())
+    var previewVia by mutableStateOf("")            // 출발 전 경로 보기에 넣은 들를 곳
+    var bar by mutableStateOf<List<elvia.navi.guidance.RouteView.Part>>(emptyList())
+    var road by mutableStateOf("")                  // 지금 달리는 도로 이름
+    @Volatile var headRect = androidx.compose.ui.geometry.Rect.Zero; @Volatile var sheetRect = androidx.compose.ui.geometry.Rect.Zero   // 위·아래 창이 차지한 자리(px)
     var destSky by mutableStateOf("")               // "3° 비" (도착 무렵 목적지)
     var previewSky by mutableStateOf("")            // 출발 전 경로 카드의 날씨 한 줄
     var usual by mutableStateOf<kr.elvia.navi.data.SearchResult?>(null)   // 이 시간에 자주 가는 곳
@@ -50,6 +58,7 @@ class NaviState {
     var northUp by mutableStateOf(false)
     var showLimit by mutableStateOf(true)
     var panelAlpha by mutableStateOf(0.92f)       // 지도 위 창 불투명도(설정: 창 투명도)
+    var menu by mutableStateOf(false)             // 0.2.49 아래 막대 오른쪽 ≡ 메뉴
     @Volatile var dockPx = 0                      // 아래로 비운 높이(px): 지도에서 차 위치도 그만큼 올림
     var dockGap by mutableStateOf("auto")         // 아래 독 여백(설정: 화면 아래 여백)
     var uiScale by mutableStateOf(1.15f)          // 글자·버튼 크기(설정: 화면 글자와 버튼 크기)
@@ -121,5 +130,10 @@ data class DriveRow(val title: String, val sub: String)
 /** 도로 CCTV: 이름, 거리, 영상 주소(비어 있으면 상태 글만) */
 data class CctvView(val name: String, val dist: String, val url: String, val msg: String = "", val count: Int = 0)
 
+/** 지도에서 확인하는 장소. back: 검색 결과 목록으로 돌아갈 수 있음 */
+data class PlaceView(val r: kr.elvia.navi.data.SearchResult, val kind: String, val addr: String, val dist: String, val fav: Boolean, val back: Boolean)
+/** 최근 검색 한 줄: 장소이거나(place) 검색어(word) */
+data class HistRow(val place: kr.elvia.navi.data.SearchResult?, val word: String, val date: String)
+
 /** 경로 고르기 카드: 이름 · 걸리는 시간 · 거리(통행료) · 첫 경로와 비교 */
-data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "")
+data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "", val tags: List<String> = emptyList())

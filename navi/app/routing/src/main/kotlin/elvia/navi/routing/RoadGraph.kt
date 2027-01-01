@@ -70,6 +70,8 @@ class RoadGraph(file: File) {
     private fun shapeStart(e: Int) = buf.getInt(edgeBase + e * EDGE + 16)
     private fun shapeCount(e: Int) = buf.getInt(edgeBase + e * EDGE + 20)
     fun wayId(e: Int) = buf.getInt(edgeBase + e * EDGE + 24)
+    /** 0.2.49 단지·주차장 안 길: 출발지나 목적지 가까이에서만 씀 (옛 도로망 파일에는 없음) */
+    fun isLot(e: Int) = flags(e) and 32 != 0
     fun isTunnel(e: Int) = flags(e) and 1 != 0
     fun isRoundabout(e: Int) = flags(e) and 8 != 0
 

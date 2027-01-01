@@ -18,7 +18,8 @@
   회전제한: i32 from간선, i32 to간선, i32 via노드, i32 종류(0=금지,1=only)   × 회전제한수
   격자:  i64 칸키 × 칸수, i32 시작 × (칸수+1), i32 간선번호 × 항목수   (칸키 = (위도*100 내림)<<32 | (경도*100 내림))
   (버전 2) 출발노드: i32 × 간선수, 처음방향: i16 × 간선수, 마지막방향: i16 × 간선수   ← 느린 기기에서 시작할 때 계산하지 않게
-  플래그: 1 터널, 2 다리, 4 유료, 8 회전교차로, 16 제한속도가 OSM 에 실제로 적힘
+  플래그: 1 터널, 2 다리, 4 유료, 8 회전교차로, 16 제한속도가 OSM 에 실제로 적힘,
+          32 단지·주차장 안 길(주차 통로, 거주자만 다니는 길): 출발지나 목적지 가까이에서만 쓰고 지름길로는 쓰지 않음 (0.2.49)
 """
 import math, struct, sys, time
 from array import array
@@ -28,7 +29,8 @@ CLS = {"motorway": 1, "motorway_link": 2, "trunk": 3, "trunk_link": 4, "primary"
        "secondary_link": 8, "tertiary": 9, "tertiary_link": 10, "unclassified": 11, "residential": 12, "living_street": 13,
        "service": 14, "road": 15}
 DEFAULT_KMH = {1: 100, 2: 60, 3: 80, 4: 50, 5: 60, 6: 40, 7: 50, 8: 40, 9: 40, 10: 30, 11: 30, 12: 30, 13: 20, 14: 20, 15: 30}
-SKIP_SERVICE = {"parking_aisle", "drive-through", "emergency_access"}
+SKIP_SERVICE = {"drive-through", "emergency_access"}
+LOT = 32; LOT_KMH = 10
 NOACCESS = {"no", "private", "agricultural", "forestry", "delivery", "destination_only"}
 
 
@@ -61,17 +63,22 @@ class Ways(osmium.SimpleHandler):
         t = w.tags; hw = t.get("highway")
         if hw not in CLS: return
         if hw == "service" and t.get("service") in SKIP_SERVICE: return
-        if t.get("access") in NOACCESS or t.get("motor_vehicle") in NOACCESS or t.get("motorcar") in NOACCESS: return
         if t.get("area") == "yes": return
         cls = CLS[hw]
+        # 아파트 단지 안: 주차 통로와 '거주자만' 길은 표시를 달아 넣음(지하 주차장은 GPS 가 안 되므로 뺌)
+        aisle = hw == "service" and t.get("service") == "parking_aisle"
+        if aisle and (t.get("tunnel") == "yes" or t.get("layer", "0").startswith("-") or t.get("indoor") == "yes" or t.get("location") == "underground" or t.get("level", "0").startswith("-")): return
+        acc = [t.get(k) for k in ("access", "motor_vehicle", "motorcar")]
+        if any(a in NOACCESS and not (a == "private" and cls >= 11) for a in acc): return
+        lot = aisle or "private" in acc
         ow = t.get("oneway", "")
         one = 1 if ow in ("yes", "1", "true") or (cls in (1, 2) and ow != "no") or t.get("junction") in ("roundabout", "circular") else (-1 if ow == "-1" else 0)
         name = t.get("name:ko") or t.get("name") or ""
         ref = t.get("ref", "")
         if ref and cls <= 4: name = f"{name}|{ref}" if name else f"|{ref}"
         flags = (1 if t.get("tunnel") in ("yes", "building_passage") else 0) | (2 if t.get("bridge") == "yes" else 0) | (4 if t.get("toll") == "yes" else 0) \
-            | (8 if t.get("junction") in ("roundabout", "circular") else 0) | (16 if tagged_speed(t) else 0)
-        self.ways.append((w.id, [n.ref for n in w.nodes], cls, speed_of(t, cls), one, name, flags))
+            | (8 if t.get("junction") in ("roundabout", "circular") else 0) | (16 if tagged_speed(t) else 0) | (LOT if lot else 0)
+        self.ways.append((w.id, [n.ref for n in w.nodes], cls, min(LOT_KMH, speed_of(t, cls)) if lot else speed_of(t, cls), one, name, flags))
 
     def relation(self, r):
         t = r.tags
@@ -94,9 +101,25 @@ class Coords(osmium.SimpleHandler):
         if n.id in self.need: self.c[n.id] = (int(round(n.location.lat * 1e7)), int(round(n.location.lon * 1e7)))
 
 
+def drop_islands(h):
+    """보통 도로와 이어지지 않는 단지 길은 뺌 (목적지가 그 길에 붙으면 경로를 못 찾음)"""
+    up = {}
+    def root(a):
+        while up.setdefault(a, a) != a: up[a] = up[up[a]]; a = up[a]
+        return a
+    lots = [w for w in h.ways if w[6] & LOT]; inside = {n for w in lots for n in w[1]}
+    for w in lots:
+        for n in w[1][1:]: up[root(n)] = root(w[1][0])
+    ok = {root(n) for w in h.ways if not w[6] & LOT for n in w[1] if n in inside}
+    keep = [w for w in h.ways if not w[6] & LOT or root(w[1][0]) in ok]
+    print(f"lot ways {len(lots)}  not connected {len(h.ways) - len(keep)}", flush=True)
+    h.ways = keep
+
+
 def main(src, out):
     t0 = time.time()
     h = Ways(); h.apply_file(src, locations=False)
+    drop_islands(h)
     print(f"ways {len(h.ways)}  restrictions {len(h.restr)}  {time.time() - t0:.0f}s", flush=True)
     use = {}
     for _, nodes, *_ in h.ways:

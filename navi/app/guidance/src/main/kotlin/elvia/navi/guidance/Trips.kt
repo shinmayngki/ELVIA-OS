@@ -30,6 +30,9 @@ class Trips(lines: Sequence<String> = emptySequence()) {
     /** 이 목적지로 간 적이 있고 지금 위치가 그 길에서 가까운 것, 최근 순 */
     fun to(dest: LatLon, from: LatLon): List<List<LatLon>> = list.filter { t -> dist(t.to, dest) < 300 && nearest(from, t.pts) < 400 && dist(from, dest) > 1000 }.sortedByDescending { it.at }.take(3).map { it.pts }
 
+    /** 0.2.49 이 점을 지나간 길의 자취 (단지 안 점선용), 최근 순 */
+    fun near(p: LatLon, m: Double = 20.0): List<List<LatLon>> = list.asReversed().asSequence().filter { t -> t.pts.any { dist(it, p) <= m } }.take(5).map { it.pts }.toList()
+
     fun lines(): List<String> = list.map { t -> var y = 0; var x = 0
         "${t.at}\t${t.to.lat}\t${t.to.lon}\t" + t.pts.joinToString(",") { val a = (it.lat * 1e5).roundToInt(); val b = (it.lon * 1e5).roundToInt(); val s = "${a - y},${b - x}"; y = a; x = b; s } }
 

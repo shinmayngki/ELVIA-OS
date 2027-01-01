@@ -61,75 +61,47 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         val frame = LocalFrame.current
         // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
         val port = LocalPortrait.current
-        val bottomY = if (port) (-118).dp else (-4).dp        // 세로: 아래 막대 위 한 줄 (빠른 메뉴·지도 버튼)
-        // 0.2.17 아래 가운데 막대: 왼쪽 빠른 메뉴(안전운전이면 마이크)와 오른쪽 지도 버튼 사이에 꼭 맞춤
-        val barL = if (st.guiding) 452f else 116f; val room = frame.width - barL - 104f
-        val barAt = if (port) Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width(minOf(620f, frame.width - 40f).dp)
-            else Modifier.align(Alignment.BottomStart).offset((barL + (room - minOf(620f, room)) / 2).dp, 0.dp).width(minOf(620f, room).dp)
-        val low = frame.height < (if (port) 1060f else 625f)                 // 낮은 화면: 속도 표시를 가로로 눕힘(마이크와 겹치지 않게)
-        val chipX = if (low) 196.dp else 112.dp
-        if (st.guiding) {
-            // 0.2.11: 속도·단속카메라·보호구역은 회전 카드 바로 아래에 붙여 둔다 (차선 줄이 생겨 카드가 길어지면 함께 내려감 — 전에는 카드 아랫줄을 가렸음)
-            Column(Modifier.offset(24.dp, 20.dp)) {
-                TurnCard(st, t, Modifier)
-                Spacer(Modifier.height(8.dp))
-                // 속도: 세로 알약(현재 속도 위, 제한속도 아래). 단속카메라 알림은 그 오른쪽
-                Box {
-                    SpeedCard(st, t, Modifier, low)
-                    CameraChip(st, t, actions, Modifier.offset(chipX, 0.dp))
-                    ZoneChip(st, t, Modifier.offset(chipX, 52.dp))
-                }
-            }
-            // 아래 가운데: 도착 시각 · 남은 거리 · 남은 시간 · 진행 막대, 왼쪽 경로 변경 버튼 (경로 선택·주변 찾기 창이 뜨면 그 창에 자리를 내줌 — 창 밖으로 막대 끝이 삐져나오지 않게)
-            if (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) TripBar(st, t, actions, barAt)
-            QuickBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, if (port) bottomY else 0.dp))
+        // 0.2.49 화면 구성: 단계마다 필요한 것만. 가로는 왼쪽에 긴 창(검색·경로 비교)과 왼쪽 아래 카드(장소 확인),
+        //        안내 중에는 왼쪽 위 회전 카드 · 오른쪽 위 속도 · 오른쪽 끝 정체 막대 · 왼쪽 아래 마이크와 둥근 버튼 · 맨 아래 긴 막대
+        val search = st.panelOpen || st.searching; val pv = st.preview.isNotBlank() && !st.guiding && !search && !st.mapPick; val pick = st.mapPick && !search
+        val spot = st.place?.takeIf { !search && !pv && !st.guiding && !st.mapPick }; val flow = search || pv || spot != null || pick
+        val list = (st.routeOptions.isNotEmpty() || st.nearbyTitle.isNotBlank()) && !flow && st.voice != 1     // 경로 선택·주변 찾기
+        val was = remember { booleanArrayOf(false) }; was[0] = flow && (was[0] || st.speed >= 5); val drive = was[0]   // 고르는 동안 달리고 있으면 속도를 계속 보여 줌
+        val pw = panelW(frame.width)                                            // 왼쪽(안내 중에는 오른쪽) 긴 창의 폭
+        val dock = !port && (list || (search && st.guiding))                    // 오른쪽에 붙는 창: 왼쪽 회전 카드를 가리지 않게
+        val barB = if (port) 20f else 0f; val barTop = (if (port) BAR_PH else BAR_H) + barB; val rowY = -(barTop + 12f); val micY = rowY - 68f
+        val rightX = if (dock) pw + 24f else if (st.guiding) 42f else 20f       // 오른쪽 위 속도 표시의 자리 (정체 막대나 창의 왼쪽)
+        val low = frame.height < (if (port) 1060f else 600f)                    // 낮은 화면: 속도 표시를 가로로 눕힘
+        val sideR = rightX + if (low) 212f else 112f                                               // 속도 표시까지 뺀 오른쪽 여백
+        val sheetH = if (pv && port) ROUTE_SHEET_PH else if (spot != null || pick) CARD_SHEET_H else 0f; val headH = if (st.previewVia.isBlank()) HEAD_H else HEAD_VIA_H
+        val turnMax = if (port) 352f else (frame.width - 24f - sideR - if (dock) 12f else 312f).coerceIn(300f, 560f)
+        val alertNow = st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk
+
+        // 왼쪽 위: 회전 카드
+        // 그 아래에 단속카메라·보호구역 표시 (차선 줄이 생겨 카드가 길어지면 함께 내려감). 오른쪽 위 카드들과 만나지 않음
+        if (st.guiding) Column(Modifier.offset(12.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TurnCard(st, t, Modifier.widthIn(max = turnMax.dp))
+            if (port) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } }
+        // 오른쪽 위: 속도·제한속도 (안내 전에는 그 아래 단속카메라·보호구역). 안내 전에는 경로가 없어도 늘 안전운전 모드
+        if (if (st.guiding) !(port && pick) else (st.gpsFix || st.cameraChip != null) && (!flow || drive))
+            Column(Modifier.align(Alignment.TopEnd).offset((-rightX).dp, (if (pv && port) headH + 24f else 12f).dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeedCard(st, t, Modifier, low); if (!st.guiding) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } }
+        // 오른쪽 끝: 경로 정체 막대
+        if (st.guiding && !st.arrived && !dock && !(port && (search || list || pick))) TrafficBar(st, t, Modifier.align(Alignment.TopEnd).offset((-12).dp, 20.dp).size(18.dp, (frame.height - barTop - 40f).dp))
+
+        // 알림 줄: 가로는 회전 카드(또는 긴 창) 오른쪽, 세로는 가운데
+        val noteX = if (st.guiding) 596f else pw + 36f; val covered = (st.guiding && (search || dock)) || (port && search)
+        val noteY = if (!port) 12f else if (st.guiding) 500f else if (pv) headH + 24f else 20f
+        val noteAt = if (!port && (st.guiding || flow)) Modifier.offset(noteX.dp, noteY.dp) else Modifier.align(Alignment.TopCenter).offset(y = noteY.dp)
+        @Composable fun Note(icon: ImageVector, tint: Color, text: String) = Row(noteAt.card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ico(icon, 22.dp, tint); Spacer(Modifier.width(8.dp)); Text(text, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        if (!covered) when {
+            st.rerouting -> Note(Ic.route, t.a, if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…")
+            st.gpsWaiting && st.guiding -> Note(Ic.gps, t.at, if (port) "GPS 신호를 찾는 중 · 잡히면 시작해요" else "GPS를 찾는 중 · 잡히면 시작해요")
+            st.gpsLost && st.guiding -> Note(Ic.gps, t.r, "GPS 약함 · 예상 위치로 안내 중")
+            !st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0 -> Note(Ic.gps, t.at, if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중")
         }
-        // 안내 중엔 왼쪽 위 회전 카드(최대 584dp)를 피해 오른쪽으로
-        // 세로 화면: 회전 카드·속도 아래 가운데 (bannerY)
-        val panelNow = st.panelOpen || st.searching || (st.preview.isNotBlank() && !st.guiding)
-        val bannerY = if (!port) 20.dp else if (st.guiding) 500.dp else 140.dp
-        // 창이 열려 있으면: 안내 중에는 알림 줄을 잠깐 숨기고, 아니면 창 오른쪽(보호구역 표시 아래)에
-        val covered = panelNow && st.guiding && !port
-        if (st.rerouting && !covered) Row((if (panelNow && !port) Modifier.offset(568.dp, 132.dp) else if (st.guiding && !port) Modifier.offset(596.dp, bannerY) else Modifier.align(Alignment.TopCenter).offset(y = bannerY)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.route, 24.dp, t.a); Spacer(Modifier.width(10.dp)); Text(if (st.guiding) "경로를 다시 찾는 중…" else "경로를 찾는 중…", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-        // 목적지 입력 창: 돋보기 버튼(또는 음성·집/회사)으로 열리고, 오른쪽 위 X로 닫힘
-        val search = st.panelOpen || st.searching
-        val pv = st.preview.isNotBlank() && !st.guiding && !search
-        val panel = search || pv
-        // 0.2.25 속도·제한속도는 창이 열리거나 마이크가 듣는 동안에도 늘 왼쪽 위. 창이 그 옆(세로 화면은 아래)으로 비킨다
-        val at = if (port) Modifier.offset(24.dp, if (st.guiding) 20.dp else PORT_PANEL_Y.dp)
-            else Modifier.offset(if (st.guiding) 596.dp else 136.dp, 20.dp)
-        val fitW = Modifier.widthIn(max = (frame.width - if (port) 24f else if (st.guiding) 692f else 232f).coerceAtLeast(280f).dp)   // 오른쪽 지도 버튼 앞까지
-        Fade(search, at) { HomePanel(st, t, actions, fitW) }
-        // 0.2.17 출발 전 경로 보기
-        Fade(pv, at) { PreviewPanel(st, t, actions, fitW) }
-        // 경로가 없으면 항상 안전운전 모드: 속도·제한속도·단속카메라 + 아래 현재 위치 막대
-        if (!st.guiding) {
-            if (st.gpsFix || st.cameraChip != null) {
-                val chips = if (panel && !port) 568.dp else 136.dp
-                SpeedCard(st, t, Modifier.offset(24.dp, 20.dp))
-                CameraChip(st, t, actions, Modifier.offset(chips, 20.dp))
-                ZoneChip(st, t, Modifier.offset(chips, 76.dp))
-            }
-            if (!panel && st.voice == 0 && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()) SafeBar(st, t, actions, barAt)
-        }
-        // 세로: 주변 찾기·경로 선택 창은 왼쪽 아래 마이크 위, 오른쪽 지도 버튼 줄 앞까지 (폭 596dp)
-        val portPanel = Modifier.align(Alignment.BottomStart).offset(24.dp, if (st.guiding) (-290).dp else (-202).dp)
-        // 듣는 동안(voice 1)이나 검색 창이 열린 동안에는 잠깐 숨겼다가 다시 보여 줌 → 창끼리 겹치지 않음
-        val low3 = !panel && st.voice != 1
-        Fade(st.nearbyTitle.isNotBlank() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(452.dp, (-4).dp)) { NearbyPanel(st, t, actions, Modifier) }
-        // 0.2.17: 경로 선택 창은 빠른 메뉴 오른쪽 ~ 지도 버튼 왼쪽 사이 (전에는 좁은 화면에서 카메라·보호구역 표시를 덮었음). 넘치는 카드는 옆으로 넘김
-        Fade(st.routeOptions.isNotEmpty() && low3, if (port) portPanel else Modifier.align(Alignment.BottomStart).offset(barL.dp, (-4).dp)) { RouteOptionsPanel(st, t, actions, Modifier, if (port) minOf(596f, frame.width - 124f).dp else minOf(900f, room).dp) }
-        if (!st.guiding && !st.gpsFix && st.locationOk && st.onboardStep < 0 && !st.rerouting) Row((if (panel && !port) Modifier.offset(568.dp, 132.dp) else Modifier.align(Alignment.TopCenter).offset(y = bannerY)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 20.dp, t.at); Spacer(Modifier.width(8.dp))
-            Text(if (st.approx) "GPS 찾는 중 · 대략 위치 표시" else "GPS 신호를 찾는 중", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsWaiting && st.guiding && !covered) Row((if (port) Modifier.align(Alignment.TopCenter) else Modifier.offset(x = 596.dp)).offset(y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("GPS 신호를 찾는 중 · 잡히면 안내를 시작해요", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-        if (st.gpsLost && st.guiding && !st.gpsWaiting && !covered) Row((if (port) Modifier.align(Alignment.TopCenter) else Modifier.offset(x = 596.dp)).offset(y = bannerY + if (st.rerouting) 64.dp else 0.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.gps, 22.dp, t.r); Spacer(Modifier.width(8.dp)); Text("GPS 신호 약함 · 예상 위치로 안내 중", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-        if (st.resume.isNotBlank() && !st.guiding && !panel && !st.rerouting) Column(Modifier.align(Alignment.TopCenter).offset(y = if (port) 210.dp else 84.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
+        if (st.resume.isNotBlank() && !st.guiding && !flow && !list && !st.rerouting) Column(Modifier.align(Alignment.TopCenter).offset(y = if (port) 330.dp else 84.dp).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${st.resume}까지 이어서 안내할까요?", color = t.tx, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 460.dp))
             Spacer(Modifier.height(12.dp))
@@ -138,9 +110,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 Text("이어서 안내", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.resumeTrip(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
             }
         }
+        val sideW = if (port) minOf(frame.width - 196f, 460f) else if (st.guiding) (frame.width - 596f - sideR - 8f).coerceIn(260f, 440f) else minOf(440f, frame.width - 700f).coerceAtLeast(300f)
         // 0.2.45 다른 앱을 보고 돌아왔을 때 한 번: 작은 안내창을 쓸지
-        if (st.floatAsk && st.guiding && !covered && !st.rerouting && !st.gpsWaiting && !st.gpsLost) Column((if (port) Modifier.align(Alignment.TopCenter) else Modifier.offset(x = 596.dp)).offset(y = bannerY)
-            .then(if (port) Modifier else Modifier.widthIn(max = (frame.width - 692f).coerceAtLeast(260f).dp)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp)) {
+        if (st.floatAsk && st.guiding && !covered && !st.rerouting && !st.gpsWaiting && !st.gpsLost) Column(noteAt.then(if (port) Modifier else Modifier.widthIn(max = sideW.dp)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp)) {
             Text("다른 앱을 볼 때도 작은 안내창을 띄울까요?", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -148,26 +120,43 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 Text("켜기", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.floatAnswer(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
             }
         }
-        // 0.2.46 갈림길 큰 그림: 가로는 오른쪽 위(지도 버튼 왼쪽), 세로는 회전 카드 아래 오른쪽. 알림 줄이나 창이 떠 있으면 비켜 줌
-        val busyTop = covered || panelNow || st.routeOptions.isNotEmpty() || st.nearbyTitle.isNotBlank() || (!port && (st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk))
-        // 0.2.48 더 빠른 길·CCTV 는 알림 줄 자리(회전 카드 오른쪽, 세로는 아래 가운데)를 쓰고, 그동안 갈림길 그림과 고속도로 목록은 비켜 줌
-        val alertNow = st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk
-        val sideAt = (if (port) Modifier.align(Alignment.TopCenter).offset(y = bannerY) else if (st.guiding) Modifier.offset(x = 596.dp, y = 20.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp))
-        val sideW = if (port) minOf(frame.width - 196f, 460f) else if (st.guiding) (frame.width - 692f).coerceIn(260f, 440f) else minOf(440f, frame.width - 700f).coerceAtLeast(300f)
-        val offer = st.faster?.takeIf { st.guiding && !covered && !panelNow && !alertNow }
-        val cam = st.cctv?.takeIf { offer == null && !panelNow && !alertNow && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank() }
+        // 0.2.48 더 빠른 길·CCTV 는 알림 줄 자리, 0.2.46 갈림길 그림과 고속도로 목록은 속도 표시 왼쪽(세로는 그 아래). 한 번에 하나만
+        val sideAt = if (st.guiding || port) noteAt else Modifier.align(Alignment.TopEnd).offset((-sideR).dp, 12.dp)
+        val offer = st.faster?.takeIf { st.guiding && !flow && !list && !alertNow }
+        val cam = st.cctv?.takeIf { offer == null && !flow && !list && !alertNow }
         offer?.let { FasterCard(it, t, actions, sideAt.width(sideW.dp)) }
         cam?.let { CctvCard(it, t, actions, sideAt.width(sideW.dp)) }
-        val sideFree = st.guiding && !busyTop && offer == null && cam == null && (port || frame.width >= 950f)
-        val junc = st.junction?.takeIf { sideFree }
-        junc?.let { JunctionCard(it, t, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 268.dp).size(214.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).size(236.dp)) }
-        if (junc == null && sideFree && st.stops.isNotEmpty()) RoadStopsCard(st, t, actions, if (port && st.hasIts) 3 else 4, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 312.dp).width(270.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).width(290.dp))
-        // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
-        MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
-        // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
-        val micY = if (port) (if (st.guiding) (-206).dp else (-118).dp) else if (st.guiding) (-92).dp else (-4).dp
-        Fade(st.voice == 1 || (st.voice != 0 && (panel || (st.routeOptions.isEmpty() && st.nearbyTitle.isBlank()))), Modifier.align(Alignment.BottomStart).offset(if (low && !port && st.guiding) barL.dp else 108.dp, micY)) { VoiceBubble(st, t, actions, Modifier) }
-        MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
+        val sideFree = st.guiding && !flow && !list && !alertNow && offer == null && cam == null && (port || frame.width >= 950f)
+        val junc = st.junction?.takeIf { sideFree }; val topR = Modifier.align(Alignment.TopEnd)
+        junc?.let { JunctionCard(it, t, if (port) topR.offset((-rightX).dp, 320.dp).size(214.dp) else topR.offset((-sideR).dp, 12.dp).size(236.dp)) }
+        if (junc == null && sideFree && st.stops.isNotEmpty()) RoadStopsCard(st, t, actions, if (port && st.hasIts) 3 else 4, if (port) topR.offset((-rightX).dp, 320.dp).width(270.dp) else topR.offset((-sideR).dp, 12.dp).width(290.dp))
+
+        // 맨 아래: 긴 막대
+        if (!(port && (search || pick)) && (st.guiding || !flow)) BottomBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, (-barB).dp).width((frame.width - 24f - if (dock) pw + 12f else 0f).dp))
+        // 왼쪽 아래: 마이크와 둥근 버튼 (세로에서 경로 선택·주변 찾기 창이 뜨면 자리를 내줌)
+        val tools = if (st.guiding) !(port && (search || list)) && !pick else !flow && !(port && list)
+        if (tools) { MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, micY.dp)); ToolRow(t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, rowY.dp)) }
+        // 오른쪽 아래: 지도를 손으로 움직였을 때만 확대·축소와 현위치
+        if (!dock && !st.menu && !(port && (search || list)) && (if (flow) !search else !st.following)) Column(Modifier.align(Alignment.BottomEnd).offset((-(if (st.guiding) 42f else 20f)).dp, -(if (flow && !st.guiding) (if (port) sheetH + 36f else 24f) else if (pick && port) sheetH + 36f else barTop + 16f).dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { if (!pv) ZoomPill(t, actions); if (spot == null) LocateButton(st, t, actions, Modifier) }
+        if (st.menu && !flow && !list) MenuCard(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-(if (st.guiding) 42f else 12f)).dp, -(barTop + 12f).dp))
+
+        // 단계별 창
+        val tall = Modifier.width(pw.dp).height((frame.height - 12f).dp); val left = if (dock) Modifier.align(Alignment.TopEnd).offset((-12).dp, 12.dp) else Modifier.align(Alignment.TopStart).offset(12.dp, 12.dp)
+        val py = if (st.guiding) 480f else if (drive) 320f else 12f; val talk = if (st.voice != 0) 190f else 0f        // 세로: 회전 카드·속도 아래부터, 말하는 동안에는 대화 창 자리를 비움
+        Fade(search, if (port) Modifier.align(Alignment.TopCenter).offset(y = py.dp) else left) { HomePanel(st, t, actions, if (port) Modifier.width((frame.width - 24f).dp).height((frame.height - py - talk).dp) else tall) }
+        if (pv) { if (port) { RouteHeader(st, t, actions, Modifier.align(Alignment.TopCenter).offset(y = 12.dp).width((frame.width - 24f).dp).height(headH.dp).tell { st.headRect = it }.card(t, RoundedCornerShape(22.dp), solid = true))
+                RouteSheet(st, t, actions, Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width((frame.width - 24f).dp).height(sheetH.dp).tell { st.sheetRect = it }) }
+            else RoutePanel(st, t, actions, left.then(tall).tell { st.sheetRect = it }) }
+        val cardAt = (if (port) Modifier.align(Alignment.BottomCenter).offset(y = (-20).dp).width((frame.width - 24f).dp) else if (st.guiding) Modifier.align(Alignment.BottomStart).offset(12.dp, (-barTop - 12f).dp).width(pw.dp) else Modifier.align(Alignment.BottomStart).offset(12.dp).width(pw.dp)).height(sheetH.dp).tell { st.sheetRect = it }
+        spot?.let { PlaceCard(it, t, actions, cardAt) }
+        if (pick) { MapPickCard(st, t, actions, cardAt); Ico(Ic.pin, 52.dp, Color(0xFFE5484D), m = Modifier.align(Alignment.Center).offset(y = (-22).dp)) }   // 핀 끝이 화면 한가운데
+        val listAt = if (port) Modifier.align(Alignment.BottomCenter).offset(y = rowY.dp) else left; val listM = if (port) Modifier.width((frame.width - 24f).dp).heightIn(max = 430.dp) else tall
+        Fade(st.nearbyTitle.isNotBlank() && list, listAt) { NearbyPanel(st, t, actions, listM) }
+        Fade(st.routeOptions.isNotEmpty() && list, listAt) { RouteOptionsPanel(st, t, actions, listM) }
+        // 대화 창: 마이크 오른쪽. 창이 떠 있으면 그 오른쪽(세로는 위)
+        val bub = if (tools) 96f to micY else if (port) 12f to -(if (search) 16f else if (list) 560f else sheetH + 36f) else (if (st.guiding) 12f else pw + 28f) to -(if (st.guiding) barTop + sheetH + 24f else 16f)
+        Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(bub.first.dp, bub.second.dp)) { VoiceBubble(st, t, actions, Modifier) }
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
         Fade(st.showSettings, Modifier.fillMaxSize()) { SettingsPanel(st, t, actions) }
         if (st.showKeys && st.onboardStep < 0) KeyDialog(st, t, actions)
@@ -179,8 +168,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
     }
 }
 
-/** 세로 화면에서 검색·경로 창이 속도 표시 아래에서 시작하는 높이 */
-private const val PORT_PANEL_Y = 226f
+/** 긴 창의 폭 · 아래 막대 높이(가로/세로) */
+private fun panelW(w: Float) = minOf(470f, w * 0.44f).coerceAtLeast(340f)
+private const val BAR_H = 66f; private const val BAR_PH = 88f
 
 /** 0.2.25 앱 위에 떠서 아래를 덮는 독을 피할 높이. 창 위치가 바뀌면(분할↔전체) 다시 잰다 */
 @Composable
@@ -260,6 +250,12 @@ interface NaviActions {
     fun fasterAnswer(yes: Boolean); fun cctv(op: Int)
     /** 안내 종료 버튼: 두 번 눌러야 끝남 */
     fun askEnd()
+    /** 0.2.49 장소 확인: 열기 / 도착지로 / 닫기(목록으로) / 즐겨찾기 */
+    fun openPlace(r: kr.elvia.navi.data.SearchResult); fun placeGo(); fun placeClose(back: Boolean); fun placeStar()
+    /** 지도에서 고르기: 1 시작, 0 취소, 2 이 위치로 */
+    fun mapPick(op: Int)
+    /** 직접 친 검색어로 찾기 · 최근 검색에서 지우기 · 경로 보기에서 들를 곳 넣기/빼기 */
+    fun searchTyped(q: String); fun forget(h: HistRow); fun previewVia(add: Boolean)
 }
 
 /** 안내 목소리 폴더 → 이름 (앱에 들어 있는 것만 보임) */
@@ -281,8 +277,8 @@ internal fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Mo
         .background(if (solid) t.s else t.p.copy(alpha = t.p.alpha * k)).border(1.dp, t.ln, shape)   // 대화상자는 완전 불투명
 }
 
-@Composable internal fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false) =
-    Icon(v, null, Modifier.size(size).graphicsLayer { if (flip) scaleX = -1f }, tint = tint)
+@Composable internal fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false, m: Modifier = Modifier) =
+    Icon(v, null, m.size(size).graphicsLayer { if (flip) scaleX = -1f }, tint = tint)
 
 @Composable
 fun TopBar(t: Palette, m: Modifier) {
@@ -314,33 +310,32 @@ private fun clock(): String {
 
 @Composable
 fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
-    val shape = RoundedCornerShape(22.dp)
-    // 글자 길이에 맞춰 늘고 줄어듦 (최소 240, 최대 560)
-    Column(m.widthIn(min = 240.dp, max = 560.dp).width(IntrinsicSize.Max).card(t, shape).padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val (ic, flip) = Ic.turn(st.sign)
-            Ico(ic, 76.dp, t.a, flip)
-            Spacer(Modifier.width(20.dp))
-            Column {
-                Text(buildAnnotatedString {
-                    append(st.distText); withStyle(SpanStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold)) { append(" " + st.distUnit) }
-                }, color = t.tx, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 48.sp)
-                Text(st.street, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // 글자 길이에 맞춰 늘고 줄어듦. 그다음 회전은 아래에 붙은 작은 카드로
+    Column(m.widthIn(min = 240.dp)) {
+        Column(Modifier.width(IntrinsicSize.Max).card(t, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 0.dp)).padding(start = 20.dp, end = 24.dp, top = 16.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val (ic, flip) = Ic.turn(st.sign)
+                Ico(ic, 76.dp, t.a, flip)
+                Spacer(Modifier.width(18.dp))
+                Column {
+                    Text(buildAnnotatedString {
+                        append(st.distText); withStyle(SpanStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold)) { append(" " + st.distUnit) }
+                    }, color = t.tx, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 48.sp, maxLines = 1)
+                    Text(st.street, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (st.lanes.isNotEmpty()) LaneRow(st.lanes, t)
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.ch)) {
+                Box(Modifier.fillMaxWidth(st.progress.coerceIn(0.03f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.a))
             }
         }
-        if (st.lanes.isNotEmpty()) LaneRow(st.lanes, t)
-        Spacer(Modifier.height(14.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.then, 24.dp, t.tx); Spacer(Modifier.width(12.dp))
-            if (st.thenSign != null) {
-                Text(st.thenDist, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.width(12.dp))
-                Text("이어서", color = t.sb, fontSize = 18.sp); Spacer(Modifier.width(12.dp))
-                Text(st.thenStreet, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else Text(st.remain.let { "이어서 목적지" }, color = t.sb, fontSize = 18.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.ch)) {
-            Box(Modifier.fillMaxWidth(st.progress.coerceIn(0.03f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.a))
+        Row(Modifier.card(t, RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)).padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val th = st.thenSign
+            if (th != null) { val (ic, flip) = Ic.turn(th); Ico(ic, 30.dp, t.at, flip); Spacer(Modifier.width(10.dp))
+                Text(st.thenDist, color = t.tx, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                if (st.thenStreet.isNotBlank()) { Spacer(Modifier.width(10.dp)); Text(st.thenStreet, color = t.sb, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp)) }
+            } else { Ico(Ic.pin, 22.dp, t.sb); Spacer(Modifier.width(8.dp)); Text("이어서 목적지", color = t.sb, fontSize = 17.sp, maxLines = 1) }
         }
     }
 }
@@ -439,83 +434,71 @@ fun EtaCard(st: NaviState, t: Palette, m: Modifier) {
     }
 }
 
+/** 0.2.49 맨 아래 긴 막대. 안내 중: 경로 변경 · 도착 시각/남은 시간/거리 · 지금 있는 곳 · ≡, 아니면: 목적지 검색 · 지금 있는 곳 · ≡ */
 @Composable
-fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    BoxWithConstraints(m) { val slim = maxWidth < 540.dp      // 좁으면 현재 시각은 빼고 도착·남은 거리를 크게
-    Row(Modifier.fillMaxWidth().card(t, bottomShape()).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        // 경로 변경: 다른 경로 카드 열기
-        Column(Modifier.size(74.dp, 66.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.quick("route") }.semantics { contentDescription = "경로 변경" },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Ico(Ic.route, 26.dp, t.at); Text("경로 변경", color = t.tx, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+fun BottomBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    val port = LocalPortrait.current
+    BoxWithConstraints(m.height(if (port) BAR_PH.dp else BAR_H.dp).card(t, bottomShape()).padding(horizontal = 10.dp)) { val w = maxWidth
+        @Composable fun Here(mod: Modifier) = Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Ico(Ic.nav, 17.dp, Color(0xFF2F7BFF)); Spacer(Modifier.width(7.dp))
+            Text(st.currentAddr.ifBlank { st.road }.ifBlank { if (st.guiding) "경로를 따라 안내 중" else if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.sb, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        @Composable fun Trip(mod: Modifier) = Text(buildAnnotatedString {
+            val ap = st.eta.substringBefore(" "); val hm = st.eta.substringAfter(" "); val small = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            withStyle(small) { append("$ap ") }; append(hm); withStyle(small.copy(color = t.sb)) { append(" 도착") }
+            append("   "); withStyle(SpanStyle(color = t.at)) { append(st.remainMin.removeSuffix(" 남음")) }; append("   ${st.remainDist}")
+        }, color = t.tx, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = mod)
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (st.guiding) Row(Modifier.height(50.dp).clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.quick("route") }.padding(horizontal = 14.dp).semantics { contentDescription = "경로 변경" }, verticalAlignment = Alignment.CenterVertically) {
+                Ico(Ic.route, 24.dp, t.at); if (w >= 760.dp) { Spacer(Modifier.width(8.dp)); Text("경로 변경", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) } }
+            else Row(Modifier.width(if (port) 190.dp else 260.dp).height(50.dp).clip(RoundedCornerShape(14.dp)).background(t.at).clickable { a.openPanel() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                val on = if (t === Palette.Night) Color(0xFF0B1117) else Color.White; Ico(Ic.search, 22.dp, on); Spacer(Modifier.width(8.dp)); Text("목적지 검색", color = on, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
+            Spacer(Modifier.width(12.dp))
+            if (!st.guiding) Here(Modifier.weight(1f))
+            else if (port || w < 760.dp) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { if (port) Here(Modifier); Trip(Modifier) }
+            else { Trip(Modifier.weight(1.25f)); Here(Modifier.weight(1f))
+                // 지금 시각(20초마다)과 도착 무렵 날씨
+                var now by remember { mutableStateOf("") }
+                LaunchedEffect(Unit) { while (true) { now = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date()); kotlinx.coroutines.delay(20_000) } }
+                if (w >= 980.dp) Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.End) { Text("지금 $now", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (st.destSky.isNotBlank()) Text("도착 무렵 ${st.destSky}", color = t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) } }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(if (st.menu) t.ch else Color.Transparent).clickable { st.menu = !st.menu }.semantics { contentDescription = "메뉴" }, contentAlignment = Alignment.Center) { Ico(if (st.menu) Ic.close else Ic.menu, 28.dp, t.tx) }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(buildAnnotatedString {
-                val ap = st.eta.substringBefore(" "); val hm = st.eta.substringAfter(" ")
-                withStyle(SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append("$ap ") }
-                withStyle(SpanStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)) { append(hm) }
-                withStyle(SpanStyle(fontSize = 17.sp, color = t.sb)) { append(" 도착  ") }
-                withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)) { append(st.remainDist) }
-            }, color = t.tx, maxLines = 1)
-            Text(st.remainMin, color = t.at, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(6.dp))
-            // 진행 막대: 지나온 만큼 경로 색으로 채움
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.sb.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(st.tripProgress.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(t.a))
-            }
-        }
-        if (slim) return@Row
-        Spacer(Modifier.width(14.dp))
-        // 오른쪽: 지금 시각 (20초마다 갱신)
-        var now by remember { mutableStateOf("") }
-        LaunchedEffect(Unit) { while (true) { now = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date()); kotlinx.coroutines.delay(20_000) } }
-        Column(Modifier.width(if (st.destSky.isBlank()) 76.dp else 92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (st.destSky.isBlank()) "현재" else now, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (st.destSky.isBlank()) {
-                Text(now.substringAfter(" "), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text(now.substringBefore(" "), color = t.sb, fontSize = 15.sp)
-            } else { Text("도착 무렵", color = t.sb, fontSize = 15.sp, maxLines = 1); Text(st.destSky, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
-        }
-    } }
-}
-
-/** 안전운전 모드 아래 막대: 표시 · 현재 위치 · 목적지 검색 버튼 */
-@Composable
-fun SafeBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Row(m.height(76.dp).card(t, bottomShape()).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.gps, 18.dp, t.p); Spacer(Modifier.width(6.dp)); Text("안전운전", color = t.p, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(st.currentAddr.ifBlank { if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("단속카메라·과속을 알려 드려요", color = t.sb, fontSize = 15.sp, maxLines = 1)
-        }
-        Spacer(Modifier.width(12.dp))
-        Row(Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).clickable { a.openPanel() }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) { Ico(Ic.search, 22.dp, t.at); Spacer(Modifier.width(8.dp)); Text("목적지 검색", color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
-fun MapButtons(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Column(m.width(64.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        @Composable fun B(onClick: () -> Unit, content: @Composable () -> Unit) =
-            Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
-                .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { content() }
-        // 돋보기: 목적지·경유지 검색 (안내 중에도 검색 창이 열림)
-        B({ if (st.panelOpen || st.searching) a.closePanel() else a.openPanel() }) { Ico(if (st.panelOpen || st.searching) Ic.close else Ic.search, 26.dp, t.at) }
-        // N: 정북 고정 켜고 끄기 (켜져 있으면 테두리 강조)
-        Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
-            .border(if (st.northUp) 3.dp else 1.dp, if (st.northUp) t.a else t.ln, CircleShape).clickable(onClick = a::north), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Ico(Ic.north, 15.dp, t.r); Text("N", color = t.tx, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
-        }
-        B(a::zoomIn) { Ico(Ic.plus, 26.dp, t.tx) }
-        B(a::zoomOut) { Ico(Ic.minus, 26.dp, t.tx) }
-        B(a::toggle3d) { Text(if (st.mode3d) "2D" else "3D", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
-        B({ a.showSettings(true) }) { Ico(Ic.gear, 24.dp, t.tx) }
-        // 현위치: 줄 맨 아래
-        LocateButton(st, t, a, Modifier)
+private fun RoundBtn(t: Palette, label: String, onClick: () -> Unit, content: @Composable () -> Unit) =
+    Box(Modifier.size(56.dp).shadow(12.dp, CircleShape, ambientColor = t.shadow, spotColor = t.shadow).clip(CircleShape).background(t.s)
+        .border(1.dp, t.ln, CircleShape).clickable(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+
+/** 왼쪽 아래 둥근 버튼: 검색(안내 중에는 들를 곳) · 주유소 · 주차장 */
+@Composable
+fun ToolRow(t: Palette, a: NaviActions, m: Modifier) = Row(m, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    RoundBtn(t, "목적지 검색", { a.openPanel() }) { Ico(Ic.search, 26.dp, t.tx) }
+    RoundBtn(t, "주유소·충전소", { a.quick("fuel") }) { Ico(Ic.fuel, 26.dp, t.tx) }
+    RoundBtn(t, "주차장", { a.quick("parking") }) { Text("P", color = t.tx, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold) }
+}
+
+/** 확대·축소 알약 */
+@Composable
+fun ZoomPill(t: Palette, a: NaviActions) = Column(Modifier.width(56.dp).shadow(12.dp, RoundedCornerShape(28.dp), ambientColor = t.shadow, spotColor = t.shadow).clip(RoundedCornerShape(28.dp)).background(t.s).border(1.dp, t.ln, RoundedCornerShape(28.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(56.dp).clickable { a.zoomIn() }.semantics { contentDescription = "확대" }, contentAlignment = Alignment.Center) { Ico(Ic.plus, 26.dp, t.tx) }
+    Box(Modifier.width(36.dp).height(1.dp).background(t.ln))
+    Box(Modifier.size(56.dp).clickable { a.zoomOut() }.semantics { contentDescription = "축소" }, contentAlignment = Alignment.Center) { Ico(Ic.minus, 26.dp, t.tx) }
+}
+
+/** ≡ 메뉴: 자주 쓰지 않는 것은 여기에 모아 지도를 비움. 8초 동안 누르지 않으면 닫힘 */
+@Composable
+fun MenuCard(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(8_000); st.menu = false }
+    Column(m.card(t, RoundedCornerShape(22.dp), solid = true).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        @Composable fun Q(icon: ImageVector?, label: String, on: Boolean = false, c: Color = t.tx, word: String = "", onClick: () -> Unit) =
+            Column(Modifier.size(104.dp, 78.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.asoft else t.ch).clickable { st.menu = false; onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                if (icon != null) Ico(icon, 26.dp, if (on) t.at else c) else Text(word, color = if (on) t.at else c, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 26.sp)
+                Spacer(Modifier.height(4.dp)); Text(label, color = c, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        if (st.guiding) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Q(Ic.route, "경로 변경") { a.quick("route") }; Q(Ic.via, "들를 곳") { a.quick("via") }; Q(Ic.close, "안내 종료", c = t.r) { a.endGuidance() } }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Q(null, if (st.mode3d) "평면 지도" else "입체 지도", word = if (st.mode3d) "2D" else "3D") { a.toggle3d() }; Q(Ic.north, "북쪽 고정", on = st.northUp) { a.north() }; Q(Ic.gear, "설정") { a.showSettings(true) } }
     }
 }
 
@@ -532,20 +515,6 @@ fun LocateButton(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             .background(if (off) t.a else t.s).border(2.5.dp, t.a, CircleShape).clickable(onClick = a::recenter)
             .semantics { contentDescription = if (off) "현위치로 돌아가기" else "현위치" },
             contentAlignment = Alignment.Center) { Ico(Ic.locate, 30.dp, if (off) t.p else t.a) }
-    }
-}
-
-@Composable
-fun QuickBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    val shape = bottomShape()
-    Row(m.card(t, shape).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable fun Q(icon: ImageVector, label: String, c: Color = t.tx, onClick: () -> Unit = {}) =
-            Column(Modifier.size(72.dp, 60.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Ico(icon, 22.dp, c); Spacer(Modifier.height(2.dp)); Text(label, color = c, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            }
-        Q(Ic.fuel, "주유소") { a.quick("fuel") }; Q(Ic.parking, "주차장") { a.quick("parking") }
-        Q(Ic.route, "경로") { a.quick("route") }; Q(Ic.via, "경유지") { a.quick("via") }; Q(Ic.close, if (st.endAsk) "한 번 더" else "안내 종료", t.r, a::askEnd)
     }
 }
 
@@ -617,60 +586,51 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     LaunchedEffect(st.voiceQuery) { if (st.voiceQuery.isNotBlank()) q = st.voiceQuery }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) { runCatching { focus.requestFocus() }; st.searchFocus = 0 } }   // 한 번 쓰면 지움 → 다시 그릴 때 키보드가 또 뜨지 않게
-    // 높이 상한: 아래 마이크·음성 말풍선 위에서 멈춤(안내 중엔 마이크가 더 위) → 겹치지 않고, 넘치는 목록은 안에서 스크롤
-    Column(m.width(420.dp).heightIn(max = panelMax(st)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp), solid = true).padding(start = 20.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
+    Column(m.card(t, sheetShape(), solid = true)) {
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp).fillMaxWidth().height(60.dp).clip(RoundedCornerShape(30.dp)).background(t.ch).padding(start = 4.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CircleShape).clickable { q = ""; a.closePanel() }.semantics { contentDescription = "검색 창 닫기" }, contentAlignment = Alignment.Center) { Ico(Ic.back, 24.dp, t.tx) }
             androidx.compose.foundation.text.BasicTextField(q, { q = it; if (!st.searching) a.openSearch(true) }, Modifier.weight(1f).focusRequester(focus),
-                singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 19.sp),
+                singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 20.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(t.at),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { a.search(q) }),
-                decorationBox = { inner -> Box { if (q.isEmpty()) Text("어디로 갈까요? (주소)", color = t.sb, fontSize = 19.sp); inner() } })
-            Box(Modifier.size(46.dp).clip(CircleShape).background(t.asoft).clickable { if (q.isNotBlank()) a.search(q) else a.mic() }, contentAlignment = Alignment.Center) {
-                Ico(if (q.isNotBlank()) Ic.search else Ic.mic, 22.dp, t.at)
-            }
-            Spacer(Modifier.width(6.dp))
-            // 오른쪽 위 구석 X: 입력 창 닫기 (경로가 없으면 안전운전 모드로)
-            Box(Modifier.size(46.dp).clip(CircleShape).background(t.ch).clickable { q = ""; a.closePanel() }.semantics { contentDescription = "검색 창 닫기" }, contentAlignment = Alignment.Center) {
-                Ico(Ic.close, 22.dp, t.sb)
-            }
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { a.searchTyped(q) }),
+                decorationBox = { inner -> Box { if (q.isEmpty()) Text(if (st.viaMode) "들를 곳 입력" else if (st.savePlace.isNotBlank()) "저장할 곳 입력" else "도착지 입력", color = t.sb, fontSize = 20.sp); inner() } })
+            Box(Modifier.size(46.dp).clip(CircleShape).background(t.asoft).clickable { if (q.isNotBlank()) a.searchTyped(q) else a.mic() }.semantics { contentDescription = if (q.isNotBlank()) "찾기" else "말로 찾기" }, contentAlignment = Alignment.Center) {
+                Ico(if (q.isNotBlank()) Ic.search else Ic.mic, 22.dp, t.at) }
         }
-        if (st.currentAddr.isNotBlank() && !st.searching)
-            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 15.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp), solid = true).padding(horizontal = 16.dp, vertical = 8.dp))
-        Column(Modifier.fillMaxWidth().weight(1f, fill = false).card(t, RoundedCornerShape(22.dp), solid = true).verticalScroll(rememberScrollState()).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 14.dp)) {
+            @Composable fun Line(h: Int = 1) = Box(Modifier.fillMaxWidth().height(h.dp).background(if (h > 1) t.ch else t.ln))
+            @Composable fun MapRow() = Row(Modifier.fillMaxWidth().height(58.dp).clickable { a.mapPick(1) }.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ico(Ic.map, 24.dp, t.at); Spacer(Modifier.width(12.dp)); Text("지도에서 선택", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             if (st.searching) {
                 if (st.savePlace.isNotBlank()) Text(when (st.savePlace) { "home" -> "집으로 저장할 장소를 검색해 골라 주세요"; "work" -> "회사로 저장할 장소를 검색해 골라 주세요"; else -> "즐겨찾기에 넣을 장소를 검색해 골라 주세요" },
-                    color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
-                if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 17.sp, modifier = Modifier.padding(8.dp))
-                if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(8.dp))
+                    color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 st.results.take(6).forEachIndexed { i, r ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = t.at, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
-                        Box(Modifier.weight(1f)) { PlaceRow(r, t, Ic.pin) { a.pick(r) } }
+                        Box(Modifier.weight(1f)) { PlaceRow(r, t, Ic.pin) { a.openPlace(r) } }
                     }
                 }
+                if (st.results.isEmpty() && !st.searchBusy) MapRow()
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(Triple(Ic.home, "집", "home"), Triple(Ic.route, "회사", "work"), Triple(Ic.star, "즐겨찾기", "fav")).forEach { (ic, label, kind) ->
-                        Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(t.ch)
-                            .pointerInput(kind) { detectTapGestures(onTap = { a.placeButton(kind, false) }, onLongPress = { a.placeButton(kind, true) }) }
-                            .semantics { contentDescription = "$label · 길게 누르면 장소 변경" },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Ico(ic, 20.dp, t.tx); Spacer(Modifier.width(8.dp)); Text(label, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(8.dp))
-                st.usual?.let { u -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.a.copy(alpha = 0.12f))) { PlaceRow(u, t, Ic.star) { a.pick(u) } }; Spacer(Modifier.height(8.dp)) }
-                Text("최근 목적지", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(6.dp))
-                st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
+                @Composable fun Saved(ic: ImageVector, label: String, kind: String) = Row(Modifier.height(58.dp).clip(RoundedCornerShape(16.dp))
+                    .pointerInput(kind) { detectTapGestures(onTap = { a.placeButton(kind, false) }, onLongPress = { a.placeButton(kind, true) }) }.padding(horizontal = 8.dp)
+                    .semantics { contentDescription = "$label · 길게 누르면 장소 변경" }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(t.asoft), contentAlignment = Alignment.Center) { Ico(ic, 20.dp, t.at) }; Spacer(Modifier.width(9.dp)); Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Saved(Ic.home, "집", "home"); Spacer(Modifier.width(8.dp)); Saved(Ic.work, "회사", "work"); Spacer(Modifier.weight(1f)); Box(Modifier.width(1.dp).height(24.dp).background(t.sb.copy(alpha = 0.4f))); Spacer(Modifier.width(6.dp)); Saved(Ic.star, "즐겨찾기", "fav") }
+                Line(); MapRow(); Line(6)
+                st.usual?.let { u -> Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.a.copy(alpha = 0.12f))) { PlaceRow(u, t, Ic.star) { a.pick(u) } } }
+                Text("최근 검색", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
+                if (st.history.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                st.history.forEachIndexed { i, h -> if (i > 0) Box(Modifier.padding(start = 72.dp, end = 20.dp).fillMaxWidth().height(1.dp).background(t.ln)); HistoryRow(h, t, a) { w -> q = w; a.searchTyped(w) } }
             }
-            if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+            if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
 }
+
 
 @Composable
 private fun PlaceRow(r: kr.elvia.navi.data.SearchResult, t: Palette, icon: ImageVector, onClick: () -> Unit) {
@@ -741,8 +701,8 @@ fun DataPanel(st: NaviState, t: Palette, a: NaviActions) {
 
 
 @Composable
-private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, w: Dp = 460.dp, body: @Composable () -> Unit) {
-    Column(m.width(minOf(w.value, LocalFrame.current.width - 124f).dp).heightIn(max = minOf(420f, LocalFrame.current.height - if (LocalPortrait.current) 670f else 270f).dp).card(t, RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, body: @Composable ColumnScope.() -> Unit) {
+    Column(m.card(t, sheetShape(), solid = true).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { a.closePanels() }, contentAlignment = Alignment.Center) { Ico(Ic.close, 22.dp, t.sb) }
@@ -751,76 +711,24 @@ private fun PanelBox(t: Palette, title: String, a: NaviActions, m: Modifier, w: 
     }
 }
 
-/** 왼쪽 창 높이 상한: 아래 마이크 위에서 멈춤 */
-@Composable
-private fun panelMax(st: NaviState): Dp = if (LocalPortrait.current) (if (st.guiding) 370.dp else 466.dp) else (LocalFrame.current.height - if (st.guiding) 270f else 174f).dp
-
-/** 0.2.17 출발 전 경로 보기: 목적지 · 도착 시각 · 고를 수 있는 경로 · 취소/안내 시작(자동 출발 초읽기) */
-@Composable
-fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
-    Column(m.width(420.dp).heightIn(max = panelMax(st)).card(t, RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column {
-            Text(st.preview, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${st.previewEta} 도착 예상", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            if (st.previewSky.isNotBlank()) Text(st.previewSky, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            st.previewOptions.forEachIndexed { i, c -> val on = i == st.previewSel
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) t.a.copy(alpha = 0.14f) else t.ch)
-                    .border(if (on) 2.5.dp else 1.dp, if (on) t.a else t.sb.copy(alpha = 0.35f), RoundedCornerShape(16.dp)).clickable { a.previewPick(i) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(c.time, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                }
-            }
-            if (st.previewBusy) Text("다른 경로를 찾는 중…", color = t.sb, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(t.ch).clickable { a.cancelPreview() }, contentAlignment = Alignment.Center) {
-                Text("취소", color = t.tx, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-            Box(Modifier.weight(2f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(t.at).clickable { a.startPreview() }, contentAlignment = Alignment.Center) {
-                Text(if (st.previewLeft > 0) "안내 시작 (${st.previewLeft})" else "안내 시작", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) }
-        }
-    }
-}
-
 /** 주변 주유소·주차장 (경로 앞쪽 우선) — 누르면 경유지로 들름 */
 @Composable
-fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, if (st.nearbyTitle.startsWith("목적지")) st.nearbyTitle else "경로 주변 ${st.nearbyTitle}", a, m) {
+fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, if (st.nearbyTitle.startsWith("목적지")) st.nearbyTitle else if (st.guiding) "경로 주변 ${st.nearbyTitle}" else "주변 ${st.nearbyTitle}", a, m) {
     if (st.nearby.isEmpty()) Text("가까운 ${elvia.navi.ai.Say.eul(st.nearbyTitle)} 찾지 못했어요.", color = t.sb, fontSize = 17.sp)
     androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(st.nearby.size) { i -> val r = st.nearby[i]
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickNearby(r) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(r.name, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                Text(if (st.nearbyTitle.startsWith("목적지")) "여기로" else "들르기", modifier = Modifier.padding(start = 12.dp), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(if (st.nearbyTitle.startsWith("목적지")) "여기로" else if (st.guiding) "들르기" else "가기", modifier = Modifier.padding(start = 12.dp), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier, w: Dp) = PanelBox(t, "경로 선택", a, m, w = w) {
+fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 선택", a, m) {
     if (st.rerouting && st.routeOptions.isEmpty()) Text("경로를 여러 가지로 계산하는 중…", color = t.sb, fontSize = 17.sp)
-    // 네이버 지도처럼 가로로 넘기는 카드: 이름 · 시간(크게) · 거리 · 첫 경로와 비교
-    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        st.routeOptions.forEachIndexed { i, c ->
-            Column(Modifier.width(220.dp).clip(RoundedCornerShape(16.dp)).background(t.ch)
-                .border(if (i == 0) 2.5.dp else 1.dp, if (i == 0) t.a else t.sb.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                .clickable { a.pickRouteOption(i) }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (c.time.isNotBlank()) Text(c.time, color = t.tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                Text(c.detail, color = t.sb, fontSize = 16.sp, maxLines = 2)
-                if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(t.sb.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp))
-            }
-        }
-    }
+    RouteGrid(st.routeOptions, 0, t, Modifier.weight(1f, fill = false)) { a.pickRouteOption(it) }
 }
 
 /** 설정: 지도 화면 · 안내 음성 · 안전 알림 · 키 */
@@ -1017,6 +925,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 }
                 Group("교통·주행") {
                     Toggle("다른 앱 위에 작은 안내창", "floatTurn", if (a.settingValue("floatOk") == "true") "안내 중에 음악 같은 다른 앱을 보면 회전 방향과 거리를 작은 창으로 보여 줘요. 끌어서 옮길 수 있어요" else "쓰려면 기기 설정에서 ‘다른 앱 위에 표시’를 허용해야 해요. 켜면 그 화면을 열어요")
+                    Toggle("고른 장소를 지도에서 먼저 확인", "placeCheck", "검색 결과를 누르면 위치를 보여 주고, ‘도착지로’를 눌러 경로를 찾아요")
                     Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
                     Toggle("도착 전에 목적지 주변 주차장 보기", "parkSuggest", "1.5km쯤 남았을 때 가까운 주차장을 보여 주고, 고르면 그리로 안내해요")
                     Toggle("목적지와 가는 길 날씨", "routeSky", "도착할 무렵의 날씨와, 눈·많은 비·안개·강풍 구간을 알려요. 위치는 약 10km 단위로 뭉뚱그려 물어봐요")

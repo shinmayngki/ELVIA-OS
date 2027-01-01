@@ -49,6 +49,10 @@ object Ic {
     val parking = svg("M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M10 17V7h3a3 3 0 0 1 0 6h-3", stroke = 2f)
     val route = svg("M4 8h14l-3-3M20 16H6l3 3", stroke = 2f)
     val via = svg("M4 12h16M12 4v16", stroke = 2f)
+    val menu = svg("M4 6h16M4 12h16M4 18h16", stroke = 2.6f)
+    val back = svg("M15 5l-7 7 7 7", stroke = 2.6f)
+    val work = svg("M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M3 21h18M9 8h6M9 12h6M9 16h6", stroke = 2f)
+    val map = svg("M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14", stroke = 2f)
     val close = svg("M6 6l12 12M18 6L6 18", stroke = 2.2f)
     val mic = svg("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3", stroke = 2f)
     // 상단바

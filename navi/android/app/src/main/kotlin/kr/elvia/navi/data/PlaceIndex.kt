@@ -31,10 +31,13 @@ class PlaceIndex(f: File) {
             }
             val d = dist(near, p)
             val score = base + BONUS.getOrDefault(p.kind, 0) - (d / 50_000).toInt().coerceAtMost(12)
-            hits += Hit(SearchResult(p.name, LABEL[p.kind] ?: "", p.lat, p.lon, d), score, base == 100)
+            hits += Hit(SearchResult(p.name, LABEL[p.kind] ?: "", p.lat, p.lon, d, kind = LABEL[p.kind] ?: ""), score, base == 100)
         }
         return hits.sortedByDescending { it.score }.take(n)
     }
+
+    /** 0.2.49 이 자리에서 가장 가까운 이름 있는 곳 ([m] 안). 지역 이름은 뺌 */
+    fun nearest(p: LatLon, m: Double = 300.0): Pair<String, Double>? = all.asSequence().filter { it.kind != "area" && Math.abs(it.lat - p.lat) < m / 110_000 && Math.abs(it.lon - p.lon) < m / 85_000 }.map { it.name to dist(p, it) }.filter { it.second <= m }.minByOrNull { it.second }
 
     companion object {
         fun norm(s: String) = s.replace(" ", "").replace("·", "").lowercase()

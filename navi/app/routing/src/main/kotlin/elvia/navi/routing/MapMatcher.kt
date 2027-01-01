@@ -43,7 +43,7 @@ class MapMatcher(private val router: Router, private val window: Int = 6) {
         val best = HashMap<Int, Cand>()
         for (e0 in g.edgesNear(o.lat, o.lon)) for (e in intArrayOf(e0, router.reverseOf(e0))) {
             if (e < 0 || best.containsKey(e)) continue
-            val geo = g.geometry(e, g.source(e))
+            val geo = g.geometry(e, g.source(e)); val lot = if (g.isLot(e)) 2.0 else 0.0   // 큰길 옆 주차장 통로로 잘못 붙지 않게
             var acc = 0.0; var c: Cand? = null
             for (i in 0 until geo.size - 1) {
                 val a = geo[i]; val b = geo[i + 1]
@@ -55,7 +55,7 @@ class MapMatcher(private val router: Router, private val window: Int = 6) {
                     val brg = (Math.toDegrees(atan2(bx, by)) + 360) % 360
                     val diff = if (o.heading < 0) 0.0 else abs(((brg - o.heading + 540) % 360) - 180)
                     // 거리: 정규분포 로그. 방향: 45° 어긋나면 -0.5, 110° 넘게 어긋나면(반대 차로) 크게 깎음
-                    val emit = -0.5 * (d / sigma) * (d / sigma) - (if (diff > 110) 20.0 else 0.5 * (diff / 45.0) * (diff / 45.0))
+                    val emit = -0.5 * (d / sigma) * (d / sigma) - (if (diff > 110) 20.0 else 0.5 * (diff / 45.0) * (diff / 45.0)) - lot
                     c = Cand(e, acc + segLen * t, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, d, brg, emit)
                 }
                 acc += segLen

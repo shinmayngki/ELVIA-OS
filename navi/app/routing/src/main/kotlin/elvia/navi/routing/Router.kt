@@ -47,15 +47,18 @@ class Router(val g: RoadGraph) {
         const val OFF_ROAD_M = 30.0
         /** 도로 밖에서 골목으로 나가는 것을 큰길보다 이만큼(초) 불리하게 봄. 큰길 쪽이 이보다 더 오래 걸리면 골목을 고름 */
         const val ALLEY_S = 180.0
+        /** 0.2.49 단지·주차장 안 길: 보통 도로보다 이만큼(m) 더 가까워야 그 길 위로 봄 / 출발·도착에서 이 거리(m) 안에서만 씀 */
+        const val LOT_M = 10.0; const val LOT_REACH = 1000.0
         /** 이전에 지나간 길은 이만큼 싸게 */
         const val LIKED = 0.45f
     }
 
     /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
-    fun snap(lat: Double, lon: Double, heading: Double = -1.0, maxDist: Double = 60.0): Snap? {
+    fun snap(lat: Double, lon: Double, heading: Double = -1.0, maxDist: Double = 60.0, lots: Boolean = true): Snap? {
         var best: Snap? = null; var bestScore = Double.MAX_VALUE
         for (e0 in g.edgesNear(lat, lon)) for (e in listOf(e0, reverseOf(e0))) {
             if (e < 0) continue
+            val lot = g.isLot(e); if (lot && !lots) continue
             val src = g.source(e); val geo = g.geometry(e, src)
             var acc = 0.0
             for (i in 0 until geo.size - 1) {
@@ -67,7 +70,7 @@ class Router(val g: RoadGraph) {
                 if (d <= maxDist) {
                     val brg = (Math.toDegrees(atan2(bx, by)) + 360) % 360
                     val diff = if (heading < 0) 0.0 else abs(((brg - heading + 540) % 360) - 180)
-                    val score = d + (if (diff > 100) 1000.0 else diff * 0.3)
+                    val score = d + (if (diff > 100) 1000.0 else diff * 0.3) + if (lot) LOT_M else 0.0
                     if (score < bestScore) { bestScore = score; best = Snap(e, acc + segLen * t, g.lengthM(e), d, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, brg) }
                 }
                 acc += segLen
@@ -76,8 +79,10 @@ class Router(val g: RoadGraph) {
         return best
     }
 
-    fun snapWide(lat: Double, lon: Double, heading: Double = -1.0): Snap? =
-        snap(lat, lon, heading, 60.0) ?: snap(lat, lon, heading, 200.0) ?: snap(lat, lon, -1.0, 500.0)
+    fun snapWide(lat: Double, lon: Double, heading: Double = -1.0, lots: Boolean = true): Snap? =
+        snap(lat, lon, heading, 60.0, lots) ?: snap(lat, lon, heading, 200.0, lots) ?: snap(lat, lon, -1.0, 500.0, lots)
+    /** 0.2.49 지금 자리가 단지·주차장 안 길 위인가 */
+    fun inLot(lat: Double, lon: Double): Boolean = snap(lat, lon, -1.0, OFF_ROAD_M)?.let { g.isLot(it.edge) } == true
 
     /**
      * 0.2.24 도로에서 떨어진 곳(아파트 단지·주차장)에서 나갈 만한 도로들과 그 비용(초). 도로 위([OFF_ROAD_M] 안)면 빈 목록.
@@ -128,7 +133,7 @@ class Router(val g: RoadGraph) {
         return -1
     }
 
-    private fun cost(e: Int): Float = baseCost(e) + if (noHipass?.hit(e) == true) 3600f else 0f   // 막지는 않고 아주 비싸게: 다른 길이 전혀 없으면 그래도 안내
+    private fun cost(e: Int): Float = baseCost(e) * (if (g.isLot(e)) 2f else 1f) + if (noHipass?.hit(e) == true) 3600f else 0f   // 막지는 않고 아주 비싸게: 다른 길이 전혀 없으면 그래도 안내
     private fun baseCost(e: Int): Float {
         val l = g.lengthM(e); val t = (l / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat(); val c = g.roadClass(e)
         return when (mode) {
@@ -204,6 +209,7 @@ class Router(val g: RoadGraph) {
                 if (onlyNext != null && f != onlyNext) continue
                 if (ban != null && ban.contains(f)) continue
                 val tf = g.target(f)
+                if (g.isLot(f) && minOf(RoadGraph.meters(g.lat(tf), g.lon(tf), tLat, tLon), RoadGraph.meters(g.lat(tf), g.lon(tf), fLat, fLon)) > LOT_REACH) continue   // 남의 단지를 지름길로 쓰지 않음
                 if (tf == back && g.wayId(f) == wayE && g.lastEdge(v) - g.firstEdge(v) > 1) continue
                 if (g.roadClass(f) > maxCls && g.roadClass(e) <= maxCls) continue   // 유턴 금지 (막다른 길 제외)
                 for (k in tos.indices) if (tos[k].edge == f) {
@@ -240,16 +246,19 @@ class Router(val g: RoadGraph) {
         return out
     }
 
-    private fun routeNow(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double, leaving: Boolean): Route? {
+    private fun routeNow(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double, leaving: Boolean): Route? =
+        routeOn(fromLat, fromLon, toLat, toLon, heading, leaving, true) ?: if (!inLot(fromLat, fromLon) && snapWide(toLat, toLon)?.let { g.isLot(it.edge) } != true) null
+        else routeOn(fromLat, fromLon, toLat, toLon, heading, leaving, false)   // 단지 안 길로 길이 안 이어지면 보통 도로끼리 다시
+    private fun routeOn(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double, leaving: Boolean, lots: Boolean): Route? {
         // 도로에서 조금 떨어진 곳(건물 안, 광장)도 가까운 도로로: 60m → 200m → 500m 넓혀 가며
-        val b = snapWide(toLat, toLon) ?: return null
+        val b = snapWide(toLat, toLon, lots = lots) ?: return null
         if (leaving) exits(fromLat, fromLon).takeIf { it.isNotEmpty() }?.let { ex ->
             val ends = if (g.roadClass(b.edge) >= 7) both(b) else listOf(b)
             searchFrom(ex, ends)?.let { (path, end) -> return toRoute(path, ex.first { it.first.edge == path[0] }.first, end) }
         }
-        val a = snapWide(fromLat, fromLon, heading) ?: return null
+        val a = snapWide(fromLat, fromLon, heading, lots) ?: return null
         // 진행 방향을 모를 때(처음 출발)는 붙은 도로의 양방향을 다 해보고 빠른 쪽
-        val starts = if (heading < 0) both(a) else listOf(a)
+        val starts = if (heading < 0 || g.isLot(a.edge)) both(a) else listOf(a)
         // 목적지 도로가 양방향이면 반대 방향 도착도 허용. 간선도로(primary 이상)는 건너편에 내려 주지 않게 한 방향만
         val ends = if (g.roadClass(b.edge) >= 7) both(b) else listOf(b)
         return starts.mapNotNull { s0 -> searchEdges(s0, ends)?.let { (path, end) -> toRoute(path, s0, end) } }.minByOrNull { it.totalTimeS }
@@ -293,7 +302,7 @@ class Router(val g: RoadGraph) {
                 close(edgeStartIdx[k]); curStart = edgeStartIdx[k]; curSign = 6; curExit = exits.coerceAtLeast(1)
                 curStreet = if (j < edges.size) g.displayName(edges[j]) else name; k = j.coerceAtLeast(k + 1); continue
             }
-            val alternatives = (g.firstEdge(v) until g.lastEdge(v)).filter { it != eout && g.target(it) != g.source(ein) }
+            val alternatives = (g.firstEdge(v) until g.lastEdge(v)).filter { it != eout && g.target(it) != g.source(ein) && (!g.isLot(it) || g.isLot(ein)) }   // 큰길 옆 주차장 입구는 갈림길로 세지 않음
             var sign = signFor(delta, alternatives.map { turnDelta(ein, it) }, g.roadClass(ein) <= 4 || g.roadClass(eout) <= 4 || isRamp(ein) || isRamp(eout))
             // 고속도로 본선을 그대로 타고 가면(이름·등급 같음) 나들목마다 '왼쪽 길'이라고 하지 않음
             // 0.2.16: 이름 없는 연결로(램프)끼리 갈라지는 곳은 꼭 말함 (전에는 등급·이름이 같다고 빠졌음)
