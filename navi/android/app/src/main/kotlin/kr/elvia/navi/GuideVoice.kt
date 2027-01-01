@@ -19,7 +19,7 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
     private val app = c.applicationContext; private val ui = Handler(Looper.getMainLooper())
     private val items = LinkedHashMap<String, Item>(); private var n = 0; private var lastDone = 0L
     private val netGate = OnlineVoiceGate(); private val ownGate = OnlineVoiceGate(1300.0, 1700, 3200, true)
-    private var local: Voice? = null; private var online: Voice? = null
+    private var local: Voice? = null; private var spare: Voice? = null; private var online: Voice? = null
     /** 고를 수 있는 기기 목소리 */
     var choices: List<Pair<String, String>> = emptyList(); private set
     val hasOnline get() = online != null
@@ -32,6 +32,7 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
             prefs.voiceName = here.firstOrNull { it.name == old.removeSuffix("-network") + "-local" }?.name ?: here.firstOrNull { NaviVoice.gender(it.name) == NaviVoice.gender(old) }?.name ?: "" }
         choices = listOf("" to "기기 기본") + NaviVoice.labels(here.map { it.name })
         local = here.firstOrNull { it.name == prefs.voiceName } ?: tts.defaultVoice?.takeIf { it.locale.language == "ko" }
+        spare = NaviVoice.spare(prefs.voiceFeel, here.map { it.name }, local?.name ?: "").let { w -> here.firstOrNull { it.name == w } } ?: local
         online = NaviVoice.online(local?.name ?: "", net.map { it.name })?.let { w -> net.firstOrNull { it.name == w } }
         Log.i("ELVIA", "TTS voices ko=${here.size} online=${net.size}")
     } }
@@ -54,7 +55,7 @@ class GuideVoice(c: Context, private val tts: TextToSpeech, private val prefs: S
         val id = "guide-${++n}"; items[id] = it; fx.speechStart(); quiet = 0; ui.removeCallbacks(guard); ui.postDelayed(guard, 1000)
         val ok = runCatching {
             val e = if (it.from == ELVIA) elvia!! else tts
-            if (it.from == ELVIA) own(e, it.rate) else { (if (it.from == ONLINE) online else local)?.let { v -> tts.voice = v }; tts.setSpeechRate((prefs.speechRate * it.rate).coerceIn(0.5f, 2f)); tts.setPitch(it.pitch) }
+            if (it.from == ELVIA) own(e, it.rate) else { (if (it.from == ONLINE) online else if (elviaReady && prefs.elviaVoice) spare else local)?.let { v -> tts.voice = v }; tts.setSpeechRate((prefs.speechRate * it.rate).coerceIn(0.5f, 2f)); tts.setPitch(it.pitch) }
             e.speak(it.text, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.guideVolume) }, id) == TextToSpeech.SUCCESS }.getOrDefault(false)
         if (!ok && it.from == ELVIA) { elviaLost(); fallback("연결 끊김"); return }
         if (!ok) { items.remove(id); if (items.isEmpty()) fx.speechEnd(); onDead(it.text) }   // 0.2.33 엔진 연결이 끊김

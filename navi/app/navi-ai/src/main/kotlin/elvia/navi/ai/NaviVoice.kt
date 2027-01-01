@@ -62,11 +62,14 @@ object NaviVoice {
     fun feel(t: Pair<Float, Float>, feel: String, quick: Boolean = false): Pair<Float, Float> =
         VoiceMood.of(feel)?.apply(t, quick) ?: if (feel == "bright") t.first * 1.02f to t.second * 1.04f else t
 
-    /** 느낌에 맞는 기기 목소리. 여성이 둘이면 나눠 쓰고, 남성을 고른 사람은 그대로 */
+    /** 느낌에 맞는 기기 목소리. 여성이 둘이면 나눠 씀. 0.2.41 남성을 골랐던 사람도 여자 느낌을 누르면 여자로(그대로 두면 무엇을 눌러도 남자였음) */
     fun forMood(m: VoiceMood, names: List<String>, current: String): String {
         val women = labels(names).map { it.first }.filter { gender(it) == 1 }
-        return if (gender(current) == 2 || women.isEmpty()) current else women[if (m.second && women.size > 1) 1 else 0]
+        return if (women.isEmpty()) current else women[if (m.second && women.size > 1) 1 else 0]
     }
+    /** 엘비아 목소리가 늦어 기기 음성으로 대신 읽을 때: 같은 성별로. 없으면 지금 것 */
+    fun spare(feel: String, names: List<String>, current: String): String { val want = if (feel.startsWith("man")) 2 else 1
+        return if (gender(current) == want) current else labels(names).map { it.first }.firstOrNull { gender(it) == want } ?: current }
 
     /** 0.2.40 말할 때만: 거리 뒤에서 뚝 끊지 않고 이어 읽음. 화면 글은 그대로 */
     fun flow(s: String) = s.replace("앞에서, ", "앞에서 ").replace("회전교차로에서, ", "회전교차로에서 ").replace("잠시 후, ", "잠시 후 ")
