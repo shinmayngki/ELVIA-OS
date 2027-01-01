@@ -18,11 +18,15 @@ data class Snap(val edge: Int, val along: Double, val edgeLen: Double, val dist:
  * - 출발점은 진행 방향과 맞는 도로로 붙임 (반대 차로로 잘못 붙지 않게)
  */
 /** 경로 종류: 추천(시간) · 큰길 우선 · 거리 우선 · 무료(유료도로 피함) · 고속도로 피함 */
-enum class RouteMode(val label: String) { RECOMMEND("추천"), MAIN_ROAD("큰길 우선"), SHORTEST("거리 우선"), FREE("무료 우선"), NO_HIGHWAY("고속도로 회피") }
+/** own: 기기에서만 계산할 수 있는 종류(네이버에 없음) */
+enum class RouteMode(val label: String, val own: Boolean = false) { RECOMMEND("추천"), MAIN_ROAD("큰길 우선"), SHORTEST("거리 우선"), FREE("무료 우선"), NO_HIGHWAY("고속도로 회피"),
+    NO_SCHOOL("어린이 보호구역 회피", true), FAMILIAR("이전에 간 길", true) }
 
 class Router(val g: RoadGraph) {
     /** 지금 계산에 쓰는 경로 종류 (route(mode=…) 가 잠깐 바꿨다 되돌림) */
     private var mode = RouteMode.RECOMMEND
+    /** 0.2.46 어린이 보호구역 · 이전에 지나간 길 · (하이패스가 없는 차) 하이패스 전용 요금소. 없으면 null */
+    @Volatile var schools: SchoolZones? = null; @Volatile var driven: DrivenRoads? = null; @Volatile var noHipass: HipassGates? = null
     // 탐색용 배열은 처음 경로를 찾을 때 만듦 (앱 시작을 빠르게)
     private val dist by lazy { FloatArray(g.edgeCount) }; private val prev by lazy { IntArray(g.edgeCount) }
     private val stamp by lazy { IntArray(g.edgeCount) }; private val done by lazy { IntArray(g.edgeCount) }
@@ -43,6 +47,8 @@ class Router(val g: RoadGraph) {
         const val OFF_ROAD_M = 30.0
         /** 도로 밖에서 골목으로 나가는 것을 큰길보다 이만큼(초) 불리하게 봄. 큰길 쪽이 이보다 더 오래 걸리면 골목을 고름 */
         const val ALLEY_S = 180.0
+        /** 이전에 지나간 길은 이만큼 싸게 */
+        const val LIKED = 0.45f
     }
 
     /** 위치·진행방향으로 도로에 붙이기. heading<0 이면 방향 무시 */
@@ -122,7 +128,8 @@ class Router(val g: RoadGraph) {
         return -1
     }
 
-    private fun cost(e: Int): Float {
+    private fun cost(e: Int): Float = baseCost(e) + if (noHipass?.hit(e) == true) 3600f else 0f   // 막지는 않고 아주 비싸게: 다른 길이 전혀 없으면 그래도 안내
+    private fun baseCost(e: Int): Float {
         val l = g.lengthM(e); val t = (l / (g.speedKmh(e).coerceAtLeast(5) / 3.6)).toFloat(); val c = g.roadClass(e)
         return when (mode) {
             RouteMode.RECOMMEND -> t + PER_METER * l.toFloat()
@@ -133,10 +140,13 @@ class Router(val g: RoadGraph) {
             // 무료 우선: 유료 구간은 아주 비싸게 (다른 길이 없으면 그래도 지남)
             RouteMode.FREE -> t * (if (g.flags(e) and 4 != 0) 20f else 1f) + PER_METER * l.toFloat()
             RouteMode.NO_HIGHWAY -> t * (if (c <= 2) 20f else 1f) + PER_METER * l.toFloat()
+            // 보호구역 안은 시간을 5배로: 조금 돌아서 피할 수 있으면 피하고, 목적지가 그 안이면 들어감
+            RouteMode.NO_SCHOOL -> t * (if (schools?.hit(e) == true) 5f else 1f) + PER_METER * l.toFloat()
+            RouteMode.FAMILIAR -> (t + PER_METER * l.toFloat()) * (if (driven?.hit(e) == true) LIKED else 1f)
         }
     }
     /** A* 추정값: 남은 직선거리 × 1m 당 최소 비용 (실제보다 크지 않게) */
-    private fun hPerM(): Float = if (mode == RouteMode.SHORTEST) 0.1f else (1 / VMAX).toFloat() + PER_METER
+    private fun hPerM(): Float = if (mode == RouteMode.SHORTEST) 0.1f else ((1 / VMAX).toFloat() + PER_METER) * (if (mode == RouteMode.FAMILIAR) LIKED else 1f)
     private fun bearingOut(e: Int): Double { val geo = g.geometry(e); val a = geo[0]; val b = geo[1]; return brg(a, b) }
     private fun bearingIn(e: Int): Double { val geo = g.geometry(e); val a = geo[geo.size - 2]; val b = geo[geo.size - 1]; return brg(a, b) }
     private fun brg(a: DoubleArray, b: DoubleArray) = (Math.toDegrees(atan2((b[1] - a[1]) * cos(Math.toRadians(a[0])), b[0] - a[0])) + 360) % 360
@@ -215,6 +225,7 @@ class Router(val g: RoadGraph) {
     /** 위치 → 위치 경로를 길안내용 Route 로 */
     @Synchronized   // 탐색 배열을 함께 쓰므로 한 번에 하나만 (재탐색·경유지·경로 선택이 겹쳐도 안전)
     fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, heading: Double = -1.0, mode: RouteMode = RouteMode.RECOMMEND, leaving: Boolean = false): Route? {
+        if (mode == RouteMode.NO_SCHOOL && schools == null || mode == RouteMode.FAMILIAR && driven == null) return null   // 자료가 없으면 계산하지 않음
         val old = this.mode; this.mode = mode
         try { return routeNow(fromLat, fromLon, toLat, toLon, heading, leaving) } finally { this.mode = old }
     }

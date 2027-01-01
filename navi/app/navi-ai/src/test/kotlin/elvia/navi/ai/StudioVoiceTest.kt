@@ -25,6 +25,11 @@ class StudioVoiceTest {
         eq("성심당을 경유합니다.", "via_on", true); eq("집까지 25분 걸려요. 잠시 뒤 안내를 시작할게요.", "pre pre2", true); eq("추천 경로로 안내합니다.", "route_chg")
         for (t in listOf("몇 번째 장소로 안내할까요?", "이 도로의 제한속도는 60킬로미터예요.", "집을 즐겨찾기에 넣었어요.", "")) assertNull(StudioVoice.plan(t), t)
     }
+    @Test fun tolls() {
+        assertEquals(listOf("h1000", "w_toll", "tg_hp"), StudioVoice.plan("1킬로미터 앞 요금소가 있습니다. 하이패스 차로를 이용하세요.")?.clips)
+        assertEquals(listOf("h450", "w_toll", "tg_no"), StudioVoice.plan("450미터 앞 요금소가 있습니다. 일반 차로를 이용하세요.")?.clips); assertEquals(listOf("h1000", "w_toll"), StudioVoice.plan("1킬로미터 앞 요금소가 있습니다.")?.clips)
+        assertEquals(listOf("h1000", "w_hpg"), StudioVoice.plan("1킬로미터 앞 하이패스 전용 요금소가 있습니다.")?.clips)
+    }
     @Test fun lanesAndWarnings() {
         eq("2차로로 주행하세요.", "ln2"); eq("3, 4차로로 주행하세요.", "ln34"); eq("왼쪽 차로로 주행하세요.", "lnL"); eq("가운데 차로로 주행하세요.", "lnC"); assertNull(StudioVoice.plan("1, 3차로로 주행하세요."))
         eq("150미터 앞 과속방지턱이 있습니다.", "h150 w_bump"); eq("100미터 앞 왼쪽 급커브에 주의하세요.", "h100 w_curvel"); eq("200미터 앞 철길 건널목이 있습니다.", "h200 w_rail"); eq("300미터 앞 사고 다발 구간입니다.", "h300 w_acc")

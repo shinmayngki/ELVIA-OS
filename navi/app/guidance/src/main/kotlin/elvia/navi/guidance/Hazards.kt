@@ -27,15 +27,15 @@ class HazardIndex(lines: Sequence<String>) {
         val best = HashMap<Spot, Pair<Double, Double>>()   // 표시 → (옆으로 떨어진 거리, 경로 거리)
         val turns = r.instructions.filter { it.sign != 0 && it.sign != 4 }.map { r.cum[it.fromIdx.coerceIn(0, r.coords.size - 1)] }
         for (i in 1 until r.coords.size) {
-            val a = r.coords[i - 1]; val b = r.coords[i]; val m = NEAR2 / 80_000
+            val a = r.coords[i - 1]; val b = r.coords[i]; val m = 22.0 / 80_000
             for (y in row(minOf(a.lat, b.lat) - m)..row(maxOf(a.lat, b.lat) + m)) for (x in row(minOf(a.lon, b.lon) - m)..row(maxOf(a.lon, b.lon) + m)) grid[y * 1_000_000 + x]?.forEach { sp ->
                 val kx = KY * cos(Math.toRadians(sp.at.lat)); val ax = (a.lon - sp.at.lon) * kx; val ay = (a.lat - sp.at.lat) * KY; val dx = (b.lon - a.lon) * kx; val dy = (b.lat - a.lat) * KY
-                val k = (-(ax * dx + ay * dy) / (dx * dx + dy * dy).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0); val d = hypot(ax + dx * k, ay + dy * k)
-                if (d <= NEAR2 && d < (best[sp]?.first ?: Double.MAX_VALUE)) best[sp] = d to r.cum[i - 1] + (r.cum[i] - r.cum[i - 1]) * k
+                val lim = if (sp.kind in TOLL) 22.0 else NEAR2; val k = (-(ax * dx + ay * dy) / (dx * dx + dy * dy).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0); val d = hypot(ax + dx * k, ay + dy * k)
+                if (d <= lim && d < (best[sp]?.first ?: Double.MAX_VALUE)) best[sp] = d to r.cum[i - 1] + (r.cum[i] - r.cum[i - 1]) * k
             }
         }
         // 도로 선과 딱 맞으면 내 길. 조금 떨어져 있으면(네이버 경로 선은 차로 쪽으로 밀려 있음) 교차로 근처 옆길의 것일 수 있어 회전 지점에서 먼 것만
-        val spots = best.filter { (_, v) -> v.first <= NEAR || turns.none { abs(it - v.second) < 30 } }.map { (sp, v) -> Hazard(sp.kind, v.second) }
+        val spots = best.filter { (sp, v) -> sp.kind in TOLL || v.first <= NEAR || turns.none { abs(it - v.second) < 30 } }.map { (sp, v) -> Hazard(sp.kind, v.second) }
         return (spots + curves(r)).sortedBy { it.s }
     }
 
@@ -44,6 +44,7 @@ class HazardIndex(lines: Sequence<String>) {
         if (heading.isNaN()) return null
         val h = Math.toRadians(heading); val kx = KY * cos(Math.toRadians(p.lat)); var out: Hazard? = null
         for (y in row(p.lat) - 1..row(p.lat) + 1) for (x in row(p.lon) - 1..row(p.lon) + 1) grid[y * 1_000_000 + x]?.forEach { sp ->
+            if (sp.kind in TOLL) return@forEach
             val dx = (sp.at.lon - p.lon) * kx; val dy = (sp.at.lat - p.lat) * KY
             val fwd = dx * sin(h) + dy * cos(h); val side = abs(dx * cos(h) - dy * sin(h))
             if (fwd in 15.0..maxM && side < 9.0 && fwd < (out?.s ?: Double.MAX_VALUE)) out = Hazard(sp.kind, fwd)
@@ -53,7 +54,9 @@ class HazardIndex(lines: Sequence<String>) {
 
     companion object {
         private const val CELL = 0.01; private const val KY = 111_320.0; private const val NEAR = 4.0; private const val NEAR2 = 9.0
-        val LABEL = mapOf("bump" to "과속방지턱", "rail" to "철길 건널목", "curveL" to "왼쪽 급커브", "curveR" to "오른쪽 급커브",
+        /** 요금소·하이패스 전용 요금소 (kr-toll.tsv). 주의 구간이 아니라 [TollTalk] 이 안내 */
+        val TOLL = setOf("toll", "hpgate")
+        val LABEL = mapOf("toll" to "요금소", "hpgate" to "하이패스 전용 요금소", "bump" to "과속방지턱", "rail" to "철길 건널목", "curveL" to "왼쪽 급커브", "curveR" to "오른쪽 급커브",
             "acc" to "사고 다발 구간", "ice" to "결빙 주의 구간", "fog" to "안개 주의 구간", "rock" to "낙석 주의 구간", "steep" to "급경사 구간", "animal" to "야생동물 주의 구간")
         /** 음성 문장 (거리는 50m 단위) */
         fun say(kind: String, m: Double): String { val d = (Math.round(m / 50) * 50).coerceIn(50, 300); val n = LABEL[kind] ?: "주의 구간"
