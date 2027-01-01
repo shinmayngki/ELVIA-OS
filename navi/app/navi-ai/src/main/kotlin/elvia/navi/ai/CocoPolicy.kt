@@ -8,8 +8,10 @@ package elvia.navi.ai
 object CocoPolicy {
     fun selfListen(wakeOn: Boolean, selfOn: Boolean, assistantListening: Boolean): Boolean = wakeOn && selfOn && !assistantListening
 
-    fun status(wakeOn: Boolean, selfOn: Boolean, assistantListening: Boolean, assistantCoco: Boolean): String = when {
+    fun status(wakeOn: Boolean, selfOn: Boolean, assistantListening: Boolean, assistantCoco: Boolean, assistantOld: Boolean = false): String = when {
         !wakeOn -> "꺼짐"
+        // 0.2.42 비서 UI436(480)부터 말소리가 작은 마이크에서도 '코코'를 알아들음
+        assistantCoco && assistantOld -> "비서가 듣는 중 · 비서를 UI436 이상으로 업데이트하면 더 잘 알아들어요"
         assistantCoco -> "비서가 듣는 중"
         assistantListening -> "비서가 준비 중이에요. 잠시 뒤 다시 불러 주세요"
         selfOn -> "내비가 직접 듣는 중"

@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         tileServer = if (intent.getStringExtra("tiles") == "file") null else kr.elvia.navi.data.LocalTileServer(dataDir, assets).start()
         navi = NaviMap(this, mapView, dataDir, tileServer); navi.routeColor = prefs.routeColor
         navi.showStores(prefs.storeLevel); navi.northUp = prefs.northUp; navi.textScale = prefs.textScale(); navi.carIcon = carIconNow(); navi.carSize = prefs.carIconSize; navi.mapCheck = intent.getBooleanExtra("mapcheck", false); st.northUp = prefs.northUp; st.showLimit = prefs.showLimit
-        st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.7f
+        st.panelAlpha = prefs.panelAlpha.toFloatOrNull()?.coerceIn(0.4f, 1f) ?: 0.92f
         navi.onUserMove = { st.following = false }
         navi.onGesture = { if (st.preview.isNotBlank()) st.previewLeft = 0 }   // 지도를 살펴보면 자동 출발을 멈춤
         st.dockGap = prefs.dockGap; navi.bottomGap = { st.dockPx }
@@ -1499,6 +1499,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** ELVIA 비서가 깔려 있으면 비서가 '코코'·'엘비아'를 대신 듣는다. 내비까지 기기 음성인식기를 붙잡고 있으면
      *  비서 마이크가 '사용 중(8)' 오류로 실패해서, 이때는 내비의 '코코' 대기를 쓰지 않는다. */
     private val assistantInstalled by lazy { runCatching { packageManager.getPackageInfo("com.k3.assistant", 0); true }.getOrDefault(false) }
+    private val assistantOld by lazy { @Suppress("DEPRECATION") runCatching { packageManager.getPackageInfo("com.k3.assistant", 0).versionCode < 480 }.getOrDefault(false) }
     private fun wakeAllowed() = wakeVisible && prefs.naviWake && android.os.SystemClock.elapsedRealtime() >= assistantBusyUntil && selfListen() && st.voice == 0 && voiceChoose == null && !voicePick &&
         guideVoice?.speaking != true &&
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
@@ -1842,7 +1843,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         "micSound" -> prefs.micSound; "voiceFeel" -> prefs.voiceFeel
         "soundSet" -> prefs.soundSet; "talkStyle" -> prefs.talkStyle
         "effects" -> prefs.effects.toString(); "chimeOnly" -> prefs.chimeOnly.toString(); "cameraDistance" -> prefs.cameraDistance; "speedBeep" -> prefs.speedBeep.toString(); "laneGuide" -> prefs.laneGuide.toString()
-        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "cocoSelf" -> prefs.cocoSelf.toString(); "cocoStatus" -> elvia.navi.ai.CocoPolicy.status(prefs.naviWake, prefs.cocoSelf, assistantOn(), assistantCoco()); "panelAlpha" -> prefs.panelAlpha
+        "northUp" -> prefs.northUp.toString(); "textSize" -> prefs.textSize; "showLimit" -> prefs.showLimit.toString(); "autoEnd" -> prefs.autoEnd.toString(); "naviWake" -> prefs.naviWake.toString(); "cocoSelf" -> prefs.cocoSelf.toString(); "cocoStatus" -> elvia.navi.ai.CocoPolicy.status(prefs.naviWake, prefs.cocoSelf, assistantOn(), assistantCoco(), assistantOld); "panelAlpha" -> prefs.panelAlpha
         else -> if (key.startsWith("cue_")) elvia.navi.ai.Cue.of(key.drop(4))?.let { prefs.cue(it) } ?: "" else ""
     }
     override fun setting(key: String, value: String) {

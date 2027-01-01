@@ -123,6 +123,7 @@ for _n in DESIGN_THEMES:
 NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]]
 FONT = ["Noto Sans Regular"]
 FONT_B = ["Noto Sans Medium"]
+FONT_X = ["Noto Sans Bold"]   # 이름에 Bold가 있으면 지도 엔진이 한글을 굵게 그림(도로 이름용)
 
 
 # OpenMapTiles POI -> ELVIA 아이콘 이름 ("" 이면 표시 안 함)
@@ -286,7 +287,7 @@ def style(theme, mode="3d"):
              "fill-extrusion-vertical-gradient": True,
              "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
              "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-             "fill-extrusion-opacity": t["building_alpha"]}},
+             "fill-extrusion-opacity": 1 if t["building_alpha"] > .9 else t["building_alpha"]}},   # 0.2.42 낮에는 불투명(두 번 그리지 않아 가벼움)
     ]
     # 다리 그림자: 고가도로가 떠 있는 느낌
     L += [{"id": "bridge-shadow", "type": "line", "source": "omt", "source-layer": "transportation", "minzoom": 13,
@@ -313,12 +314,6 @@ def style(theme, mode="3d"):
                     "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
                     "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
          "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
-        {"id": "road-name", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
-         "minzoom": 13, "filter": ["!", cls("rail", "transit", "path", "service", "track")],
-         "layout": {"text-field": NAME, "text-font": FONT, "symbol-placement": "line",
-                    "text-size": z(12, 10.5, 16, 13.5, 18, 15), "text-max-angle": 30,
-                    "symbol-spacing": 420, "text-padding": 12},
-         "paint": {"text-color": t["road_label"], "text-halo-color": t["halo"], "text-halo-width": 1.6}},
         # 고속도로·국도 번호 방패 (AH 아시안하이웨이 번호와 겹침 번호는 제외)
         *[{"id": f"road-shield-{kind}", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
            "minzoom": minz, "filter": ["all", cls(klass), ["has", "ref"], ["<=", ["get", "ref_length"], 3],
@@ -356,6 +351,15 @@ def style(theme, mode="3d"):
          "layout": {"text-field": NAME, "text-font": FONT, "text-size": z(12, 11, 16, 14),
                     "text-max-width": 7},
          "paint": {"text-color": t["label_minor"], "text-halo-color": t["halo"], "text-halo-width": 1.5}},
+        # 0.2.42 도로 이름: 굵고 크게, 3D에서도 바닥에 눕히지 않고 세워서 그림(눕히면 멀수록 납작해져 못 읽었음).
+        # 가게·동네 이름보다 먼저 자리를 잡고, 큰길일수록 우선. 3D에서 가로로 세우는 것은 앱이 기울기에 맞춰 바꿈(NaviMap.applyRoadNames)
+        {"id": "road-name", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
+         "minzoom": 13, "filter": ["!", cls("rail", "transit", "path", "service", "track")],
+         "layout": {"text-field": NAME, "text-font": FONT_X, "symbol-placement": "line",
+                    "text-pitch-alignment": "viewport", "text-size": z(13, 13, 16, 16, 18, 18), "text-max-angle": 30,
+                    "symbol-spacing": 650, "text-padding": 10,
+                    "symbol-sort-key": ["match", ["get", "class"], "motorway", 0, "trunk", 1, "primary", 2, "secondary", 3, "tertiary", 4, 5]},
+         "paint": {"text-color": t["city_label"], "text-halo-color": t["halo"], "text-halo-width": 2.2}},
         {"id": "place-town", "type": "symbol", "source": "omt", "source-layer": "place", "minzoom": 8,
          "maxzoom": 15, "filter": cls("town"),
          "layout": {"text-field": NAME, "text-font": FONT_B, "text-size": z(8, 11, 13, 15)},
@@ -391,8 +395,6 @@ def style(theme, mode="3d"):
                                  ["any", ["!", ["in", POI_ICON, ["literal", ["poi-bus", "poi-train"]]]], [">=", ["zoom"], 17.5]]]]]
                 l["layout"]["text-size"] = z(15, 12, 18, 15)
                 l["layout"]["icon-size"] = z(15, 0.9, 18, 1.15)
-            if l["id"] == "road-name":
-                l["layout"]["text-size"] = z(13, 11.5, 17, 15, 18, 16)
             if l["id"] in ("store-poi", "store-more"):
                 l["layout"]["text-size"] = z(15.2, 12, 18, 15)
                 l["layout"]["icon-size"] = z(15.2, 0.85, 18, 1.15)

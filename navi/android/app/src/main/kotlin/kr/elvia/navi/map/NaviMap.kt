@@ -49,12 +49,17 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var failListener = false
     /** 건물 입체(3D 모드 + 설정 켬일 때만 보임) */
     var buildings = true
-    fun showBuildings(on: Boolean) { buildings = on; style?.let { applyBuildings(it); applyStores(it) } }
+    fun showBuildings(on: Boolean) { buildings = on; style?.let { applyBuildings(it); applyStores(it); applyRoadNames(it) } }
     /** 입체 건물을 끄면 평면 건물을 주행 배율(15 이상)까지 보여 줌 — 전에는 건물이 아예 사라졌음 */
     private fun applyBuildings(s: Style) = runCatching {
         s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE))
         s.getLayer("building-flat")?.setMaxZoom(if (buildings) 15f else 24f)
     }
+
+    /** 0.2.42 3D에서는 도로 이름을 가로로 똑바로 세움(길 방향으로 눕히면 세로 글씨가 되거나 멀수록 납작해져 못 읽음). 2D는 길을 따라 씀 */
+    private fun applyRoadNames(s: Style) = runCatching {
+        s.getLayer("road-name")?.setProperties(textRotationAlignment(if (tilt > 1) Property.TEXT_ROTATION_ALIGNMENT_VIEWPORT else Property.TEXT_ROTATION_ALIGNMENT_MAP))
+    }.onFailure { Log.w("ELVIA", "road names: $it") }
 
     /** 가게 이름을 얼마나 보여 줄지 (설정 + 속도). 지도를 다시 부르지 않고 바로 바뀜 */
     var storeLevel = "normal"; private set
@@ -81,6 +86,9 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 }
             }
             m.prefetchZoomDelta = 0      // 계속 움직이는 주행 화면에서 미리받기 타일이 취소·재요청되며 지도가 안 뜨는 문제 방지
+            // 0.2.42 3D에서 먼 곳은 성긴 타일로: 1km 넘게 앞의 가게 이름까지 다 계산하느라 움직임이 끊기던 것. 가까운 곳은 그대로
+            if (!lodSet) { lodSet = true; runCatching { m.tileLodPitchThreshold = m.tileLodPitchThreshold * 2 / 3; m.tileLodMinRadius = m.tileLodMinRadius / 2 }.onFailure { Log.w("ELVIA", "lod: $it") }
+                view.addOnDidFinishRenderingFrameListener(MapView.OnDidFinishRenderingFrameListener { _, _, _ -> pace.drawn() }) }
             m.uiSettings.isAttributionEnabled = false; m.uiSettings.isLogoEnabled = false; m.uiSettings.isCompassEnabled = false
             var json = ctx.assets.open("styles/elvia-$themeKey.json").bufferedReader().readText()
             val route = JSONObject(json).optJSONObject("metadata")?.optJSONObject("elvia:route")
@@ -92,7 +100,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             if (textScale != 1f) json = scaledJson(json, textScale)   // 글자 크기: 불러오기 전에 스타일 숫자를 직접 키움
             m.setStyle(Style.Builder().fromJson(json)) { s ->
                 style = s
-                applyBuildings(s); applyStores(s)
+                applyBuildings(s); applyStores(s); applyRoadNames(s)
                 fun col(k: String, d: String): String {
                     if (routeColor.isNotBlank() && k == "line") return routeColor
                     if (routeColor.isNotBlank() && k == "case") return darker(routeColor)
@@ -281,24 +289,24 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
 
     /** 내 차 위치·방향으로 지도를 따라가게 (디자인처럼 차는 화면 아래쪽 약간 오른쪽) */
     private val motion = elvia.navi.guidance.CarMotion()
-    private var moving = false; private var frameAt = 0L; private var holdUntil = 0L
+    private val pace = elvia.navi.guidance.FramePace(); private var lodSet = false; private var carAt = 0L
+    private var moving = false; private var holdUntil = 0L
     /** 0.2.25 [line] 도로 선, [along] 그 선에서 지금 GPS 자리(m), [speed] m/s. 다음 GPS 까지도 그 선을 따라 계속 움직인다 */
     fun drive(line: List<LatLon>, along: Double, speed: Double) {
         motion.fix(line, along, speed, android.os.SystemClock.uptimeMillis())
         if (map == null || style == null) { motion.pose?.let { lastPos = it.at; lastRawBearing = it.bearing }; return }
-        if (!moving) { moving = true; frameAt = 0L; android.view.Choreographer.getInstance().postFrameCallback(frame) }
+        if (!moving) { moving = true; pace.reset(); android.view.Choreographer.getInstance().postFrameCallback(frame) }
     }
     private fun stopMotion() { motion.reset(); moving = false; android.view.Choreographer.getInstance().removeFrameCallback(frame) }
-    /** 초당 30장으로 고르게: 차 표시와 지도를 같은 장면에서 함께 옮긴다 (따로 옮기면 차가 떨려 보임) */
+    /** 화면 신호에 맞춰 고르게(기기가 되면 초당 60장, 벅차면 30장): 차 표시와 지도를 같은 장면에서 함께 옮긴다 (따로 옮기면 차가 떨려 보임) */
     private val frame: android.view.Choreographer.FrameCallback = object : android.view.Choreographer.FrameCallback {
         override fun doFrame(ns: Long) {
             if (!moving) return
             if (view.windowVisibility != android.view.View.VISIBLE) { moving = false; return }   // 화면이 안 보이면 쉼 (다음 GPS 때 다시 시작)
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - frameAt >= 28) { frameAt = now
+            if (pace.due(ns)) { val now = ns / 1_000_000   // uptimeMillis 와 같은 시계
                 val p = motion.step(now)
                 if (p == null) { moving = false; return }
-                follow(p.at, p.bearing, frame = true)
+                follow(p.at, p.bearing, frame = true, at = now)
                 var turn = 0.0; if (following) turn = Math.abs((((if (northUp) 0.0 else p.bearing) - lastBearing + 540) % 360) - 180)
                 if (p.settled && turn < 0.3 && now >= holdUntil && Math.abs(zoomAim - zoomNow) < 0.001) { moving = false; return }
             }
@@ -312,11 +320,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     var bottomGap: () -> Int = { 0 }
     private var carPos: LatLon? = null; private var carB = 0.0; private var turnAt = 0L
     /** frame: 주행 중 매 장면. 버튼으로 시점을 옮기는 동안([holdUntil])에는 카메라를 건드리지 않아 전환이 끊기지 않음 */
-    fun follow(pos: LatLon, bearing: Double, animMs: Int = 0, frame: Boolean = false) {
+    fun follow(pos: LatLon, bearing: Double, animMs: Int = 0, frame: Boolean = false, at: Long = android.os.SystemClock.uptimeMillis()) {
         val m = map ?: return; val s = style ?: return
-        val now = android.os.SystemClock.uptimeMillis()
+        val now = at
         val same = carPos?.let { it.lat == pos.lat && it.lon == pos.lon } == true && Math.abs(((bearing - carB + 540) % 360) - 180) < 0.1
-        if (!same) {
+        // 0.2.42 손으로 지도를 옮기는 동안에는 차 표시를 초당 10번만 고침(매 장면 고치면 손을 따라오는 움직임이 끊김)
+        if (!same && (following || !frame || now - carAt >= 100)) { carAt = now
             val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
             s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f); carPos = pos; carB = bearing
         }

@@ -32,7 +32,7 @@ class Settings(ctx: Context) {
     var showLimit: Boolean get() = p.getBoolean("showLimit", true); set(v) = p.edit().putBoolean("showLimit", v).apply()   // 제한속도 표지
     var carIcon: String get() = p.getString("carIcon", "auto") ?: "auto"; set(v) = p.edit().putString("carIcon", v).apply()   // 내 차 아이콘
     var carIconSize: Float get() = p.getFloat("carIconSize", 1f); set(v) = p.edit().putFloat("carIconSize", v).apply()   // 지도 위 내 차 크기 배율
-    var panelAlpha: String get() = p.getString("panelAlpha", "0.7") ?: "0.7"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
+    var panelAlpha: String get() = p.getString("panelAlpha", "0.92") ?: "0.92"; set(v) = p.edit().putString("panelAlpha", v).apply()   // 지도 위 창 불투명도 1.0/0.85/0.7/0.55
     var cocoSelf: Boolean get() = p.getBoolean("cocoSelf", false); set(v) = p.edit().putBoolean("cocoSelf", v).apply()   // 0.2.25 비서가 꺼졌을 때 내비가 직접 듣기 · 기본 끔(마이크 켜고 끄는 소리)
     var naviWake: Boolean get() = p.getBoolean("gilWake", true); set(v) = p.edit().putBoolean("gilWake", v).apply()      // "코코"로 부르기 · 기본 켬, 사용자가 끌 수 있음
     var autoEnd: Boolean get() = p.getBoolean("autoEnd", true); set(v) = p.edit().putBoolean("autoEnd", v).apply()        // 도착하면 안내 자동 종료 (말과 맞게 기본 켬)
