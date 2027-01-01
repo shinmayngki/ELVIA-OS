@@ -957,9 +957,11 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Toggle("과속방지턱", "warnBump", "지도에 등록된 방지턱만 알려요. 실제로는 더 많으니 없다고 안심하지 마세요")
                     Toggle("급커브", "warnCurve", "안내 중인 길의 모양을 보고, 그 커브를 돌기에 빠를 때만 알려요")
                     Toggle("철길 건널목", "warnRail")
+                    Toggle("결빙 주의 구간", "warnIce", "상습 결빙 구간이라도 그곳이 3도 이하이고 눈·비로 젖어 얼 수 있을 때만 알려요. 날씨를 모르면 화면에만 보여요")
+                    Toggle("사고 다발 구간", "warnAcc", "보행자·자전거 사고가 잦았던 곳이에요 (최근 3년 자료)")
                     Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
                     Toggle("졸음쉼터 안내", "restShelter")
-                    Text("방지턱·건널목·휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털.", color = t.sb, fontSize = 15.sp)
+                    Text("방지턱·건널목·휴게소·쉼터: OpenStreetMap, 보호구역·결빙·사고 다발: 공공데이터포털.", color = t.sb, fontSize = 15.sp)
                 }
                 Group("안내할 단속 종류") {
                     Toggle("신호위반 단속", "camSignal")
@@ -1037,7 +1039,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("데이터 출처·오픈소스") {
                     Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 15.sp)
                     Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 15.sp)
-                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 15.sp)
+                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 결빙 구간: 행정안전부 · 구간 날씨: Open-Meteo.com · 사고 다발: 한국도로교통공단(공공데이터포털) / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 15.sp)
                     if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 15.sp)
                     Text("데이터 업데이트 확인", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
                     Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 15.sp)

@@ -30,6 +30,8 @@ class Settings(ctx: Context) {
     var warnBump: Boolean get() = p.getBoolean("warnBump", true); set(v) = p.edit().putBoolean("warnBump", v).apply()
     var warnCurve: Boolean get() = p.getBoolean("warnCurve", true); set(v) = p.edit().putBoolean("warnCurve", v).apply()
     var warnRail: Boolean get() = p.getBoolean("warnRail", true); set(v) = p.edit().putBoolean("warnRail", v).apply()
+    var warnIce: Boolean get() = p.getBoolean("warnIce", true); set(v) = p.edit().putBoolean("warnIce", v).apply()
+    var warnAcc: Boolean get() = p.getBoolean("warnAcc", true); set(v) = p.edit().putBoolean("warnAcc", v).apply()
     var floatTurn: Boolean get() = p.getBoolean("floatTurn", true); set(v) = p.edit().putBoolean("floatTurn", v).apply()
     // 0.2.46 갈림길 큰 그림 · 요금소 안내 · 하이패스 단말기(any 모름/yes/no) · 지나간 길 기억(기기 안에만)
     var junctionView: Boolean get() = p.getBoolean("junctionView", true); set(v) = p.edit().putBoolean("junctionView", v).apply()

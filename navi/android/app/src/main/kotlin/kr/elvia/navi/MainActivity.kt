@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(secs) }
             // 0.2.10 차선 안내용 OSM 차선 정보 (작은 파일, 앱에 들어 있음)
             runCatching { tollLines = assets.open("kr-toll.tsv").bufferedReader().readLines() }
-            runCatching { hazardIndex = elvia.navi.guidance.HazardIndex(assets.open("kr-warn.tsv").bufferedReader().readLines().asSequence() + tollLines.asSequence()); Log.i("ELVIA", "warn spots ${hazardIndex?.size}") }
+            runCatching { hazardIndex = elvia.navi.guidance.HazardIndex(assets.open("kr-warn.tsv").bufferedReader().readLines().asSequence() + runCatching { assets.open("kr-hazard.tsv").bufferedReader().readLines() }.getOrDefault(emptyList()).asSequence() + tollLines.asSequence()); Log.i("ELVIA", "warn spots ${hazardIndex?.size}") }
             runCatching { laneIndex = elvia.navi.routing.LaneIndex(assets.open("kr-lanes.tsv").bufferedReader().readLines().asSequence()); Log.i("ELVIA", "lanes ${laneIndex?.size}") }
             // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
             listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
@@ -525,7 +525,8 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 앱에 들어 있는 안내 목소리 */
     private val studioList by lazy { listOf("w", "x", "y", "m", "n").filter { runCatching { assets.open("studio/$it/start.ogg").close() }.isSuccess } }
     private fun talking() = studio.busy || guideVoice?.speaking == true
-    private fun hazardOff() = buildSet { if (!prefs.warnBump) add("bump"); if (!prefs.warnRail) add("rail"); if (!prefs.warnCurve) { add("curveL"); add("curveR") } }
+    private fun hazardOff() = buildSet { if (!prefs.warnBump) add("bump"); if (!prefs.warnRail) add("rail"); if (!prefs.warnCurve) { add("curveL"); add("curveR") }
+        if (!prefs.warnIce || java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) in 4..8) add("ice"); if (!prefs.warnAcc) add("acc") }   // 여름에는 날씨를 물어볼 필요도 없음
     /** 0.2.45 경로 위 주의 구간. 경로가 바뀌면 목록은 뒤에서 다시 만든다 */
     // ── 0.2.46 보호구역 회피 · 이전에 간 길 · 요금소 · 갈림길 그림 ──
     private var tollLines: List<String> = emptyList(); private var tolls: List<elvia.navi.guidance.Hazard> = emptyList(); private val tollTalk = elvia.navi.guidance.TollTalk()
@@ -565,13 +566,22 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (x == null) hazardRoute = null else roadExec.execute { val l = runCatching { x.along(r) }.getOrDefault(emptyList()); ui.post { if (hazardRoute === r) { val (a, b) = l.partition { it.kind in elvia.navi.guidance.HazardIndex.TOLL }; tolls = elvia.navi.guidance.TollTalk.merge(a); hazards = b; Log.i("ELVIA", "warn on route ${l.size}") } } } }
         if (!onRouteNow || st.arrived) { st.warnChip = null; return }
         val turnSoon = gs.next != null && gs.distanceToNextM < 120   // 회전 직전에는 화면으로만
-        val o = hazardTalk.step(hazards, gs.progressM, f.speedKmh, mono(), turnSoon || talking() || !canTalk(), hazardOff())
+        val sec = System.currentTimeMillis() / 1000; askSky(hazards.filter { it.end > gs.progressM && it.s < gs.progressM + 40_000 }.flatMap { it.at })
+        val o = hazardTalk.step(hazards.filter { sky.say(it, sec) != elvia.navi.guidance.SpotWeather.Say.NO }, gs.progressM, f.speedKmh, mono(), turnSoon || talking() || !canTalk(), hazardOff()) { sky.say(it, sec) != elvia.navi.guidance.SpotWeather.Say.YES }
         o.say?.let { speak(it) }
         val q = if (prefs.tollGuide) tollTalk.step(tolls, gs.progressM, f.speedKmh, if (elvia.navi.guidance.TollCar.big(prefs.carType) && prefs.hipass == "yes") "any" else prefs.hipass, o.say != null || turnSoon || talking() || !canTalk() || prefs.guideItems == "cam") else null
         st.warnChip = q?.chip ?: o.chip; q?.say?.let { speak(it) }
     }
+    /** 0.2.47 상습 결빙 구간의 지금 날씨. 15초마다 살펴 오래된 곳만 한꺼번에 묻고, 실패하면 5분 쉰다 */
+    private val sky = elvia.navi.guidance.SpotWeather(); private var skyAt = -1_000_000L; @Volatile private var skyWait = 0L
+    private fun askSky(route: List<LatLon>?, me: LatLon? = null) { val now = mono(); if (now - skyAt < 15_000 || now < skyWait || "ice" in hazardOff()) return; skyAt = now
+        val x = hazardIndex ?: return; val keys = sky.stale(route ?: x.near(me ?: return), System.currentTimeMillis() / 1000); if (keys.isEmpty()) return
+        skyWait = now + 60_000; Thread { runCatching { val c = java.net.URL(elvia.navi.guidance.RoadWeather.url(keys)).openConnection() as java.net.HttpURLConnection; c.connectTimeout = 6000; c.readTimeout = 8000
+            try { check(c.responseCode == 200) { "HTTP ${c.responseCode}" }; val w = elvia.navi.guidance.RoadWeather.parse(c.inputStream.bufferedReader().readText()); check(w.size == keys.size) { "개수 ${w.size}" }; sky.put(keys, w, System.currentTimeMillis() / 1000); skyWait = 0 } finally { c.disconnect() } }
+            .onFailure { Log.w("ELVIA", "sky: ${it.message}"); skyWait = mono() + 300_000 } }.start() }
     private fun hazardFree(f: Simulator.SimFix) {
-        val o = hazardTalk.free(hazardIndex?.ahead(f.pos, if (lastGoodHeading >= 0) f.headingDeg else Double.NaN, (f.speedKmh / 3.6 * 8).coerceIn(80.0, 250.0)), f.speedKmh, mono(), talking() || !canTalk(), hazardOff())
+        val sec = System.currentTimeMillis() / 1000; if (f.speedKmh > 10) askSky(null, f.pos)
+        val o = hazardTalk.free(hazardIndex?.ahead(f.pos, if (lastGoodHeading >= 0) f.headingDeg else Double.NaN, (f.speedKmh / 3.6 * 8).coerceIn(80.0, 250.0))?.takeIf { sky.say(it, sec) != elvia.navi.guidance.SpotWeather.Say.NO }, f.speedKmh, mono(), talking() || !canTalk(), hazardOff()) { sky.say(it, sec) != elvia.navi.guidance.SpotWeather.Say.YES }
         st.warnChip = o.chip; o.say?.let { speak(it) }
     }
     /** 0.2.45 갈 차로를 말로: 회전 500~150m 앞에서 회전마다 한 번, 다른 말이 끝난 뒤에 */
@@ -1934,7 +1944,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun settingValue(key: String): String = when (key) {
         "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "carIcon" -> prefs.carIcon; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
         "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
-        "textScale" -> prefs.textScale().toString(); "carType" -> prefs.carType.toString(); "carEco" -> prefs.carEco.toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "elviaVoice" -> prefs.elviaVoice.toString(); "studioList" -> studioList.joinToString(","); "laneVoice" -> prefs.laneVoice.toString(); "junctionView" -> prefs.junctionView.toString(); "tollGuide" -> prefs.tollGuide.toString(); "hipass" -> prefs.hipass; "keepTrips" -> prefs.keepTrips.toString(); "tripCount" -> synchronized(tripLock) { trips.size.toString() }; "warnBump" -> prefs.warnBump.toString(); "warnCurve" -> prefs.warnCurve.toString(); "warnRail" -> prefs.warnRail.toString(); "floatOk" -> floatTurn.allowed().toString(); "floatTurn" -> (prefs.floatTurn && floatTurn.allowed()).toString(); "voiceKind" -> if (prefs.studio) "studio" else if (prefs.elviaVoice) "elvia" else "google"; "studioWho" -> prefs.studioWho; "studioNames" -> prefs.studioNames.toString(); "guideDuck" -> prefs.guideDuck.toString()
+        "textScale" -> prefs.textScale().toString(); "carType" -> prefs.carType.toString(); "carEco" -> prefs.carEco.toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "elviaVoice" -> prefs.elviaVoice.toString(); "studioList" -> studioList.joinToString(","); "laneVoice" -> prefs.laneVoice.toString(); "junctionView" -> prefs.junctionView.toString(); "tollGuide" -> prefs.tollGuide.toString(); "hipass" -> prefs.hipass; "keepTrips" -> prefs.keepTrips.toString(); "tripCount" -> synchronized(tripLock) { trips.size.toString() }; "warnBump" -> prefs.warnBump.toString(); "warnCurve" -> prefs.warnCurve.toString(); "warnRail" -> prefs.warnRail.toString(); "warnIce" -> prefs.warnIce.toString(); "warnAcc" -> prefs.warnAcc.toString(); "floatOk" -> floatTurn.allowed().toString(); "floatTurn" -> (prefs.floatTurn && floatTurn.allowed()).toString(); "voiceKind" -> if (prefs.studio) "studio" else if (prefs.elviaVoice) "elvia" else "google"; "studioWho" -> prefs.studioWho; "studioNames" -> prefs.studioNames.toString(); "guideDuck" -> prefs.guideDuck.toString()
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "storeLevel" -> prefs.storeLevel; "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
         "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> if (prefs.dockGap == "0") "auto" else prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
@@ -2012,7 +2022,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "junctionView" -> prefs.junctionView = value == "true"; "tollGuide" -> prefs.tollGuide = value == "true"; "hipass" -> { prefs.hipass = value; Thread { roadMarks() }.start() }
             "carType" -> { prefs.carType = value.toIntOrNull() ?: 0; Thread { roadMarks() }.start() }; "carEco" -> prefs.carEco = value == "true"
             "keepTrips" -> prefs.keepTrips = value == "true"; "tripClear" -> { synchronized(tripLock) { trips.clear() }; rerouter?.router?.driven = null; saveTrips() }
-            "warnBump" -> prefs.warnBump = value == "true"; "warnCurve" -> prefs.warnCurve = value == "true"; "warnRail" -> prefs.warnRail = value == "true"
+            "warnBump" -> prefs.warnBump = value == "true"; "warnCurve" -> prefs.warnCurve = value == "true"; "warnRail" -> prefs.warnRail = value == "true"; "warnIce" -> prefs.warnIce = value == "true"; "warnAcc" -> prefs.warnAcc = value == "true"
             "floatTurn" -> { prefs.floatTurn = value == "true"
                 if (prefs.floatTurn && !floatTurn.allowed()) runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }
                     .onFailure { voiceSay("기기 설정에서 허용해 주세요", "이 기기는 ‘다른 앱 위에 표시’ 화면을 바로 열 수 없어요. 기기 설정 → 앱 → ELVIA Navigation에서 허용해 주세요.", 8000) } }

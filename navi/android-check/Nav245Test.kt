@@ -86,6 +86,8 @@ class Nav245Test {
     @Config(qualifiers = "w720dp-h1280dp-port-mdpi") @Test fun forkPort() = screen("fork_port", fork(23))
     @Config(qualifiers = "w960dp-h600dp-land-mdpi") @Test fun forkSplit() = screen("fork_big", fork(9).apply { uiScale = 1.15f; night = true })
     @Test fun forkBusy() = screen("fork_busy", fork(9).apply { rerouting = true })
+    @Config(qualifiers = "w720dp-h2600dp-port-mdpi") @Test fun setWarnTall() = screen("set_warn_tall", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 1 })
+    @Test fun iceChip() = screen("ice_chip", fork(9).apply { junction = null; warnChip = "결빙 주의 구간 · 1.2km 남음" })
     @Config(qualifiers = "w720dp-h2400dp-port-mdpi") @Test fun setGuideTall() { values["tripCount"] = "3"; values["hipass"] = "no"; screen("set_guide_tall", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 3 }) }
     @Test fun previewNote() = screen("preview_note", NaviState().apply { gpsFix = true; bootDone = 31; preview = "대전역"; previewEta = "오후 3:20"; previewOptions = listOf(RouteChoice("실시간 추천", "38.8km · 통행료 3,400원", "36분", "", true, "어린이 보호구역 5곳"), RouteChoice("어린이 보호구역 회피", "42.7km", "37분", "", false, "어린이 보호구역 2곳"), RouteChoice("이전에 간 길", "39.9km", "38분", "", false, "어린이 보호구역 5곳 · 간 적 있는 길")) })
     /** 0.2.46 지도 파일 서버: 내용이 정확하고, 조각마다 기다리지 않음 */

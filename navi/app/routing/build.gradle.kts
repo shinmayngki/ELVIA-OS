@@ -13,5 +13,6 @@ tasks.test {
     maxHeapSize = "6g"
     systemProperty("graph", System.getProperty("graph") ?: "")
     systemProperty("routes", System.getProperty("routes") ?: "")
+    systemProperty("ice", System.getProperty("ice") ?: "")   // 자료 만들기 (IceSectionsBuild)
     testLogging { events("passed", "failed"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
