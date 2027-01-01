@@ -755,7 +755,7 @@ fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     Column(Modifier.weight(1f)) {
                         Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(c.time, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -798,7 +798,7 @@ fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier, w:
                 Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (c.time.isNotBlank()) Text(c.time, color = t.tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 Text(c.detail, color = t.sb, fontSize = 16.sp, maxLines = 2)
-                if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(t.sb.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp))
             }
