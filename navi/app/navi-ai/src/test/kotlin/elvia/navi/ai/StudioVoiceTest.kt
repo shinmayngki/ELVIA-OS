@@ -25,6 +25,10 @@ class StudioVoiceTest {
         eq("성심당을 경유합니다.", "via_on", true); eq("집까지 25분 걸려요. 잠시 뒤 안내를 시작할게요.", "pre pre2", true); eq("추천 경로로 안내합니다.", "route_chg")
         for (t in listOf("몇 번째 장소로 안내할까요?", "이 도로의 제한속도는 60킬로미터예요.", "집을 즐겨찾기에 넣었어요.", "")) assertNull(StudioVoice.plan(t), t)
     }
+    @Test fun lanesAndWarnings() {
+        eq("2차로로 주행하세요.", "ln2"); eq("3, 4차로로 주행하세요.", "ln34"); eq("왼쪽 차로로 주행하세요.", "lnL"); eq("가운데 차로로 주행하세요.", "lnC"); assertNull(StudioVoice.plan("1, 3차로로 주행하세요."))
+        eq("150미터 앞 과속방지턱이 있습니다.", "h150 w_bump"); eq("100미터 앞 왼쪽 급커브에 주의하세요.", "h100 w_curvel"); eq("200미터 앞 철길 건널목이 있습니다.", "h200 w_rail"); eq("300미터 앞 사고 다발 구간입니다.", "h300 w_acc")
+    }
     /** 내비가 말할 수 있는 모든 거리 × 방향이 빠짐없이, 거리와 방향이 바뀌지 않고 나오는지 */
     @Test fun everyTurn() {
         val acts = listOf("유턴" to "uturn", "급좌회전" to "sleft", "좌회전" to "left", "왼쪽 방향" to "sll", "직진" to "go", "오른쪽 방향" to "slr", "우회전" to "right", "급우회전" to "sright", "목적지" to "dest", "경유지" to "via", "회전교차로" to "ra")

@@ -138,6 +138,16 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 Text("이어서 안내", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.resumeTrip(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
             }
         }
+        // 0.2.45 다른 앱을 보고 돌아왔을 때 한 번: 작은 안내창을 쓸지
+        if (st.floatAsk && st.guiding && !covered && !st.rerouting && !st.gpsWaiting && !st.gpsLost) Column((if (port) Modifier.align(Alignment.TopCenter) else Modifier.offset(x = 596.dp)).offset(y = bannerY)
+            .then(if (port) Modifier else Modifier.widthIn(max = (frame.width - 692f).coerceAtLeast(260f).dp)).card(t, RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 14.dp)) {
+            Text("다른 앱을 볼 때도 작은 안내창을 띄울까요?", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("아니요", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { actions.floatAnswer(false) }.padding(horizontal = 26.dp, vertical = 14.dp))
+                Text("켜기", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.floatAnswer(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
+            }
+        }
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
@@ -226,6 +236,8 @@ interface NaviActions {
     fun onboard(action: String)
     /** 이어서 안내할까요? 예/아니요 */
     fun resumeTrip(yes: Boolean)
+    /** 0.2.45 다른 앱 위 작은 안내창 켜기: 예/아니요 */
+    fun floatAnswer(yes: Boolean)
     /** 카메라 표시를 누르면 그 카메라 음성만 끔 */
     fun muteCamera()
     /** 0.2.17 출발 전 경로 보기: 다른 경로 고르기 / 안내 시작 / 취소 */
@@ -369,7 +381,7 @@ fun CameraChip(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 /** 보호구역 안에 있는 동안: 노란 바탕 + 빨간 테두리 (표지판 느낌) */
 @Composable
 fun ZoneChip(st: NaviState, t: Palette, m: Modifier) {
-    val text = st.zoneChip ?: return
+    val text = st.warnChip ?: st.zoneChip ?: return   // 0.2.45 가까운 주의 구간을 먼저 (자리는 하나)
     val shape = RoundedCornerShape(16.dp)
     Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(Color(0xFFFFD84D)).border(3.dp, Color(0xFFE5484D), shape)
         .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -907,15 +919,19 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("과속 경고음") {
                     Toggle("과속 경고음", "speedBeep", "제한속도를 넘으면 반복, 많이 넘을수록 자주")
                     Toggle("차선 안내", "laneGuide", "회전 앞 차선 정보가 있는 도로에서 갈 차선 표시 (OSM 정보, 일부 도로만)")
+                    Toggle("차로를 말로도 안내", "laneVoice", "“2차로로 주행하세요”처럼 회전 500~300m 앞에서 말해요. 차선 정보가 있는 도로만")
                     Choice("경고음 발생 기준", "speedOver", kr.elvia.navi.Settings.SPEED_OVER)
                     Text("어린이보호구역은 기준과 상관없이 제한속도를 넘는 즉시 경고음이 울려요.", color = t.r, fontSize = 15.sp)
                 }
-                Group("주의 안내 (공공 데이터)") {
+                Group("주의 안내 (공공 데이터·지도 정보)") {
                     Toggle("어린이 보호구역", "zoneChild", "들어가면 알리고 30을 표시. 경고음은 실제 제한속도를 아는 도로에서만")
                     Toggle("노인·장애인 보호구역", "zoneSenior")
+                    Toggle("과속방지턱", "warnBump", "지도에 등록된 방지턱만 알려요. 실제로는 더 많으니 없다고 안심하지 마세요")
+                    Toggle("급커브", "warnCurve", "안내 중인 길의 모양을 보고, 그 커브를 돌기에 빠를 때만 알려요")
+                    Toggle("철길 건널목", "warnRail")
                     Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
                     Toggle("졸음쉼터 안내", "restShelter")
-                    Text("휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털. 지도 데이터와 함께 받아요.", color = t.sb, fontSize = 15.sp)
+                    Text("방지턱·건널목·휴게소·쉼터: OpenStreetMap, 보호구역: 공공데이터포털.", color = t.sb, fontSize = 15.sp)
                 }
                 Group("안내할 단속 종류") {
                     Toggle("신호위반 단속", "camSignal")
@@ -951,6 +967,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Seg("안내 항목", "guideItems", listOf("cam" to "단속 정보만", "basic" to "기본 안내"), "단속 정보만: 회전 안내는 화면에만 보이고 말은 단속·도착만")
                 }
                 Group("교통·주행") {
+                    Toggle("다른 앱 위에 작은 안내창", "floatTurn", if (a.settingValue("floatOk") == "true") "안내 중에 음악 같은 다른 앱을 보면 회전 방향과 거리를 작은 창으로 보여 줘요. 끌어서 옮길 수 있어요" else "쓰려면 기기 설정에서 ‘다른 앱 위에 표시’를 허용해야 해요. 켜면 그 화면을 열어요")
                     Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
                     Toggle("교통 상황에 따른 실시간 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
                     Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")

@@ -36,6 +36,8 @@ object Ic {
         4, 5 -> svg(ARRIVE, vb = 64f) to false
         else -> svg(STRAIGHT, vb = 64f) to false
     }
+    /** 작은 안내창(FloatTurn)용: 위와 같은 그림의 선 값 */
+    fun turnPath(sign: Int): Pair<String, Boolean> = when (sign) { 2, 3 -> RIGHT to false; -2, -3 -> RIGHT to true; 1, 7 -> KEEP to false; -1, -7 -> KEEP to true; -98, -8 -> UTURN to false; 8 -> UTURN to true; 4, 5 -> ARRIVE to false; else -> STRAIGHT to false }
     val then = svg("M6 20v-8a4 4 0 0 1 4-4h8M14 4l4 4-4 4", stroke = 2.4f)
     val pin = svg("M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
     val north = svg("M8 0l6 14-6-4-6 4z", vb = 16f)

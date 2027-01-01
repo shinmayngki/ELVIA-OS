@@ -56,6 +56,14 @@ class LaneIndex(lines: Sequence<String>) {
     }
 
     companion object {
+        /** 0.2.45 음성: 몇 차로로 갈지(1차로 = 맨 왼쪽). 어느 차로든 되거나 갈 차로가 떨어져 있으면 말하지 않음 */
+        fun say(lanes: List<Lane>): String? {
+            val on = lanes.indices.filter { lanes[it].on }; val n = lanes.size
+            if (on.isEmpty() || on.size == n || on.last() - on.first() + 1 != on.size) return null
+            val w = when { on.size == 1 && on[0] < 8 -> "${on[0] + 1}차로"; on.size == 2 && on[0] < 6 -> "${on[0] + 1}, ${on[1] + 1}차로"
+                on.first() == 0 -> "왼쪽 차로"; on.last() == n - 1 -> "오른쪽 차로"; else -> "가운데 차로" }
+            return "${w}로 주행하세요."
+        }
         /** 회전 부호(GraphHopper sign)에 맞는 차선 */
         fun highlight(lanes: List<List<String>>, sign: Int): List<Boolean> {
             fun any(vararg w: String): List<Boolean> = lanes.map { l -> l.any { it in w } }

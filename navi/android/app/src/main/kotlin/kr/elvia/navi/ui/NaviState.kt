@@ -19,6 +19,8 @@ class NaviState {
     var carSpeed by mutableStateOf("")        // 0.2.26 차량 속도 신호 상태(설정 화면)
     var limit by mutableStateOf<Int?>(null)
     var cameraChip by mutableStateOf<String?>(null)
+    var warnChip by mutableStateOf<String?>(null)   // 0.2.45 앞쪽 방지턱·급커브·건널목
+    var floatAsk by mutableStateOf(false)           // 0.2.45 다른 앱 위 작은 안내창을 켤지 묻는 중
     var zoneChip by mutableStateOf<String?>(null)   // "어린이 보호구역" 등 (들어가 있는 동안)
     var cameraAlert by mutableStateOf(false)      // 안내 단계에 들어와 강조
     var eta by mutableStateOf("")

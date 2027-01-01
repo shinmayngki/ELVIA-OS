@@ -1,0 +1,4 @@
+settingsEvaluated { s -> s.dependencyResolutionManagement.repositories.exclusiveContent { forRepository { s.dependencyResolutionManagement.repositories.maven { url "file://${System.getenv("ROBO_M2")}" } }; filter { includeGroup 'org.robolectric' } } }
+gradle.beforeProject { p -> if (p.path == ':app') p.pluginManager.withPlugin('com.android.application') { def c = p.extensions.getByName('android'); c.testOptions.unitTests.includeAndroidResources = true
+  c.testOptions.unitTests.all { t -> t.maxHeapSize='1500m'; t.forkEvery=1; t.systemProperty 'robolectric.offline','true'; t.systemProperty 'robolectric.dependency.dir',"${System.getenv("ROBO_JARS")}"; t.testLogging { events 'passed','failed'; exceptionFormat 'full' } }
+  p.dependencies.add('testImplementation','org.robolectric:robolectric:4.14.1'); p.dependencies.add('testImplementation','junit:junit:4.13.2') } }

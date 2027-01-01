@@ -25,6 +25,15 @@ class Settings(ctx: Context) {
     var talkStyle: String get() = p.getString("talkStyle", "friendly") ?: "friendly"; set(v) = p.edit().putString("talkStyle", v).apply()   // 0.2.37 friendly 편한 말투 / plain 예전 말투
     var chimeOnly: Boolean get() = p.getBoolean("chimeOnly", false); set(v) = p.edit().putBoolean("chimeOnly", v).apply()  // 말 대신 알림음
     var cameraDistance: String get() = p.getString("cameraDistance", "normal")!!; set(v) = p.edit().putString("cameraDistance", v).apply()  // near/normal/far
+    // 0.2.45 차로 음성 · 주의 구간 · 다른 앱 위 작은 안내창
+    var laneVoice: Boolean get() = p.getBoolean("laneVoice", true); set(v) = p.edit().putBoolean("laneVoice", v).apply()
+    var warnBump: Boolean get() = p.getBoolean("warnBump", true); set(v) = p.edit().putBoolean("warnBump", v).apply()
+    var warnCurve: Boolean get() = p.getBoolean("warnCurve", true); set(v) = p.edit().putBoolean("warnCurve", v).apply()
+    var warnRail: Boolean get() = p.getBoolean("warnRail", true); set(v) = p.edit().putBoolean("warnRail", v).apply()
+    var floatTurn: Boolean get() = p.getBoolean("floatTurn", true); set(v) = p.edit().putBoolean("floatTurn", v).apply()
+    var floatAsked: Int get() = p.getInt("floatAsked", 0); set(v) = p.edit().putInt("floatAsked", v).apply()
+    var floatX: Float get() = p.getFloat("floatX", 0.02f); set(v) = p.edit().putFloat("floatX", v.coerceIn(0f, 1f)).apply()
+    var floatY: Float get() = p.getFloat("floatY", 0.1f); set(v) = p.edit().putFloat("floatY", v.coerceIn(0f, 1f)).apply()
     var laneGuide: Boolean get() = p.getBoolean("laneGuide", true); set(v) = p.edit().putBoolean("laneGuide", v).apply()  // 0.2.10 차선 안내
     var speedBeep: Boolean get() = p.getBoolean("speedBeep", true); set(v) = p.edit().putBoolean("speedBeep", v).apply()
     var northUp: Boolean get() = p.getBoolean("northUp", false); set(v) = p.edit().putBoolean("northUp", v).apply()        // 지도 회전 안 함 (북쪽 위)

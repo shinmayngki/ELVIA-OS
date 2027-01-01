@@ -53,6 +53,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     private lateinit var fx: SoundFx
     private var tileServer: kr.elvia.navi.data.LocalTileServer? = null
     @Volatile private var rerouter: Rerouter? = null
+    /** 0.2.45 방지턱·건널목(지도 데이터)과 급커브(경로 모양). hazards: 지금 경로 위 목록 */
+    @Volatile private var hazardIndex: elvia.navi.guidance.HazardIndex? = null
+    @Volatile private var hazards: List<elvia.navi.guidance.Hazard> = emptyList(); private var hazardRoute: Route? = null; private val hazardTalk = elvia.navi.guidance.HazardTalk()
+    private val floatTurn by lazy { FloatTurn(applicationContext, prefs) }; private var away = false; private var laneSaid: Pair<Route, Int>? = null
     @Volatile private var laneIndex: elvia.navi.routing.LaneIndex? = null
     private var laneKey: Pair<Route, Int>? = null; private var laneCache: List<elvia.navi.routing.Lane>? = null
     @Volatile private var graphState = "loading"   // loading · ready · missing · failed
@@ -206,6 +210,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             val secs = elvia.navi.camera.SectionData.pair(cams); Log.i("ELVIA", "sections ${secs.size}")
             ui.post { camEngine = CameraAlertEngine(cams, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(secs) }
             // 0.2.10 차선 안내용 OSM 차선 정보 (작은 파일, 앱에 들어 있음)
+            runCatching { hazardIndex = elvia.navi.guidance.HazardIndex(assets.open("kr-warn.tsv").bufferedReader().readLines().asSequence()); Log.i("ELVIA", "warn spots ${hazardIndex?.size}") }
             runCatching { laneIndex = elvia.navi.routing.LaneIndex(assets.open("kr-lanes.tsv").bufferedReader().readLines().asSequence()); Log.i("ELVIA", "lanes ${laneIndex?.size}") }
             // 기기 안 경로 계산용 도로망 (전국 파일 우선, 없으면 수도권 파일)
             listOf("kr-roads.elvg", "capital.elvg").map { java.io.File(dataDir, it) }.firstOrNull { it.exists() }?.let { gf ->
@@ -393,6 +398,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun applyMode() { navi.zoom = prefs.driveZoom() + (if (st.mode3d) 0.3 else 0.0); navi.tilt = if (st.mode3d) 55.0 else 0.0; navi.showBuildings(st.mode3d && prefs.buildings3d) }   // 사용자가 맞춘 배율은 그대로
 
     private fun startGuidance(r: Route, speedup: Double) {
+        floatTurn.newTrip(); laneSaid = null; st.warnChip = null
         endBackgroundWatch(); st.resume = ""; ui.removeCallbacks(hideResume); navi.recenter(); st.following = true   // 지도를 둘러보다 안내를 시작해도 내 차를 따라감
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (st.ttsWarn.isNotBlank()) voiceSay("음성 안내가 나오지 않아요", st.ttsWarn, 8000)
@@ -514,6 +520,34 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
     }
     /** 주의 안내: 보호구역 진입, 앞쪽 휴게소·졸음쉼터 (목적지가 있든 없든) */
+    private fun talking() = studio.busy || guideVoice?.speaking == true
+    private fun hazardOff() = buildSet { if (!prefs.warnBump) add("bump"); if (!prefs.warnRail) add("rail"); if (!prefs.warnCurve) { add("curveL"); add("curveR") } }
+    /** 0.2.45 경로 위 주의 구간. 경로가 바뀌면 목록은 뒤에서 다시 만든다 */
+    private fun hazardTick(r: Route, f: Simulator.SimFix, gs: elvia.navi.guidance.GuidanceState) {
+        if (hazardRoute !== r) { hazardRoute = r; hazards = emptyList(); hazardTalk.reset(); val x = hazardIndex
+            if (x == null) hazardRoute = null else roadExec.execute { val l = runCatching { x.along(r) }.getOrDefault(emptyList()); ui.post { if (hazardRoute === r) { hazards = l; Log.i("ELVIA", "warn on route ${l.size}") } } } }
+        if (!onRouteNow || st.arrived) { st.warnChip = null; return }
+        val turnSoon = gs.next != null && gs.distanceToNextM < 120   // 회전 직전에는 화면으로만
+        val o = hazardTalk.step(hazards, gs.progressM, f.speedKmh, mono(), turnSoon || talking() || !canTalk(), hazardOff())
+        st.warnChip = o.chip; o.say?.let { speak(it) }
+    }
+    private fun hazardFree(f: Simulator.SimFix) {
+        val o = hazardTalk.free(hazardIndex?.ahead(f.pos, if (lastGoodHeading >= 0) f.headingDeg else Double.NaN, (f.speedKmh / 3.6 * 8).coerceIn(80.0, 250.0)), f.speedKmh, mono(), talking() || !canTalk(), hazardOff())
+        st.warnChip = o.chip; o.say?.let { speak(it) }
+    }
+    /** 0.2.45 갈 차로를 말로: 회전 500~150m 앞에서 회전마다 한 번, 다른 말이 끝난 뒤에 */
+    private fun sayLane(r: Route, n: elvia.navi.guidance.Instruction, d: Double) {
+        val key = r to n.fromIdx
+        if (!prefs.laneVoice || prefs.guideItems == "cam" || laneSaid == key || d > 500 || d < 150 || talking() || !canTalk()) return
+        val l = laneCache ?: return; laneSaid = key; elvia.navi.routing.LaneIndex.say(l)?.let { speak(it) }
+    }
+    /** 0.2.45 다른 앱을 보는 동안의 작은 안내창 */
+    private fun floatTick() {
+        if (!away || !st.guiding || st.arrived || st.distText.isBlank()) { floatTurn.hide(); return }
+        floatTurn.show(FloatInfo(st.sign, st.distText, st.distUnit, st.street, "${st.eta} 도착 · ${st.remainMin}", st.cameraChip?.takeIf { st.cameraAlert } ?: st.warnChip, st.limit?.let { st.speed > it } == true))
+    }
+    private val hideFloatAsk = Runnable { st.floatAsk = false }
+    override fun floatAnswer(yes: Boolean) { st.floatAsk = false; prefs.floatAsked = 9; if (yes) setting("floatTurn", "true") else prefs.floatTurn = false; st.settingsRev++ }
     private fun safetyTick(f: Simulator.SimFix) {
         val sx = safety ?: return; val now = mono()
         val kinds = buildSet { if (prefs.zoneChild) add("child"); if (prefs.zoneSenior) { add("senior"); add("disabled") } }
@@ -570,7 +604,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 목적지 없이 주행: 지도 따라가기 + 속도·단속카메라 */
     private fun freeDrive(f: Simulator.SimFix) {
         driveFree(f)
-        camTick(f); camChip(); safetyTick(f)
+        camTick(f); camChip(); safetyTick(f); hazardFree(f)
         showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit())
         // 보호구역이라 30으로 '가정'한 값으로는 경고음을 울리지 않음 (학교 옆 큰길에서 계속 울렸음). 표시만 함
         speedBeep(f, warnLimit(null))
@@ -607,7 +641,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (a.stageM == 0 && a.instruction.sign != 4) cue(elvia.navi.ai.Cue.TURN, "turn_soon", 450) { speak(txt, urgent = true) } else speak(txt, urgent = a.stageM in 1..300)
         }
         if (prefs.guideItems != "cam" && prefs.guideVolume > 0f) g.ahead?.let { x -> studioPlan(x)?.let { studio.prime(it) } ?: guideVoice?.prime(spoken(x)) }   // 0.2.40 다음 회전 안내를 미리 만들어 둠
-        camTick(f); safetyTick(f)
+        camTick(f); safetyTick(f); hazardTick(r, f, gs)
         // 화면 값
         showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
         lastNext = gs.next?.let { Triple(r, it, gs.distanceToNextM) }
@@ -623,7 +657,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             if (near && prefs.laneGuide) {
                 val key = r to n.fromIdx
                 if (laneKey != key) { laneKey = key; laneCache = runCatching { rerouter?.let { rr -> laneIndex?.forTurn(rr.router, r, n) } }.getOrNull() }
-                st.lanes = laneCache ?: emptyList()
+                st.lanes = laneCache ?: emptyList(); sayLane(r, n, gs.distanceToNextM.toDouble())
             } else if (st.lanes.isNotEmpty()) st.lanes = emptyList()
             val nextAfter = r.instructions.firstOrNull { it.fromIdx > n.fromIdx && it.sign != 0 }
             if (nextAfter != null && nextAfter.sign != 4) {
@@ -640,7 +674,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.remainDist = if (gs.remainingM >= 10_000) "${(gs.remainingM / 1000.0).roundToInt()} km" else "%.1f km".format(gs.remainingM / 1000.0)
         st.tripProgress = (gs.progressM / r.length.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
         st.remain = "${elvia.navi.ai.Say.duration(mins)} · ${"%.1f".format(gs.remainingM / 1000.0)} km"
-        camChip()
+        camChip(); floatTick()
         if (gs.arrived && !st.arrived) { cue(elvia.navi.ai.Cue.ARRIVE, "arrive", 0); NaviService.stop(this); clearTrip()
             if (prefs.autoEnd) ui.postDelayed({ if (st.guiding && st.arrived) endGuidance() }, 7000) }
         // 알림 (뒤로 가 있어도 다음 안내가 보이게)
@@ -1314,7 +1348,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { pendingCams?.let { camEngine = CameraAlertEngine(it, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(elvia.navi.camera.SectionData.pair(it)); pendingCams = null }; routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; clearTrip(); st.endAsk = false; onRouteNow = false; window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (mono() - lastGpsAt < 5000 && (lastFix?.speedKmh ?: 0.0) > 10) { safeService = true; lastMoveAt = mono(); NaviService.start(this, "단속카메라·과속을 알려 드려요", safe = true) } else { safeService = false; NaviService.stop(this) }
-        closePanels(); st.guiding = false; sim = null; hush()
+        closePanels(); st.guiding = false; sim = null; hush(); floatTurn.hide(); st.floatAsk = false; st.warnChip = null; hazardRoute = null; hazards = emptyList()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
         st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; viaPoint = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
@@ -1852,7 +1886,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun settingValue(key: String): String = when (key) {
         "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "carIcon" -> prefs.carIcon; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
         "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
-        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "elviaVoice" -> prefs.elviaVoice.toString(); "voiceKind" -> if (prefs.studio) "studio" else if (prefs.elviaVoice) "elvia" else "google"; "studioWho" -> prefs.studioWho; "studioNames" -> prefs.studioNames.toString(); "guideDuck" -> prefs.guideDuck.toString()
+        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "elviaVoice" -> prefs.elviaVoice.toString(); "laneVoice" -> prefs.laneVoice.toString(); "warnBump" -> prefs.warnBump.toString(); "warnCurve" -> prefs.warnCurve.toString(); "warnRail" -> prefs.warnRail.toString(); "floatOk" -> floatTurn.allowed().toString(); "floatTurn" -> (prefs.floatTurn && floatTurn.allowed()).toString(); "voiceKind" -> if (prefs.studio) "studio" else if (prefs.elviaVoice) "elvia" else "google"; "studioWho" -> prefs.studioWho; "studioNames" -> prefs.studioNames.toString(); "guideDuck" -> prefs.guideDuck.toString()
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "storeLevel" -> prefs.storeLevel; "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
         "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> if (prefs.dockGap == "0") "auto" else prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
@@ -1926,6 +1960,11 @@ class MainActivity : ComponentActivity(), NaviActions {
             "chimeOnly" -> prefs.chimeOnly = value == "true"
             "cameraDistance" -> { prefs.cameraDistance = value; camEngine?.updateSettings(prefs.cameraSettings()) }
             "speedBeep" -> prefs.speedBeep = value == "true"
+            "laneVoice" -> prefs.laneVoice = value == "true"
+            "warnBump" -> prefs.warnBump = value == "true"; "warnCurve" -> prefs.warnCurve = value == "true"; "warnRail" -> prefs.warnRail = value == "true"
+            "floatTurn" -> { prefs.floatTurn = value == "true"
+                if (prefs.floatTurn && !floatTurn.allowed()) runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }
+                    .onFailure { voiceSay("기기 설정에서 허용해 주세요", "이 기기는 ‘다른 앱 위에 표시’ 화면을 바로 열 수 없어요. 기기 설정 → 앱 → ELVIA Navigation에서 허용해 주세요.", 8000) } }
             "laneGuide" -> { prefs.laneGuide = value == "true"; if (!prefs.laneGuide) st.lanes = emptyList() }
             "northUp" -> { prefs.northUp = value == "true"; st.northUp = prefs.northUp; navi.northUp = prefs.northUp; navi.recenter(); st.following = true }
             "textSize" -> { prefs.textSize = value; navi.textScale = prefs.textScale(); reloadMap = true }
@@ -1941,7 +1980,9 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (reloadMap) reloadMapNow()
     }
 
-    override fun onStart() { super.onStart(); mapView.onStart() }
+    override fun onStart() { super.onStart(); mapView.onStart(); val was = away; away = false; floatTurn.hide(); if (was) st.settingsRev++   // 기기 설정에서 허용하고 돌아왔을 때 스위치를 새로 그림
+        // 안내 중에 다른 앱을 보고 돌아왔는데 작은 안내창을 못 썼으면 물어봄 (많아야 두 번)
+        if (was && st.guiding && !st.arrived && prefs.floatTurn && prefs.floatAsked < 2 && !floatTurn.allowed()) { prefs.floatAsked++; st.floatAsk = true; ui.removeCallbacks(hideFloatAsk); ui.postDelayed(hideFloatAsk, 15_000) } }
     /** 0.2.25 상단바: 전체화면이면 숨김(설정에서 끌 수 있음), 분할 화면이면 그대로. 다른 창이 떴다 사라지면 시스템이 다시 띄우므로 매번 적용 */
     private fun topBar() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
@@ -1952,12 +1993,12 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun onMultiWindowModeChanged(multi: Boolean, c: android.content.res.Configuration) { super.onMultiWindowModeChanged(multi, c); topBar() }
     override fun onResume() { super.onResume(); mapView.onResume(); wakeVisible = true; tellAssistant(); wakeSchedule(1000) }
     override fun onPause() { wakeVisible = false; tellAssistant(); wakeStop(); if (st.voice == 1) voiceCancel(); mapView.onPause(); super.onPause() }   // 0.2.7: 화면을 떠나면 듣던 명령도 멈춤
-    override fun onStop() { mapView.onStop(); super.onStop() }
+    override fun onStop() { away = !isFinishing && !isChangingConfigurations; floatTick(); mapView.onStop(); super.onStop() }
     override fun onLowMemory() { super.onLowMemory(); mapView.onLowMemory() }
     override fun onDestroy() {
         roadExec.shutdownNow(); carLink?.stop(); carLink = null
         runCatching { unregisterReceiver(askReceiver) }; runCatching { unregisterReceiver(voiceReceiver) }; runCatching { unregisterReceiver(assistantMicReceiver) }; runCatching { unregisterReceiver(cocoReceiver) }; ui.removeCallbacks(cocoBeat)
         runCatching { (getSystemService(LOCATION_SERVICE) as android.location.LocationManager).let { it.removeUpdates(gpsListener); it.removeUpdates(netListener) } }
-        sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); studio.close(); guideVoice?.close(); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
+        sim = null; ui.removeCallbacksAndMessages(null); ui.removeCallbacks(listenChoice); wakeStop(); wakeRec?.destroy(); wakeRec = null; recognizer?.destroy(); recognizer = null; NaviService.stop(this); ui.removeCallbacks(gpsWatch); floatTurn.hide(); studio.close(); guideVoice?.close(); tts?.shutdown(); fx.release(); tileServer?.stop(); mapView.onDestroy(); super.onDestroy() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); mapView.onSaveInstanceState(o) }
 }

@@ -26,6 +26,9 @@ object StudioVoice {
         "내 위치를 잡은 뒤에 안내할게요." to listOf("wait_gps"), "목적지 바로 근처예요." to listOf("nearby"), "도로망을 불러오는 중이에요. 잠시 뒤 바로 안내할게요." to listOf("loading", "soon"),
         "네, 그대로 둘게요." to listOf("keep"), "안내 음량입니다." to listOf("vol"), "이 빠르기로 안내할게요." to listOf("rate"), "이 목소리로 안내할게요." to listOf("thisvoice"), "설정을 처음 상태로 되돌렸어요." to listOf("reset"))
 
+    private val WARN = mapOf("과속방지턱이 있습니다" to "w_bump", "철길 건널목이 있습니다" to "w_rail", "왼쪽 급커브에 주의하세요" to "w_curvel", "오른쪽 급커브에 주의하세요" to "w_curver", "사고 다발 구간입니다" to "w_acc",
+        "결빙 주의 구간입니다" to "w_ice", "안개 주의 구간입니다" to "w_fog", "낙석 주의 구간입니다" to "w_rock", "급경사 구간입니다" to "w_steep", "야생동물 주의 구간입니다" to "w_animal")
+
     /** 있는 조각 전부 */
     val ids: Set<String> = buildSet {
         add("h0"); for (m in 50..950 step 50) add("h$m"); for (m in 1000..2000 step 100) add("h$m"); for (k in 3..10) add("h${k}000")
@@ -33,7 +36,7 @@ object StudioVoice {
         for (k in KIND.values) { add("c_$k"); add("cs_$k") }
         for (n in 10..120 step 10) add("l$n"); for (n in 1..30) add("k$n"); for (n in 30..130 step 5) add("v$n"); for (n in 3..20) add("m$n")
         addAll(ZONES.values); FIXED.values.forEach { addAll(it) }
-        addAll(listOf("slow", "sec_in", "sec_over", "sec_out", "start_live", "pre", "pre2", "faster", "via_on", "via_chg", "via_no", "route_chg", "r_rest", "r_shelter"))
+        addAll(listOf("slow", "sec_in", "sec_over", "sec_out", "start_live", "pre", "pre2", "faster", "via_on", "via_chg", "via_no", "route_chg", "r_rest", "r_shelter", "lnL", "lnR", "lnC")); for (n in 1..8) add("ln$n"); for (n in 1..6) add("ln$n${n + 1}"); addAll(WARN.values)
     }
 
     private fun metres(s: String): Int? = Regex("([\\d.]+)(미터|킬로미터)").find(s)?.let { m -> m.groupValues[1].toDoubleOrNull()?.let { Math.round(if (m.groupValues[2] == "미터") it else it * 1000).toInt() } }
@@ -46,6 +49,10 @@ object StudioVoice {
             val (head, street, act, then) = m.destructured
             return Plan(listOfNotNull(if (head == "잠시 후") "h0" else "h${metres(head)}", "a_${ACT[act]}", then.takeIf { it.isNotEmpty() }?.let { "t_${ACT[it]}" }), street.isNotBlank())
         }
+        // 0.2.45 차로와 주의 구간
+        Regex("^(?:(\\d), )?(\\d|왼쪽 |오른쪽 |가운데 )차로로 주행하세요\\.$").matchEntire(s)?.let { m -> val (a, b) = m.destructured
+            return Plan(listOf("ln" + a + when (b) { "왼쪽 " -> "L"; "오른쪽 " -> "R"; "가운데 " -> "C"; else -> b })) }
+        Regex("^(\\d+)미터 앞 (.+)\\.$").matchEntire(s)?.let { m -> WARN[m.groupValues[2]]?.let { return Plan(listOf("h${m.groupValues[1]}", it)) } }
         CAM.matchEntire(s)?.let { m ->
             val (d, school, kind, limit, slow) = m.destructured
             return Plan(listOfNotNull("h$d", (if (school.isEmpty()) "c_" else "cs_") + (KIND[kind] ?: return null), limit.takeIf { it.isNotEmpty() }?.let { "l$it" }, "slow".takeIf { slow.isNotEmpty() }))
@@ -72,5 +79,5 @@ object StudioVoice {
     }
 
     /** 이 조각 뒤에서 쉬는 시간(ms): "300미터 앞," 뒤는 짧게, 문장 사이는 조금 길게 */
-    fun restAfter(id: String) = if (id.length > 1 && id[0] == 'h' && id[1].isDigit()) 190 else 380
+    fun restAfter(id: String) = if (id.length > 1 && id[0] == 'h' && id[1].isDigit()) 110 else 260
 }
