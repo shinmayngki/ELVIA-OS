@@ -853,8 +853,14 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             when (tab) {
               0 -> {
                 Group("안내 음성") {
+                    val kind = a.settingValue("voiceKind")
+                    Choice("목소리 종류", "voiceKind", listOf("studio" to "내비 안내 목소리", "google" to "구글 목소리", "elvia" to "엘비아 목소리"))
+                    if (kind == "studio") {
+                        Text("내비에 들어 있는 목소리예요. 음성 엔진이나 인터넷이 없어도 나와요. 질문에 대한 대답처럼 미리 만들 수 없는 말은 기기 음성이 읽어요.", color = t.sb, fontSize = 15.sp)
+                        Seg("안내하는 사람", "studioWho", listOf("w" to "여자", "m" to "남자"))
+                        Toggle("도로·장소 이름도 듣기", "studioNames", "켜면 이름이 든 안내는 기기 음성이 이름까지 읽어서 중간에 목소리가 바뀌어요. 끄면 이름은 화면으로만 보여 줘요")
+                    } else {
                     val own = st.elviaVoice == "ready" && a.settingValue("elviaVoice") == "true"
-                    Choice("목소리 종류", "elviaVoice", listOf("false" to "구글 목소리", "true" to "엘비아 목소리"))
                     Text(if (a.settingValue("elviaVoice") != "true") "기기에 깔린 구글 음성이에요. 구글 음성이 없으면 기기의 기본 음성으로 안내해요" else when (st.elviaVoice) {
                         "ready" -> "비서와 같은 목소리예요. 느낌마다 다른 사람 목소리이고 인터넷 없이 말해요"
                         "wait" -> "비서가 목소리를 준비하고 있어요. 끝나면 저절로 바뀌어요"
@@ -869,6 +875,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Seg("안내 말투", "talkStyle", listOf("friendly" to "편하게", "plain" to "예전처럼"), "거리와 방향은 같고 말투만 달라요")
                     Choice("목소리 느낌", "voiceFeel", if (own) elvia.navi.ai.VoiceMood.elviaChoices else elvia.navi.ai.VoiceMood.choices)
                     Text("누르면 바로 들려줘요. 곧 회전할 때와 속도를 줄여야 할 때는 어떤 느낌이든 느려지지 않아요.", color = t.sb, fontSize = 15.sp)
+                    }
                     Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
                     Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
                     Bar("경고음 크기", "warnVolume", 0.1f, 1f, "작게", "크게", pct)

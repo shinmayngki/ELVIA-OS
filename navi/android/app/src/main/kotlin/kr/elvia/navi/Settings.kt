@@ -76,6 +76,9 @@ class Settings(ctx: Context) {
     var guideDuck: Boolean get() = p.getBoolean("guideDuck", true); set(v) = p.edit().putBoolean("guideDuck", v).apply()   // 0.2.28 안내할 때 음악 줄이기
     var voiceMoved: Boolean get() = p.getBoolean("voiceMoved43", false); set(v) = p.edit().putBoolean("voiceMoved43", v).apply()   // 0.2.43 구글 목소리로 한 번 옮겼거나 직접 골랐음
     var elviaVoice: Boolean get() = p.getBoolean("elviaVoice", true); set(v) = p.edit().putBoolean("elviaVoice", v).apply()   // 0.2.40 비서에 든 음성 AI로 안내
+    var studio: Boolean get() = p.getBoolean("studio44", true); set(v) = p.edit().putBoolean("studio44", v).apply()   // 0.2.44 앱에 든 안내 목소리
+    var studioWho: String get() = p.getString("studioWho", "w") ?: "w"; set(v) = p.edit().putString("studioWho", v).apply()   // w 여자 / m 남자
+    var studioNames: Boolean get() = p.getBoolean("studioNames", false); set(v) = p.edit().putBoolean("studioNames", v).apply()   // 켜면 도로·장소 이름이 든 안내는 기기 음성이 이름까지 읽음
     var onlineVoice: Boolean get() = p.getBoolean("onlineVoice", false); set(v) = p.edit().putBoolean("onlineVoice", v).apply()   // 0.2.28 온라인 고품질 음성(글이 엔진 서버로 감 → 기본 꺼짐)
     var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
     /** 가게 이름 표시: many / normal / few */
