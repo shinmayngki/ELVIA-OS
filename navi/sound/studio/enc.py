@@ -1,6 +1,5 @@
-import os
 """고른 소리를 다듬어 앱에 넣을 Opus 로: 맞게 읽은 것 → 그중 목소리 높이·빠르기가 보통에 가까운 것 → 쉼 줄이기 → 크기 맞추기"""
-import sys; A=sys.argv[1]
+import os; import sys; A=sys.argv[1]
 import score,json,os,subprocess,numpy as np,soundfile as sf
 from scipy.signal import resample_poly
 from phrases import P
@@ -20,7 +19,7 @@ for v in os.environ.get('VS','wm'):
         for t in L.get(v+i,[]):
             y,sr=sf.read(W+t['f']); z=score.cut(y,sr,part)
             if z is None: continue
-            z=squeeze(z,sr); C.setdefault(i,[]).append((t['d'],z,sr,len(score.norm(use))/max(.1,len(z)/sr-.08),t))
+            z=squeeze(z,sr); C.setdefault(i,[]).append((t.get('c',t['d']) if part!='w' else t['d'],z,sr,len(score.norm(use))/max(.1,len(z)/sr-.08),t))
     if not C: continue
     mp=np.median([c[4]['p'] for x in C.values() for c in x if c[0]==0]); miss=[]; bad=[]; os.makedirs(f'{OUT}/{v}',exist_ok=True); rates=[]; ps=[]
     for i,_,part,use in P:

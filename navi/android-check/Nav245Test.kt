@@ -47,6 +47,9 @@ class Nav245Test {
         f.newTrip(); f.show(info); assertTrue(f.showing); f.hide(); assertFalse(f.showing)
         p.floatTurn = false; f.show(info); assertFalse(f.showing)
     }
+    /** 안내문이 쓰는 소리 조각이 목소리마다 빠짐없이 들어 있는지 */
+    @Test fun clipsComplete() { val v = listOf("w", "x", "y", "m", "n").filter { runCatching { app.assets.open("studio/$it/start.ogg").close() }.isSuccess }; println("목소리 $v"); assertTrue("$v", "w" in v && "m" in v)
+        for (w in v) assertEquals(w, emptyList<String>(), StudioVoice.ids.filter { id -> runCatching { app.assets.open("studio/$w/$id.ogg").use { s -> val b = ByteArray(4); s.read(b); String(b) == "OggS" } }.getOrDefault(false).not() }) }
     /** 소리 조각을 못 풀면 기기 음성으로 넘어가고, 그 뒤 기다리던 말도 나온다 */
     @Test fun studioFallback() {
         val p = Settings(app); val fx = SoundFx(app); val ended = ArrayList<String>(); val s = StudioPlayer(app, p, fx) { ended += it }; var fail = 0; var later = 0

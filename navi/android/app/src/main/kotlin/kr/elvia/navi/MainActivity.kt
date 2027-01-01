@@ -521,7 +521,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     /** 주의 안내: 보호구역 진입, 앞쪽 휴게소·졸음쉼터 (목적지가 있든 없든) */
     /** 앱에 들어 있는 안내 목소리 */
-    private val studioList by lazy { val have = runCatching { assets.list("studio")?.toSet() }.getOrNull() ?: emptySet(); listOf("w", "x", "y", "m", "n").filter { it in have } }
+    private val studioList by lazy { listOf("w", "x", "y", "m", "n").filter { runCatching { assets.open("studio/$it/start.ogg").close() }.isSuccess } }
     private fun talking() = studio.busy || guideVoice?.speaking == true
     private fun hazardOff() = buildSet { if (!prefs.warnBump) add("bump"); if (!prefs.warnRail) add("rail"); if (!prefs.warnCurve) { add("curveL"); add("curveR") } }
     /** 0.2.45 경로 위 주의 구간. 경로가 바뀌면 목록은 뒤에서 다시 만든다 */
