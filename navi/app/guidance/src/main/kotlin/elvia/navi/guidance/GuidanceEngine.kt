@@ -53,6 +53,8 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
         return (legs[k].timeS * left).roundToInt() + legAfterS[k]
     }
     private val spoken = HashSet<String>()
+    /** 0.2.40 이 회전에서 다음 차례에 할 말. 목소리를 미리 만들어 두어 제때 나오게 한다. 없으면 null */
+    var ahead: String? = null; private set
 
     private val turnStarts: List<Pair<Instruction, Double>> =
         route.instructions.drop(1).filter { it.sign != 0 }        // 방향이 안 바뀌는 '직진'은 안내하지 않음
@@ -103,6 +105,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
                 }
             }
         }
+        ahead = if (next == null || off >= 40 || sn.wrongWay) null else (if (speedKmh >= 80) listOf(2000, 1000, 500, 0) else listOf(1000, 300, 0)).firstOrNull { "${next.fromIdx}:$it" !in spoken && it < dNext }?.let { sentence(next, it, then) }
         if (arrived && "arrive" !in spoken) { spoken += "arrive"; route.instructions.last().let { out += Announcement("목적지에 도착했습니다. 안내를 종료합니다.", 0, 0, it, "arrive") } }
         return state to out
     }

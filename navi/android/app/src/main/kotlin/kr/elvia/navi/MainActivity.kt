@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (firstRun) st.onboardStep = 0
         else if (st.needData.isBlank()) { st.boot = true; bootStarted = mono(); ui.post(bootTick) }   // 지도 데이터가 있을 때만 부팅 화면
         st.locationOk = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        st.hasKeys = keys.hasNaver; st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
+        keyState(); st.recents = places.recents.take(5).map { kr.elvia.navi.data.SearchResult(it.name, it.address, it.lat, it.lon) }
         ui.postDelayed({ NaviNlu.warmUp(this) }, 8000)   // 0.2.34 화면이 뜬 뒤 한가할 때
         setContent { NaviScreen(st, mapView, this) }
         // 0.2.16 뒤로 가기: 열린 창을 닫고, 닫을 것이 없으면 앱을 끄지 않고 뒤로 보냄 (전에는 바로 꺼져 길안내가 끝났음)
@@ -456,7 +456,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
     }
     private var camSaid = false; private var onRouteNow = false
-    override fun muteCamera() { if (activeCam != null || sections?.active != null) { st.camMuted = !st.camMuted; if (st.camMuted) tts?.stop() } }
+    override fun muteCamera() { if (activeCam != null || sections?.active != null) { st.camMuted = !st.camMuted; if (st.camMuted) hush() } }
     private fun camChip() {
         st.cameraChip = activeCam?.let { "${if (it.signalOnly) "신호" else "단속"} ${fmt(activeCamDist).let { p -> p.first + " " + p.second }}" }
         st.cameraAlert = activeCam != null
@@ -601,6 +601,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             // 0.2.8: '잠시 후'·300m 회전 안내는 앞에 쌓인 긴 안내(휴게소·재탐색 등)를 끊고 바로 말함(회전을 지난 뒤에 나오지 않게)
             if (a.stageM == 0 && a.instruction.sign != 4) cue(elvia.navi.ai.Cue.TURN, "turn_soon", 450) { speak(txt, urgent = true) } else speak(txt, urgent = a.stageM in 1..300)
         }
+        if (prefs.guideItems != "cam" && prefs.guideVolume > 0f) g.ahead?.let { guideVoice?.prime(spoken(it)) }   // 0.2.40 다음 회전 안내를 미리 만들어 둠
         camTick(f); safetyTick(f)
         // 화면 값
         showSpeed(f.speedKmh); st.limit = zoneLimit(camLimit() ?: gs.speedLimit)   // 단속카메라 제한속도가 가장 정확
@@ -841,7 +842,7 @@ class MainActivity : ComponentActivity(), NaviActions {
                 exactTop = top
                 st.searchBusy = false; st.results = res
                 st.searchMsg = when {
-                    res.isEmpty() && !keys.hasNaver -> "찾지 못했어요. 네이버 지도 키를 넣으면 주소로도 찾을 수 있어요. 아래 '키 설정'에서 넣어 주세요."
+                    res.isEmpty() && !keys.hasNaver -> "찾지 못했어요. 네이버 지도 키를 넣으면 주소로도 찾을 수 있어요. 설정 › 차량·계정에서 넣을 수 있어요."
                     res.isEmpty() && (naver.lastError != null || placeSearch.lastError != null) ->
                         "검색하지 못했어요 (${naver.lastError ?: placeSearch.lastError}). 인터넷과 키를 확인해 주세요."
                     res.isEmpty() -> "결과가 없어요. 도로명 주소나 조금 더 자세한 이름으로 검색해 주세요."
@@ -955,7 +956,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun cancelPreview() {
         pendingStop = ""
         val r = pvOpts.getOrNull(st.previewSel)?.route
-        clearPreview(); routeGen++; viaPoint = null; tts?.stop()
+        clearPreview(); routeGen++; viaPoint = null; hush()
         navi.setRoute(emptyList(), emptyList()); r?.let { navi.setTraffic(it, emptyList()) }; lastTraffic = null
         applyMode(); recenter()
     }
@@ -1022,8 +1023,26 @@ class MainActivity : ComponentActivity(), NaviActions {
     override fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String) {
         if (id.isNotBlank() && secret.isNotBlank()) { keys.naverId = id; keys.naverSecret = secret }
         if (searchId.isNotBlank() && searchSecret.isNotBlank()) { keys.searchId = searchId; keys.searchSecret = searchSecret }
-        st.hasKeys = keys.hasNaver; st.showKeys = false
+        keyTurn++; st.keyBusy = false; keyState(); st.showKeys = false
+        keyCheck(true); if (st.onboardStep < 0) { st.settingsTab = 4; st.showSettings = true }   // 저장하면 바로 결과가 보이게
         Log.i("ELVIA", "naver keys saved: maps=${keys.hasNaver} search=${keys.hasSearch}")
+    }
+    private fun keyState() { st.hasKeys = keys.hasNaver; st.searchKeys = keys.hasSearch; st.keyTail = keys.naverId.takeLast(4); keyResults = emptyMap(); keyShow() }
+    private var keyResults = emptyMap<String, elvia.navi.ai.KeyCheck.Result>(); private var keyTurn = 0
+    private fun keyShow() { st.keyHead = elvia.navi.ai.KeyCheck.head(keys.hasNaver || keys.hasSearch, st.keyBusy, keyResults.values.toList()); st.keyLines = keyResults.map { elvia.navi.ai.KeyCheck.line(it.key, it.value) } }
+    /** 0.2.40 저장한 키로 네이버에 한 번씩 물어 실제로 작동하는지 봄. 정해진 공공장소만 물어보고 내 위치는 보내지 않음 */
+    private fun keyCheck(again: Boolean) {
+        if (st.keyBusy || !(keys.hasNaver || keys.hasSearch) || (!again && keyResults.isNotEmpty() && keyResults.values.none { it == elvia.navi.ai.KeyCheck.Result.OFFLINE })) return
+        st.keyBusy = true; keyShow(); val turn = ++keyTurn
+        Thread {
+            val r = LinkedHashMap<String, elvia.navi.ai.KeyCheck.Result>()
+            if (keys.hasNaver) {
+                val m = kr.elvia.navi.data.NaverMaps(keys); m.geocode("서울특별시 중구 세종대로 110"); r["주소 검색"] = elvia.navi.ai.KeyCheck.of(m.lastError)
+                val d = kr.elvia.navi.data.NaverDirections(keys); d.route(LatLon(37.5663, 126.9779), LatLon(37.5547, 126.9707)); r["실시간 교통 길찾기"] = elvia.navi.ai.KeyCheck.of(d.lastError)
+            }
+            if (keys.hasSearch) r["장소 이름 검색"] = elvia.navi.ai.KeyCheck.of(kr.elvia.navi.data.NaverPlaces(this, keys).probe())
+            ui.post { if (turn != keyTurn || isDestroyed) return@post; st.keyBusy = false; keyResults = r; keyShow(); Log.i("ELVIA", "naver key check $r") }
+        }.start()
     }
     override fun showKeys(show: Boolean) { st.showKeys = show }
 
@@ -1245,7 +1264,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         } else Log.i("ELVIA", "TTS Korean ok, engine=${t.defaultEngine}")
         t.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-        guideVoice = GuideVoice(this, t, prefs, fx, { x -> ui.post { ttsDead(x) } }) { choiceSpoken(it) }.also { v -> t.setOnUtteranceProgressListener(v) }
+        guideVoice = GuideVoice(this, t, prefs, fx, { x -> ui.post { ttsDead(x) } }) { choiceSpoken(it) }.also { v -> t.setOnUtteranceProgressListener(v); v.onElvia = { st.elviaVoice = v.elviaState }; st.elviaVoice = "none"; v.connect() }
         applyVoice()
         val now = mono(); val again = ttsAgain.filter { now - it.second < 6000 }.map { it.first }; ttsAgain.clear(); again.forEach { speak(it) }
     }
@@ -1254,8 +1273,10 @@ class MainActivity : ComponentActivity(), NaviActions {
     private fun applyVoice() {
         guideVoice?.let { it.load(); st.voices = it.choices; st.onlineVoice = it.hasOnline }
     }
+    private fun hush() { guideVoice?.stop() ?: runCatching { tts?.stop() } }
+    private fun spoken(raw: String) = elvia.navi.ai.NaviVoice.soften(raw).let { if (prefs.talkStyle == "friendly") elvia.navi.ai.NaviVoice.friendly(it) else it }   // 0.2.28 딱딱한 안내문을 부드러운 말로 · 0.2.37 편한 말투
     private fun speak(raw: String, id: String = raw.hashCode().toString(), urgent: Boolean = false) {
-        val text = elvia.navi.ai.NaviVoice.soften(raw).let { if (prefs.talkStyle == "friendly") elvia.navi.ai.NaviVoice.friendly(it) else it }   // 0.2.28 딱딱한 안내문을 부드러운 말로 · 0.2.37 편한 말투
+        val text = spoken(raw)
         Log.i("ELVIA", "SPEAK $text"); st.lastSpeech = text; if ("줄여 주세요" in text) lastSlowSay = mono()
         if (prefs.guideVolume <= 0f) { if (id == choiceUtterance) choiceSpoken(id); return }   // 0.2.31 음소거면 음악 소리도 줄이지 않음
         if (guideVoice == null && ttsBusy && id != choiceUtterance) ttsKeep(text)   // 엔진을 켜는 중이면 준비되자마자 읽음
@@ -1273,7 +1294,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         st.settingsRev++; applyMode(); navi.applyView() }
     override fun endGuidance() { pendingCams?.let { camEngine = CameraAlertEngine(it, prefs.cameraSettings()); sections = elvia.navi.camera.SectionEngine(elvia.navi.camera.SectionData.pair(it)); pendingCams = null }; routeGen++; st.lanes = emptyList(); laneKey = null; laneCache = null; rerouter?.resetTrack(); st.gpsWaiting = false; curPos = null; clearTrip(); st.endAsk = false; onRouteNow = false; window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (mono() - lastGpsAt < 5000 && (lastFix?.speedKmh ?: 0.0) > 10) { safeService = true; lastMoveAt = mono(); NaviService.start(this, "단속카메라·과속을 알려 드려요", safe = true) } else { safeService = false; NaviService.stop(this) }
-        closePanels(); st.guiding = false; sim = null; tts?.stop()
+        closePanels(); st.guiding = false; sim = null; hush()
         pendingPick = null; st.distText = ""; st.street = ""; st.eta = ""; st.remainMin = ""; st.remainDist = ""; st.tripProgress = 0f   // 다음 안내 첫 화면에 지난 값이 남지 않게
         st.viaMode = false; st.searching = false; st.panelOpen = false; st.searchMsg = ""; st.voiceQuery = ""; st.results = emptyList(); dest = null; viaPoint = null; st.arrived = false; st.gpsLost = false; st.rerouting = false
         activeCam = null; activeCamDist = Double.MAX_VALUE; st.cameraChip = null; st.cameraAlert = false; navi.changeCarIcon(carIconNow()); navi.setRoute(emptyList(), emptyList()); route?.let { navi.setTraffic(it, emptyList()) }; navi.showIdle(here()) }
@@ -1314,7 +1335,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         }
         // 번호를 묻는 중에 마이크를 다시 누르면 번호 대답을 바로 듣는다
         if (voiceChoose == null) voicePick = false
-        tts?.stop(); ui.removeCallbacks(listenChoice); wakeStop()
+        hush(); ui.removeCallbacks(listenChoice); wakeStop()
         // 내비 마이크는 내비가 직접 듣는다(비서가 안 될 때도 쓸 수 있게). 듣는 동안 비서 호출어는 listen()에서 잠깐 쉬게 함.
         listen()
     }
@@ -1409,7 +1430,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             is elvia.navi.ai.DriveAction.Volume -> {
                 val name = if (a.warning) "경고음" else "안내 음성"; val now = if (a.warning) prefs.warnVolume else prefs.guideVolume
                 val to = (a.level?.let { it / 100f } ?: if (a.on) (if (now <= 0f) 1f else now) else now + 0.2f * (a.change ?: 0)).coerceIn(if (a.level == 0) 0f else 0.1f, 1f)
-                if (a.warning) { prefs.warnVolume = to; fx.warnVolume = to } else { prefs.guideVolume = to; if (to == 0f) tts?.stop() }
+                if (a.warning) { prefs.warnVolume = to; fx.warnVolume = to } else { prefs.guideVolume = to; if (to == 0f) hush() }
                 st.settingsRev++
                 when { to == 0f -> "${name}을 껐어요."; a.change == 1 && now >= 1f -> "$name 크기가 이미 최대예요. 더 키우려면 기기 볼륨을 올려 주세요."; else -> "$name 크기를 ${(to * 100).roundToInt()}퍼센트로 맞췄어요." }
             }
@@ -1479,7 +1500,7 @@ class MainActivity : ComponentActivity(), NaviActions {
      *  비서 마이크가 '사용 중(8)' 오류로 실패해서, 이때는 내비의 '코코' 대기를 쓰지 않는다. */
     private val assistantInstalled by lazy { runCatching { packageManager.getPackageInfo("com.k3.assistant", 0); true }.getOrDefault(false) }
     private fun wakeAllowed() = wakeVisible && prefs.naviWake && android.os.SystemClock.elapsedRealtime() >= assistantBusyUntil && selfListen() && st.voice == 0 && voiceChoose == null && !voicePick &&
-        tts?.isSpeaking != true &&
+        guideVoice?.speaking != true &&
         checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
         android.speech.SpeechRecognizer.isRecognitionAvailable(this)
     private fun wakeListen() {
@@ -1541,7 +1562,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (st.voice != 0 || voiceChoose != null) return
         Log.i("ELVIA", "WAKE 코코 rest='$rest'")
         if (voiceCommand(rest)) cue(elvia.navi.ai.Cue.MIC, "mic_open", 0)
-        else if (VoiceDest.parse(rest).isNotEmpty()) { cue(elvia.navi.ai.Cue.MIC, "mic_open", 0); tts?.stop(); destHeard(rest) }
+        else if (VoiceDest.parse(rest).isNotEmpty()) { cue(elvia.navi.ai.Cue.MIC, "mic_open", 0); hush(); destHeard(rest) }
         else { st.voice = 1; st.voiceText = "무엇을 도와드릴까요?"; st.voiceSub = "목적지를 말씀해 주세요"; ui.postDelayed({ if (st.voice == 1) { st.voice = 0; mic() } }, 250) }
     }
     /** 한 번 듣는다. voiceChoose가 있으면 번호 대답, 없으면 목적지를 듣는다. */
@@ -1806,11 +1827,11 @@ class MainActivity : ComponentActivity(), NaviActions {
     private var lastRemainS = 0
 
     // ── 설정 ──
-    override fun showSettings(show: Boolean) { st.showSettings = show }
+    override fun showSettings(show: Boolean) { st.showSettings = show; if (show) keyCheck(false) }
     override fun settingValue(key: String): String = when (key) {
         "theme" -> prefs.theme; "routeColor" -> prefs.routeColor; "carIcon" -> prefs.carIcon; "dayNight" -> prefs.dayNight; "mode3d" -> prefs.mode3d.toString()
         "guideVolume" -> prefs.guideVolume.toString(); "warnVolume" -> prefs.warnVolume.toString()
-        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "guideDuck" -> prefs.guideDuck.toString()
+        "textScale" -> prefs.textScale().toString(); "speechRate" -> prefs.speechRate.toString(); "voiceName" -> prefs.voiceName; "onlineVoice" -> prefs.onlineVoice.toString(); "elviaVoice" -> prefs.elviaVoice.toString(); "guideDuck" -> prefs.guideDuck.toString()
         "camLow" -> prefs.camLow.toString(); "camMid" -> prefs.camMid.toString(); "camHigh" -> prefs.camHigh.toString(); "speedOver" -> prefs.speedOver.toString()
         "storeLevel" -> prefs.storeLevel; "buildings3d" -> prefs.buildings3d.toString(); "showTraffic" -> prefs.showTraffic.toString(); "guideItems" -> prefs.guideItems; "liveReroute" -> prefs.liveReroute.toString(); "autoZoom" -> prefs.autoZoom.toString()
         "routePreview" -> prefs.routePreview.toString(); "uiScale" -> prefs.uiScale; "dockGap" -> if (prefs.dockGap == "0") "auto" else prefs.dockGap; "hideBar" -> prefs.hideBar.toString(); "carSpeed" -> prefs.carSpeed.toString()
@@ -1863,16 +1884,18 @@ class MainActivity : ComponentActivity(), NaviActions {
             "camHigh" -> { prefs.camHigh = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "speedOver" -> { prefs.speedOver = value.toInt(); camEngine?.updateSettings(prefs.cameraSettings()) }
             "textScale" -> { prefs.textScaleF = value.toFloat(); navi.textScale = prefs.textScale(); reloadMap = true }
-            "speechRate" -> { prefs.speechRate = value.toFloat(); tts?.stop(); speak("이 빠르기로 안내할게요.") }
-            "voiceName" -> { prefs.voiceName = value; applyVoice(); tts?.stop(); speak("이 목소리로 안내할게요.") }
+            "speechRate" -> { prefs.speechRate = value.toFloat(); hush(); speak("이 빠르기로 안내할게요.") }
+            "voiceName" -> { prefs.voiceName = value; applyVoice(); hush(); speak("이 목소리로 안내할게요.") }
             "guideDuck" -> { prefs.guideDuck = value == "true"; fx.duck = prefs.guideDuck }
-            "onlineVoice" -> { prefs.onlineVoice = value == "true"; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
-            "guideVolume" -> { prefs.guideVolume = value.toFloat(); tts?.stop(); speak("안내 음량입니다.") }
+            "keyCheck" -> keyCheck(true)
+            "elviaVoice" -> { prefs.elviaVoice = value == "true"; hush(); guideVoice?.connect(); if (!prefs.elviaVoice) speak("기기 음성으로 안내할게요.") }
+            "onlineVoice" -> { prefs.onlineVoice = value == "true"; hush(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
+            "guideVolume" -> { prefs.guideVolume = value.toFloat(); hush(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }
             "micSound" -> { prefs.micSound = value; fx.mic = value; fx.play("mic_open") }
-            "voiceFeel" -> { mood(value); tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
+            "voiceFeel" -> { mood(value); hush(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "soundSet" -> { prefs.soundSet = value; fx.sample(value) }
-            "talkStyle" -> { prefs.talkStyle = value; tts?.stop(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
+            "talkStyle" -> { prefs.talkStyle = value; hush(); speak("300미터 앞에서 대학로로 우회전입니다. 이어서 좌회전입니다.") }
             "effects" -> { prefs.effects = value == "true"; fx.enabled = prefs.effects }
             "chimeOnly" -> prefs.chimeOnly = value == "true"
             "cameraDistance" -> { prefs.cameraDistance = value; camEngine?.updateSettings(prefs.cameraSettings()) }

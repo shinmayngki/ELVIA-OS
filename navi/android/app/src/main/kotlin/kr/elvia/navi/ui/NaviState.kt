@@ -64,6 +64,7 @@ class NaviState {
     var bootMsg by mutableStateOf("")
     var onboardStep by mutableStateOf(-1)          // 처음 실행 안내 단계 (0~3), -1 이면 안 보임
     var locationOk by mutableStateOf(false)
+    var settingsTab = 0   // 설정을 열 때 먼저 보일 칸
     var showKeys by mutableStateOf(false)
     // 첫 실행 지도 데이터 받기
     var needData by mutableStateOf("")
@@ -90,6 +91,10 @@ class NaviState {
     var resume by mutableStateOf("")                            // 앱이 꺼지기 전 안내하던 목적지 이름 ("이어서 안내할까요?"), 비어 있으면 안 보임
     var endAsk by mutableStateOf(false)                         // 안내 종료를 한 번 눌러 확인을 기다리는 중
     var camMuted by mutableStateOf(false)                       // 지금 카메라의 음성을 껐음
+    var elviaVoice by mutableStateOf("none")   // 비서 음성 AI 상태: none/wait/slow/failed/ready
+    var searchKeys by mutableStateOf(false); var keyTail by mutableStateOf("")
+    var keyHead by mutableStateOf("" to 0); var keyLines by mutableStateOf(listOf<String>()); var keyBusy by mutableStateOf(false)   // 네이버 키 작동 확인 결과
+    //  // 장소 검색 키 저장됨, 지도 키 ID 끝 네 글자(비밀번호는 보이지 않음)
     var onlineVoice by mutableStateOf(false)   // 음성 엔진에 온라인 한국어 목소리가 있는가
     var voices by mutableStateOf<List<Pair<String, String>>>(emptyList())   // 고를 수 있는 한국어 안내 음성 (이름, 보이는 이름)
     var settingsRev by mutableStateOf(0)                        // 설정이 바뀌면 화면 다시 그림

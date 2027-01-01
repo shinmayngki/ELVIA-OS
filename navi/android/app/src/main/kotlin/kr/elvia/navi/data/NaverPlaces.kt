@@ -28,6 +28,9 @@ class NaverPlaces(private val ctx: Context, private val keys: ApiKeys) {
         return out.distinctBy { "%.4f,%.4f".format(Locale.US, it.lat, it.lon) }.sortedBy { it.distanceM ?: Double.MAX_VALUE }
     }
 
+    /** 키가 작동하는지만 봄. 문제없으면 null */
+    fun probe(): String? { lastError = null; local("서울역", 37.5547, 126.9707); return lastError }
+
     private fun local(query: String, lat: Double, lon: Double): List<SearchResult> = runCatching {
         val c = URL("https://openapi.naver.com/v1/search/local.json?query=${URLEncoder.encode(query, "UTF-8")}&display=5&sort=random")
             .openConnection() as HttpURLConnection

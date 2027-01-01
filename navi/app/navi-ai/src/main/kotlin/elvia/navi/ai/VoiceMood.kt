@@ -24,5 +24,7 @@ enum class VoiceMood(val key: String, val label: String, val rate: Float, val pi
         fun heard(s: String): VoiceMood? { val c = s.replace(Regex("[\\s\\p{Punct}？！。…]"), ""); return entries.firstOrNull { it.ask.matches(c) } }
         /** 설정 목록 */
         val choices: List<Pair<String, String>> get() = entries.map { it.key to it.label } + ("normal" to "목소리 그대로")
+        /** 엘비아 목소리를 쓸 때의 목록 */
+        val elviaChoices: List<Pair<String, String>> get() = entries.map { it.key to it.label } + listOf("man1" to "남자 · 밝게", "man2" to "남자 · 낮게")
     }
 }

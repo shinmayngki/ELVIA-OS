@@ -12,4 +12,7 @@ class VoiceMoodTest {
     @Test fun different() { val v = VoiceMood.entries.map { it.apply(1f to 1f, false) }; assertEquals(v.size, v.toSet().size); assertEquals(1f to 1f, NaviVoice.feel(1f to 1f, "normal")) }
     @Test fun picksVoice() { val n = listOf("ko-kr-x-kob-local", "ko-kr-x-ism-local", "ko-kr-x-koc-local")
         assertEquals("ko-kr-x-ism-local", NaviVoice.forMood(VoiceMood.CUTE, n, "")); assertEquals("ko-kr-x-kob-local", NaviVoice.forMood(VoiceMood.SEXY, n, "")); assertEquals("ko-kr-x-koc-local", NaviVoice.forMood(VoiceMood.SEXY, n, "ko-kr-x-koc-local")); assertEquals("", NaviVoice.forMood(VoiceMood.COOL, listOf("abc"), "")) }
+    @Test fun elviaVoices() { val v = VoiceMood.elviaChoices.map { NaviVoice.elvia(it.first) }; assertEquals(8, v.toSet().size); assertEquals("elvia-clear-female", NaviVoice.elvia("normal")); assertTrue(NaviVoice.elviaRate("sexy", true) >= 0.97f) }
+    @Test fun notLowered() { for (m in VoiceMood.entries) assertTrue(NaviVoice.clean(m.pitch) in 1f..1.04f); assertEquals("300미터 앞에서 좌회전하세요. 그리고 바로 우회전이에요.", NaviVoice.flow("300미터 앞에서, 좌회전하세요. 그리고 바로 우회전이에요.")) }
+    @Test fun gate() { val g = OnlineVoiceGate(1300.0, 1700, 3200, true); assertTrue(g.allow(true, 0)); g.started(2500); assertFalse(g.allow(true, 0)); assertTrue(g.allow(false, 0)); g.failed(0); assertFalse(g.allow(false, 1000)); assertFalse(OnlineVoiceGate().allow(true, 0)) }
 }

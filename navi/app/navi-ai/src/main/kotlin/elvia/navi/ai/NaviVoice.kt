@@ -68,6 +68,16 @@ object NaviVoice {
         return if (gender(current) == 2 || women.isEmpty()) current else women[if (m.second && women.size > 1) 1 else 0]
     }
 
+    /** 0.2.40 말할 때만: 거리 뒤에서 뚝 끊지 않고 이어 읽음. 화면 글은 그대로 */
+    fun flow(s: String) = s.replace("앞에서, ", "앞에서 ").replace("회전교차로에서, ", "회전교차로에서 ").replace("잠시 후, ", "잠시 후 ")
+    /** 0.2.40 기기 음성은 낮추지 않음. 낮추면 굵고 탁하게 들린다 */
+    fun clean(pitch: Float) = pitch.coerceIn(1f, 1.04f)
+
+    /** ELVIA 비서에 든 음성 AI의 목소리(비서 UI432와 같은 이름). 느낌마다 다른 사람 목소리 */
+    private val ELVIA = mapOf("pretty" to "elvia-clear-female", "cute" to "elvia-cute-female", "cool" to "elvia-cool-female", "calm" to "elvia-calm-female", "warm" to "elvia-warm-female", "sexy" to "elvia-deep-female", "man1" to "elvia-bright-male", "man2" to "elvia-low-male")
+    fun elvia(feel: String) = ELVIA[feel] ?: "elvia-clear-female"
+    fun elviaRate(feel: String, quick: Boolean) = (VoiceMood.of(feel)?.rate ?: 1f).let { if (quick) it.coerceAtLeast(VoiceMood.MIN_QUICK) else it }
+
     /** 1 여성, 2 남성, 0 모름. 구글 음성 엔진의 이름 규칙 */
     fun gender(name: String): Int { val n = name.lowercase()
         return if ("-x-ism" in n || "-x-kob" in n || "smtf" in n || "female" in n) 1 else if ("-x-koc" in n || "-x-kod" in n || "smtm" in n || Regex("(^|[^a-z])male").containsMatchIn(n)) 2 else 0 }
@@ -84,10 +94,10 @@ object NaviVoice {
 }
 
 /** 온라인 음성이 늦거나 끊기면 기기 음성으로 돌리는 판단. 회전 직전 안내는 최근에 빨랐을 때만 온라인으로 */
-class OnlineVoiceGate {
+class OnlineVoiceGate(private val urgentMax: Double = 600.0, private val urgentWait: Long = 900, private val wait: Long = 1800, private val trust: Boolean = false) {
     private var latency = -1.0; private var blockedUntil = 0L
-    fun allow(urgent: Boolean, now: Long) = now >= blockedUntil && (!urgent || latency in 0.0..600.0)
+    fun allow(urgent: Boolean, now: Long) = now >= blockedUntil && (!urgent || latency in 0.0..urgentMax || (trust && latency < 0))
     fun started(ms: Long) { latency = if (latency < 0) ms.toDouble() else latency * 0.6 + ms * 0.4 }
     fun failed(now: Long) { blockedUntil = now + 120_000; latency = -1.0 }
-    fun waitMs(urgent: Boolean) = if (urgent) 900L else 1800L
+    fun waitMs(urgent: Boolean) = if (urgent) urgentWait else wait
 }

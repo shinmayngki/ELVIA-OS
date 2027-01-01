@@ -146,9 +146,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(24.dp, micY))
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
         Fade(st.showSettings, Modifier.fillMaxSize()) { SettingsPanel(st, t, actions) }
-        if (st.showKeys && st.onboardStep < 0) KeyDialog(t, actions)
+        if (st.showKeys && st.onboardStep < 0) KeyDialog(st, t, actions)
         if (st.needData.isNotBlank() && st.onboardStep < 0) DataPanel(st, t, actions)
-        if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(t, actions) }
+        if (st.onboardStep >= 0) { Onboarding(st, t, actions); if (st.showKeys) KeyDialog(st, t, actions) }
         } }
         androidx.compose.animation.AnimatedVisibility(st.boot, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450))) { BootScreen(st) }
     }
@@ -569,7 +569,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     LaunchedEffect(st.searchFocus) { if (st.searchFocus > 0) { runCatching { focus.requestFocus() }; st.searchFocus = 0 } }   // 한 번 쓰면 지움 → 다시 그릴 때 키보드가 또 뜨지 않게
     // 높이 상한: 아래 마이크·음성 말풍선 위에서 멈춤(안내 중엔 마이크가 더 위) → 겹치지 않고, 넘치는 목록은 안에서 스크롤
     Column(m.width(420.dp).heightIn(max = panelMax(st)), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp)).padding(start = 20.dp, end = 10.dp),
+        Row(Modifier.fillMaxWidth().height(64.dp).card(t, RoundedCornerShape(22.dp), solid = true).padding(start = 20.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.search, 24.dp, t.tx); Spacer(Modifier.width(14.dp))
             androidx.compose.foundation.text.BasicTextField(q, { q = it; if (!st.searching) a.openSearch(true) }, Modifier.weight(1f).focusRequester(focus),
@@ -587,8 +587,8 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
             }
         }
         if (st.currentAddr.isNotBlank() && !st.searching)
-            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 15.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp))
-        Column(Modifier.fillMaxWidth().weight(1f, fill = false).card(t, RoundedCornerShape(22.dp)).verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Text("현재 위치 · ${st.currentAddr}", color = t.sb, fontSize = 15.sp, modifier = Modifier.card(t, RoundedCornerShape(14.dp), solid = true).padding(horizontal = 16.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).card(t, RoundedCornerShape(22.dp), solid = true).verticalScroll(rememberScrollState()).padding(14.dp)) {
             if (st.searching) {
                 if (st.savePlace.isNotBlank()) Text(when (st.savePlace) { "home" -> "집으로 저장할 장소를 검색해 골라 주세요"; "work" -> "회사로 저장할 장소를 검색해 골라 주세요"; else -> "즐겨찾기에 넣을 장소를 검색해 골라 주세요" },
                     color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
@@ -616,11 +616,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                 if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(6.dp))
                 st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(if (st.hasKeys) "네이버 지도 키 설정됨 · 변경" else "키 설정 (네이버 지도 주소·장소 검색)", color = t.at, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { a.showKeys(true) }.padding(6.dp))
             if (st.ttsWarn.isNotBlank()) Text(st.ttsWarn, color = t.r, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
-            if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 6.dp))
         }
     }
 }
@@ -640,26 +636,27 @@ private fun PlaceRow(r: kr.elvia.navi.data.SearchResult, t: Palette, icon: Image
 
 /** 네이버 클라우드 Maps 키 입력 (기기 안에만 암호화 저장) */
 @Composable
-fun KeyDialog(t: Palette, a: NaviActions) {
+fun KeyDialog(st: NaviState, t: Palette, a: NaviActions) {
     var id by remember { mutableStateOf("") }; var sec by remember { mutableStateOf("") }
     var sid by remember { mutableStateOf("") }; var ssec by remember { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showKeys(false) }, contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("네이버 지도 키", color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            if (st.hasKeys) Text("✓ 이미 저장돼 있어요. 바꿀 때만 새로 넣고, 아니면 닫아 주세요.", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("네이버 클라우드 콘솔 > Maps > Application 의 Client ID와 Client Secret을 넣어 주세요. 주소 검색·현재 위치 주소에만 쓰고, 이 기기 안에만 암호화해서 저장해요.", color = t.sb, fontSize = 15.sp)
             @Composable fun F(v: String, on: (String) -> Unit, hint: String, secret: Boolean) =
                 androidx.compose.foundation.text.BasicTextField(v, on, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.ch).padding(14.dp),
                     singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 18.sp),
                     visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                     decorationBox = { inner -> Box { if (v.isEmpty()) Text(hint, color = t.sb, fontSize = 18.sp); inner() } })
-            F(id, { id = it }, "Client ID", false)
-            F(sec, { sec = it }, "Client Secret", true)
+            F(id, { id = it }, if (st.hasKeys) "Client ID 저장됨 · 끝자리 ${st.keyTail}" else "Client ID", false)
+            F(sec, { sec = it }, if (st.hasKeys) "Client Secret 저장됨" else "Client Secret", true)
             Text("장소 이름 검색 (선택) · 네이버 개발자센터 > 애플리케이션 등록 > 검색 API의 Client ID·Secret. 비워 두면 기기 기본 검색으로 찾아요. 이미 넣은 키는 빈칸으로 두면 그대로 유지돼요.",
                 color = t.sb, fontSize = 15.sp)
-            F(sid, { sid = it }, "검색 API Client ID (선택)", false)
-            F(ssec, { ssec = it }, "검색 API Client Secret (선택)", true)
+            F(sid, { sid = it }, if (st.searchKeys) "검색 API Client ID 저장됨" else "검색 API Client ID (선택)", false)
+            F(ssec, { ssec = it }, if (st.searchKeys) "검색 API Client Secret 저장됨" else "검색 API Client Secret (선택)", true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("취소", color = t.tx, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
+                Text(if (st.hasKeys) "닫기" else "취소", color = t.tx, fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.ch).clickable { a.showKeys(false) }.padding(horizontal = 22.dp, vertical = 12.dp))
                 Text("저장", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(t.a).clickable { if ((id.isNotBlank() && sec.isNotBlank()) || (sid.isNotBlank() && ssec.isNotBlank())) a.saveKeys(id, sec, sid, ssec) }.padding(horizontal = 22.dp, vertical = 12.dp))
             }
@@ -777,7 +774,7 @@ fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier, w:
 fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
     @Suppress("UNUSED_VARIABLE") val rev = st.settingsRev
     // 기존 ELVIA 색 + 네이버식 묶음 카드·막대 + 카카오식 상자 버튼을 한 화면에: 왼쪽 분류, 오른쪽 내용
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(st.settingsTab) }; SideEffect { st.settingsTab = 0 }
     val tabs = listOf("음성", "단속카메라", "지도", "길 안내", "차량·계정")
     Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { a.showSettings(false) }, contentAlignment = Alignment.Center) {
       Row(Modifier.width(if (LocalPortrait.current) 680.dp else 1040.dp).fillMaxHeight(if (LocalPortrait.current) 0.8f else 0.92f).card(t, RoundedCornerShape(24.dp), solid = true).clickable(enabled = false) {}) {
@@ -856,12 +853,20 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
             when (tab) {
               0 -> {
                 Group("안내 음성") {
-                    if (st.voices.size > 2) Choice("안내 음성 선택", "voiceName", st.voices)
+                    val own = st.elviaVoice == "ready" && a.settingValue("elviaVoice") == "true"
+                    Toggle("엘비아 목소리", "elviaVoice", if (a.settingValue("elviaVoice") != "true") "꺼 두면 기기에 깔린 음성으로 안내해요" else when (st.elviaVoice) {
+                        "ready" -> "비서와 같은 목소리예요. 느낌마다 다른 사람 목소리이고 인터넷 없이 말해요"
+                        "wait" -> "비서가 목소리를 준비하고 있어요. 끝나면 저절로 바뀌어요"
+                        "slow" -> "이 기기에서는 말이 늦어져서 기기 음성으로 안내해요"
+                        "failed" -> "비서가 목소리를 준비하지 못했어요. 지금은 기기 음성으로 안내해요"
+                        else -> "ELVIA 비서를 최신 버전으로 설치하면 쓸 수 있어요. 지금은 기기 음성으로 안내해요" })
+                    if (!own) { if (st.voices.size > 2) Choice("안내 음성 선택", "voiceName", st.voices)
                     else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 15.sp)
                     if (st.onlineVoice) Toggle("더 자연스러운 온라인 음성", "onlineVoice", "기계음이 덜해요. 켜면 도로·목적지 이름이 든 안내 글을 음성 엔진(구글 등) 서버로 보내 음성으로 바꿔요. 늦거나 끊기면 바로 기기 음성으로 말해요")
                     else Text("온라인 음성: 지금 음성 엔진에는 없어요. ‘Google 음성 인식 및 합성’을 기본 엔진으로 고르면 쓸 수 있어요.", color = t.sb, fontSize = 15.sp)
+                    }
                     Seg("안내 말투", "talkStyle", listOf("friendly" to "편하게", "plain" to "예전처럼"), "거리와 방향은 같고 말투만 달라요")
-                    Choice("목소리 느낌", "voiceFeel", elvia.navi.ai.VoiceMood.choices)
+                    Choice("목소리 느낌", "voiceFeel", if (own) elvia.navi.ai.VoiceMood.elviaChoices else elvia.navi.ai.VoiceMood.choices)
                     Text("누르면 바로 들려줘요. 곧 회전할 때와 속도를 줄여야 할 때는 어떤 느낌이든 느려지지 않아요.", color = t.sb, fontSize = 15.sp)
                     Bar("말 빠르기", "speechRate", 0.7f, 1.5f, "느리게", "빠르게") { "%.1f배".format(it) }
                     Bar("안내 음성 크기", "guideVolume", 0.1f, 1f, "작게", "크게", pct)
@@ -944,6 +949,18 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 }
               }
               else -> {
+                Group("계정") {
+                    Text("네이버 지도 키", color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    val (head, mood) = st.keyHead
+                    Text((if (mood > 0) "✓ " else if (mood < 0) "! " else "") + head, color = if (mood < 0) t.r else if (mood > 0) t.at else t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    st.keyLines.forEach { Text("· $it", color = t.sb, fontSize = 15.sp) }
+                    if (st.hasKeys && !st.searchKeys) Text("· 장소 이름 검색: 키 없음(선택). 기기 기본 검색으로 찾아요", color = t.sb, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        @Composable fun B(s: String, go: () -> Unit) = Text(s, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).border(1.5.dp, t.a, RoundedCornerShape(12.dp)).clickable(onClick = go).padding(horizontal = 18.dp, vertical = 12.dp))
+                        B(if (st.hasKeys) "키 바꾸기" else "키 넣기") { a.showSettings(false); a.showKeys(true) }
+                        if ((st.hasKeys || st.searchKeys) && !st.keyBusy) B("작동 확인") { a.setting("keyCheck", "1") }
+                    }
+                }
                 Group("내 차량") {
                     Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
                     Bar("차 아이콘 크기", "carIconSize", 0.6f, 1.6f, "작게", "크게", pct)
@@ -955,9 +972,6 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 15.sp)
                     Text("데이터 업데이트 확인", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
                     Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 15.sp)
-                }
-                Group("계정") {
-                    Text("네이버 지도 키 설정", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.showSettings(false); a.showKeys(true) }.padding(vertical = 6.dp))
                     if (st.deviceInfo.isNotBlank()) Text(st.deviceInfo, color = t.sb, fontSize = 15.sp)
                 }
                 Text("설정 초기화", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,

@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.k3.assistant" />   <!-- ELVIA 비서가 있으면 '코코' 대기를 멈춤(음성인식기 충돌 방지) -->
         <package android:name="com.syu.ms" />        <!-- FYT 순정 차량 서비스: 차량 속도만 읽음 -->
     </queries>
