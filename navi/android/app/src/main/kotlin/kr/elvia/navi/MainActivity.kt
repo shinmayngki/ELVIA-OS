@@ -40,6 +40,8 @@ const val VOICE_DEST = "kr.elvia.navi.action.VOICE_DEST"
 private const val PREVIEW_S = 10
 private val NAVER_NAMES = mapOf("traoptimal" to "실시간 추천", "trafast" to "빠른 길", "tracomfort" to "편한 길", "traavoidtoll" to "무료 우선", "traavoidcaronly" to "자동차전용 회피")
 
+private const val GOOGLE_TTS = "com.google.android.tts"
+
 class MainActivity : ComponentActivity(), NaviActions {
     private val st = NaviState()
     private lateinit var mapView: MapView
@@ -1237,6 +1239,7 @@ class MainActivity : ComponentActivity(), NaviActions {
 
     // ── 0.2.33 음성 엔진: 메모리가 모자라거나 엔진이 업데이트되면 연결이 끊기는데, 다시 붙지 않아 앱을 껐다 켤 때까지 안내 음성이 안 나왔음.
     //    말하기가 실패하면 다시 연결하고 방금 못 한 말을 읽는다. 시동 직후라 엔진이 아직 없으면 10초 간격으로 다시 해 본다 ──
+    private var ttsGoogle = false; private var ttsPlain = false   // ttsPlain: 구글 엔진이 안 열리거나 한국어가 없어 기본 엔진을 씀
     private var ttsAt = 0L; private var ttsFails = 0; private var ttsBusy = false
     private val ttsAgain = ArrayList<Pair<String, Long>>()
     private fun ttsKeep(text: String) { val now = mono(); ttsAgain.removeAll { now - it.second > 6000 }; ttsAgain += text to now }
@@ -1246,10 +1249,14 @@ class MainActivity : ComponentActivity(), NaviActions {
     }
     private fun ttsStart() {
         guideVoice?.close(); guideVoice = null; runCatching { tts?.shutdown() }; ttsBusy = true; ttsAt = mono(); val turn = ttsAt
-        tts = TextToSpeech(this) { ok -> ui.post { if (!isDestroyed && turn == ttsAt) ttsReady(ok) } }
+        // 0.2.43 구글 음성이 있으면 그 엔진으로. 차량 기기의 기본 엔진은 한국어가 없거나 듣기 나쁜 것일 때가 많다
+        val engine = if (!ttsPlain && runCatching { packageManager.getApplicationInfo(GOOGLE_TTS, 0).enabled }.getOrDefault(false)) GOOGLE_TTS else null
+        ttsGoogle = engine != null
+        tts = TextToSpeech(this, { ok -> ui.post { if (!isDestroyed && turn == ttsAt) ttsReady(ok) } }, engine)
     }
     private fun ttsReady(ok: Int) {
         ttsBusy = false
+        if (ok != TextToSpeech.SUCCESS && ttsGoogle) { ttsPlain = true; ttsStart(); return }
         if (ok != TextToSpeech.SUCCESS) {
             st.ttsWarn = "음성 엔진을 시작하지 못했어요. 화면 안내만 나와요."
             if (++ttsFails <= 6) ui.postDelayed({ if (guideVoice == null && !ttsBusy) ttsStart() }, 10_000)
@@ -1259,13 +1266,17 @@ class MainActivity : ComponentActivity(), NaviActions {
         val t = tts ?: return
         val lr = t.setLanguage(Locale.KOREAN)
         if (lr == TextToSpeech.LANG_MISSING_DATA || lr == TextToSpeech.LANG_NOT_SUPPORTED) {
+            if (ttsGoogle) { ttsPlain = true; ttsStart(); return }
             st.ttsWarn = "한국어 음성이 없어요. Play 스토어에서 'Google 음성 인식 및 합성'을 설치하고 한국어 음성을 받아 주세요."
             Log.w("ELVIA", "TTS Korean missing ($lr), engine=${t.defaultEngine}")
         } else Log.i("ELVIA", "TTS Korean ok, engine=${t.defaultEngine}")
         t.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-        guideVoice = GuideVoice(this, t, prefs, fx, { x -> ui.post { ttsDead(x) } }) { choiceSpoken(it) }.also { v -> t.setOnUtteranceProgressListener(v); v.onElvia = { st.elviaVoice = v.elviaState }; st.elviaVoice = "none"; v.connect() }
+        guideVoice = GuideVoice(this, t, prefs, fx, { x -> ui.post { ttsDead(x) } }) { choiceSpoken(it) }.also { v -> t.setOnUtteranceProgressListener(v); v.onElvia = { st.elviaVoice = v.elviaState }; st.elviaVoice = "none" }
         applyVoice()
+        if (ttsGoogle && !prefs.voiceMoved) elvia.navi.ai.NaviVoice.toGoogle(prefs.voiceFeel, st.voices.map { it.first }.filter { it.isNotEmpty() })?.let { v ->
+            prefs.voiceMoved = true; if (prefs.elviaVoice) { prefs.elviaVoice = false; prefs.voiceName = v; applyVoice() } }
+        guideVoice?.connect()
         val now = mono(); val again = ttsAgain.filter { now - it.second < 6000 }.map { it.first }; ttsAgain.clear(); again.forEach { speak(it) }
     }
     /** 자동: 대기 중엔 파란 점, 안내 중엔 흰 원 화살표 */
@@ -1889,7 +1900,7 @@ class MainActivity : ComponentActivity(), NaviActions {
             "voiceName" -> { prefs.voiceName = value; applyVoice(); hush(); speak("이 목소리로 안내할게요.") }
             "guideDuck" -> { prefs.guideDuck = value == "true"; fx.duck = prefs.guideDuck }
             "keyCheck" -> keyCheck(true)
-            "elviaVoice" -> { prefs.elviaVoice = value == "true"; hush(); guideVoice?.connect(); if (!prefs.elviaVoice) speak("기기 음성으로 안내할게요.") }
+            "elviaVoice" -> { prefs.elviaVoice = value == "true"; prefs.voiceMoved = true; hush(); guideVoice?.connect(); if (!prefs.elviaVoice) speak("300미터 앞에서 우회전하세요. 이 목소리로 안내할게요.") }
             "onlineVoice" -> { prefs.onlineVoice = value == "true"; hush(); speak("300미터 앞에서 대학로로 우회전입니다. 오늘도 편안하게 모실게요.") }
             "guideVolume" -> { prefs.guideVolume = value.toFloat(); hush(); speak("안내 음량입니다.") }
             "warnVolume" -> { prefs.warnVolume = value.toFloat(); fx.warnVolume = prefs.warnVolume; fx.play("cam_approach") }

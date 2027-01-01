@@ -854,12 +854,13 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
               0 -> {
                 Group("안내 음성") {
                     val own = st.elviaVoice == "ready" && a.settingValue("elviaVoice") == "true"
-                    Toggle("엘비아 목소리", "elviaVoice", if (a.settingValue("elviaVoice") != "true") "꺼 두면 기기에 깔린 음성으로 안내해요" else when (st.elviaVoice) {
+                    Choice("목소리 종류", "elviaVoice", listOf("false" to "구글 목소리", "true" to "엘비아 목소리"))
+                    Text(if (a.settingValue("elviaVoice") != "true") "기기에 깔린 구글 음성이에요. 구글 음성이 없으면 기기의 기본 음성으로 안내해요" else when (st.elviaVoice) {
                         "ready" -> "비서와 같은 목소리예요. 느낌마다 다른 사람 목소리이고 인터넷 없이 말해요"
                         "wait" -> "비서가 목소리를 준비하고 있어요. 끝나면 저절로 바뀌어요"
                         "slow" -> "이 기기에서는 말이 늦어져서 기기 음성으로 안내해요"
                         "failed" -> "비서가 목소리를 준비하지 못했어요. 지금은 기기 음성으로 안내해요"
-                        else -> "ELVIA 비서를 최신 버전으로 설치하면 쓸 수 있어요. 지금은 기기 음성으로 안내해요" })
+                        else -> "ELVIA 비서를 최신 버전으로 설치하면 쓸 수 있어요. 지금은 기기 음성으로 안내해요" }, color = t.sb, fontSize = 15.sp)
                     if (!own) { if (st.voices.size > 2) Choice("안내 음성 선택", "voiceName", st.voices)
                     else Text("안내 음성 선택: 기기에 한국어 목소리가 하나뿐이에요. 안드로이드 설정 › 텍스트 음성 변환에서 목소리를 더 받을 수 있어요.", color = t.sb, fontSize = 15.sp)
                     if (st.onlineVoice) Toggle("더 자연스러운 온라인 음성", "onlineVoice", "기계음이 덜해요. 켜면 도로·목적지 이름이 든 안내 글을 음성 엔진(구글 등) 서버로 보내 음성으로 바꿔요. 늦거나 끊기면 바로 기기 음성으로 말해요")

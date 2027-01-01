@@ -71,6 +71,13 @@ object NaviVoice {
     fun spare(feel: String, names: List<String>, current: String): String { val want = if (feel.startsWith("man")) 2 else 1
         return if (gender(current) == want) current else labels(names).map { it.first }.firstOrNull { gender(it) == want } ?: current }
 
+    /** 0.2.43 엘비아 목소리에서 구글 목소리로 옮길 때: 쓰던 느낌·성별과 같은 것. 구글 한국어 목소리가 없으면 null(옮기지 않음) */
+    fun toGoogle(feel: String, names: List<String>): String? {
+        if (names.isEmpty()) return null
+        if (feel.startsWith("man")) labels(names).map { it.first }.filter { gender(it) == 2 }.let { m -> if (m.isNotEmpty()) return m[if (feel == "man2" && m.size > 1) 1 else 0] }
+        return forMood(VoiceMood.of(feel) ?: VoiceMood.CALM, names, names.sorted().first())
+    }
+
     /** 0.2.40 말할 때만: 거리 뒤에서 뚝 끊지 않고 이어 읽음. 화면 글은 그대로 */
     fun flow(s: String) = s.replace("앞에서, ", "앞에서 ").replace("회전교차로에서, ", "회전교차로에서 ").replace("잠시 후, ", "잠시 후 ")
     /** 0.2.40 기기 음성은 낮추지 않음. 낮추면 굵고 탁하게 들린다 */

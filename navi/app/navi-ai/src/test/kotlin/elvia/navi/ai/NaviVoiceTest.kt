@@ -49,4 +49,13 @@ class NaviVoiceTest {
         assertEquals("ko-kr-x-koc-network", NaviVoice.online("ko-kr-x-koc-local", net)); assertEquals("ko-kr-x-koc-network", NaviVoice.online("ko-kr-x-kod-local", net)); assertEquals("ko-kr-x-ism-network", NaviVoice.online("", net)); assertNull(NaviVoice.online("a", emptyList()))
         assertEquals(listOf("여성 1", "남성 1", "목소리 1"), NaviVoice.labels(listOf("zz", "ko-kr-x-koc-local", "ko-kr-x-ism-local")).map { it.second }) }
     @Test fun gate() { val g = OnlineVoiceGate(); assertTrue(g.allow(false, 0)); assertFalse(g.allow(true, 0)); g.started(300); assertTrue(g.allow(true, 0)); g.started(2000); assertFalse(g.allow(true, 0)); g.failed(1000); assertFalse(g.allow(false, 60_000)); assertTrue(g.allow(false, 121_001)) }
+
+    /** 0.2.43 구글 목소리로 옮겨도 쓰던 성별과 느낌은 그대로 */
+    @Test fun movesToGoogle() {
+        val g = listOf("ism", "kob", "koc", "kod").map { "ko-kr-x-$it-local" } + "ko-KR-language"
+        assertNull(NaviVoice.toGoogle("calm", emptyList()))
+        for (m in VoiceMood.entries) { val v = NaviVoice.toGoogle(m.key, g)!!; assertEquals(1, NaviVoice.gender(v), m.key); assertEquals(NaviVoice.forMood(m, g, ""), v) }
+        assertEquals("ko-kr-x-koc-local", NaviVoice.toGoogle("man1", g)); assertEquals("ko-kr-x-kod-local", NaviVoice.toGoogle("man2", g))
+        assertEquals("ko-KR-language", NaviVoice.toGoogle("calm", listOf("ko-KR-language"))); assertEquals(1, NaviVoice.gender(NaviVoice.toGoogle("normal", g)!!))
+    }
 }

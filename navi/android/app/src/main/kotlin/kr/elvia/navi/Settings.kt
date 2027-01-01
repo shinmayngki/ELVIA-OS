@@ -74,6 +74,7 @@ class Settings(ctx: Context) {
     /** 안내 음성 이름("" = 기기 기본), 말 빠르기 0.7~1.5 */
     var voiceName: String get() = p.getString("voiceName", "") ?: ""; set(v) = p.edit().putString("voiceName", v).apply()
     var guideDuck: Boolean get() = p.getBoolean("guideDuck", true); set(v) = p.edit().putBoolean("guideDuck", v).apply()   // 0.2.28 안내할 때 음악 줄이기
+    var voiceMoved: Boolean get() = p.getBoolean("voiceMoved43", false); set(v) = p.edit().putBoolean("voiceMoved43", v).apply()   // 0.2.43 구글 목소리로 한 번 옮겼거나 직접 골랐음
     var elviaVoice: Boolean get() = p.getBoolean("elviaVoice", true); set(v) = p.edit().putBoolean("elviaVoice", v).apply()   // 0.2.40 비서에 든 음성 AI로 안내
     var onlineVoice: Boolean get() = p.getBoolean("onlineVoice", false); set(v) = p.edit().putBoolean("onlineVoice", v).apply()   // 0.2.28 온라인 고품질 음성(글이 엔진 서버로 감 → 기본 꺼짐)
     var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
