@@ -120,6 +120,12 @@ for _n in DESIGN_THEMES:
     THEMES[f"{_n}-day"] = design_theme(_n, False)
     THEMES[f"{_n}-night"] = design_theme(_n, True)
 
+# 0.2.46 높은 건물은 낮춰 그림: 25m까지는 그대로, 그 위는 40%만. 앞 건물이 달릴 길을 가리지 않게 (색은 실제 높이대로). 앱의 목적지 건물(NaviMap.markBuilding)과 같은 식
+_H = ["coalesce", ["get", "render_height"], 6]
+_B = ["coalesce", ["get", "render_min_height"], 0]
+LOW, LOW_BASE = (["case", ["<=", x, 25], x, ["+", 15, ["*", 0.4, x]]] for x in (_H, _B))
+STATION = ["case", ["==", ["slice", ["coalesce", ["get", "name:ko"], ["get", "name"]], ["-", ["length", ["coalesce", ["get", "name:ko"], ["get", "name"]]], 1]], "역"],
+           ["coalesce", ["get", "name:ko"], ["get", "name"]], ["concat", ["coalesce", ["get", "name:ko"], ["get", "name"]], "역"]]
 NAME = ["coalesce", ["get", "name:ko"], ["get", "name"]]
 FONT = ["Noto Sans Regular"]
 FONT_B = ["Noto Sans Medium"]
@@ -275,6 +281,12 @@ def style(theme, mode="3d"):
                      "line-opacity": t["glow_alpha"] * (1 if c == "motorway" else 0.45)}}
           for c in ("trunk", "motorway")]
     L += road_layers(t, "road")
+    # 0.2.46 일방통행: 골목·작은 길을 가까이 볼 때만. 고속도로·나뉜 큰길은 당연해서 뺌
+    L += [{"id": "oneway", "type": "symbol", "source": "omt", "source-layer": "transportation", "minzoom": 16.4,
+           "filter": ["all", cls("minor", "tertiary"), ["==", ["get", "oneway"], 1], ["!=", ["get", "ramp"], 1], brunnel("tunnel", True)],
+           "layout": {"symbol-placement": "line", "symbol-spacing": 130, "icon-image": "oneway", "icon-size": z(16.4, 0.7, 18, 1.1),
+                      "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True},
+           "paint": {"icon-opacity": z(16.4, 0, 16.7, 0.9)}}]
     L += [
         # 건물: 저배율 평면, 15 이상 입체(순정 내비식 3D)
         {"id": "building-flat", "type": "fill", "source": "omt", "source-layer": "building",
@@ -285,8 +297,8 @@ def style(theme, mode="3d"):
              "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6],
                                       0, t["bld_low"], 30, t["bld_mid"], 120, t["bld_high"]],
              "fill-extrusion-vertical-gradient": True,
-             "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
-             "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+             "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.5, LOW],   # 0.2.46 갑자기 나타나지 않고 솟아오르게
+             "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.5, LOW_BASE],
              "fill-extrusion-opacity": 1 if t["building_alpha"] > .9 else t["building_alpha"]}},   # 0.2.42 낮에는 불투명(두 번 그리지 않아 가벼움)
     ]
     # 다리 그림자: 고가도로가 떠 있는 느낌
@@ -336,7 +348,7 @@ def style(theme, mode="3d"):
          "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
         # POI: 운전에 중요한 곳(주유·충전·주차·휴게소)은 15부터, 나머지는 16부터
         {"id": "poi", "type": "symbol", "source": "omt", "source-layer": "poi", "minzoom": 15,
-         "filter": ["all", ["!=", POI_ICON, ""], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
+         "filter": ["all", ["!=", POI_ICON, ""], ["!=", ["get", "class"], "railway"], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
                     ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
                      ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 8],
                       ["any", ["!", ["in", POI_ICON, ["literal", ["poi-parking", "poi-bus", "poi-train"]]]],
@@ -346,6 +358,14 @@ def style(theme, mode="3d"):
                     "text-anchor": "top", "text-offset": [0, 1.25], "text-optional": True,
                     "icon-padding": 6, "symbol-sort-key": ["get", "rank"]},
          "paint": {"text-color": t["poi_label"], "text-halo-color": t["halo"], "text-halo-width": 1.4}},
+        # 0.2.46 역 이름: 길을 찾을 때 기준이 되는 곳이라 일찍부터, 가게보다 크게
+        {"id": "station", "type": "symbol", "source": "omt", "source-layer": "poi", "minzoom": 14,
+         "filter": ["all", cls("railway"), ["in", ["get", "subclass"], ["literal", ["station", "subway", "halt"]]], ["any", ["has", "name"], ["has", "name:ko"]]],
+         "layout": {"icon-image": "poi-train", "icon-size": z(14, 0.75, 17, 1.05),
+                    "text-field": STATION, "text-font": FONT_B, "text-size": z(14, 12, 17, 15), "text-max-width": 9,
+                    "text-anchor": "top", "text-offset": [0, 1.2], "icon-padding": 12, "text-padding": 6,
+                    "symbol-sort-key": ["get", "rank"]},
+         "paint": {"text-color": "#1E5FC2" if light else "#9CC2FF", "text-halo-color": t["halo"], "text-halo-width": 1.8}},
         {"id": "place-minor", "type": "symbol", "source": "omt", "source-layer": "place", "minzoom": 12,
          "filter": cls("suburb", "quarter", "village"),
          "layout": {"text-field": NAME, "text-font": FONT, "text-size": z(12, 11, 16, 14),
@@ -389,7 +409,7 @@ def style(theme, mode="3d"):
                 l["paint"] = {"fill-color": t.get("flat_bld", "#D6DCE6" if light else "#222B44"),      # 바탕과 대비를 키움
                               "fill-outline-color": t.get("flat_bld_line", "#C2CAD6" if light else "#2F3A5A"), "fill-antialias": True}
             if l["id"] == "poi":       # 2D는 내려다보는 화면이라 이름을 크게, 가게도 더 많이
-                l["filter"] = ["all", ["!=", POI_ICON, ""], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
+                l["filter"] = ["all", ["!=", POI_ICON, ""], ["!=", ["get", "class"], "railway"], ["!", ["in", POI_ICON, ["literal", STORE_ICONS]]],
                                ["any", ["in", POI_ICON, ["literal", ["poi-fuel", "poi-charging", "poi-rest"]]],
                                 ["all", [">=", ["zoom"], 16], ["<=", ["get", "rank"], 30],
                                  ["any", ["!", ["in", POI_ICON, ["literal", ["poi-bus", "poi-train"]]]], [">=", ["zoom"], 17.5]]]]]

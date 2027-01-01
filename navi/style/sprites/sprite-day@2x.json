@@ -446,5 +446,26 @@
   "width": 120,
   "height": 120,
   "pixelRatio": 2
+ },
+ "oneway": {
+  "x": 0,
+  "y": 496,
+  "width": 40,
+  "height": 20,
+  "pixelRatio": 2
+ },
+ "pin-dest": {
+  "x": 44,
+  "y": 496,
+  "width": 74,
+  "height": 96,
+  "pixelRatio": 2
+ },
+ "pin-via": {
+  "x": 122,
+  "y": 496,
+  "width": 74,
+  "height": 96,
+  "pixelRatio": 2
  }
 }

@@ -35,6 +35,9 @@ class Settings(ctx: Context) {
     var junctionView: Boolean get() = p.getBoolean("junctionView", true); set(v) = p.edit().putBoolean("junctionView", v).apply()
     var tollGuide: Boolean get() = p.getBoolean("tollGuide", true); set(v) = p.edit().putBoolean("tollGuide", v).apply()
     var hipass: String get() = p.getString("hipass", "any") ?: "any"; set(v) = p.edit().putString("hipass", v).apply()
+    /** 통행료 차종 0 등록 안 함, 1~5종, 6 경차 · 전기/수소차 */
+    var carType: Int get() = p.getInt("carType", 0); set(v) = p.edit().putInt("carType", v.coerceIn(0, 6)).apply()
+    var carEco: Boolean get() = p.getBoolean("carEco", false); set(v) = p.edit().putBoolean("carEco", v).apply()
     var keepTrips: Boolean get() = p.getBoolean("keepTrips", true); set(v) = p.edit().putBoolean("keepTrips", v).apply()
     var floatAsked: Int get() = p.getInt("floatAsked", 0); set(v) = p.edit().putInt("floatAsked", v).apply()
     var floatX: Float get() = p.getFloat("floatX", 0.02f); set(v) = p.edit().putFloat("floatX", v.coerceIn(0f, 1f)).apply()

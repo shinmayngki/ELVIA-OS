@@ -53,6 +53,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 입체 건물을 끄면 평면 건물을 주행 배율(15 이상)까지 보여 줌 — 전에는 건물이 아예 사라졌음 */
     private fun applyBuildings(s: Style) = runCatching {
         s.getLayer("building-3d")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE))
+        s.getLayer("dest-building")?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(if (buildings) Property.VISIBLE else Property.NONE))
         s.getLayer("building-flat")?.setMaxZoom(if (buildings) 15f else 24f)
     }
 
@@ -81,11 +82,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             map = m
             if (!moveListener) { moveListener = true
                 m.addOnCameraMoveStartedListener { r ->
-                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { lastGestureAt = android.os.SystemClock.uptimeMillis(); onGesture?.invoke() }
+                    if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { lastGestureAt = android.os.SystemClock.uptimeMillis(); glide = null; easeUntil = 0L; m.prefetchZoomDelta = BROWSE_PREFETCH; onGesture?.invoke() }
                     if (r == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && following) { following = false; onUserMove?.invoke() }
                 }
+                hands(m)
             }
-            m.prefetchZoomDelta = 0      // 계속 움직이는 주행 화면에서 미리받기 타일이 취소·재요청되며 지도가 안 뜨는 문제 방지
+            m.prefetchZoomDelta = if (following) 0 else BROWSE_PREFETCH      // 계속 움직이는 주행 화면에서 미리받기 타일이 취소·재요청되며 지도가 안 뜨는 문제 방지
             // 0.2.42 3D에서 먼 곳은 성긴 타일로: 1km 넘게 앞의 가게 이름까지 다 계산하느라 움직임이 끊기던 것. 가까운 곳은 그대로
             if (!lodSet) { lodSet = true; runCatching { m.tileLodPitchThreshold = m.tileLodPitchThreshold * 2 / 3; m.tileLodMinRadius = m.tileLodMinRadius / 2 }.onFailure { Log.w("ELVIA", "lod: $it") }
                 view.addOnDidFinishRenderingFrameListener(MapView.OnDidFinishRenderingFrameListener { _, _, _ -> pace.drawn() }) }
@@ -107,6 +109,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     return route?.optString(k, d) ?: d
                 }
                 s.addSource(GeoJsonSource("route-done")); s.addSource(GeoJsonSource("route")); s.addSource(GeoJsonSource("route-done-far")); s.addSource(GeoJsonSource("route-far"))
+                s.addSource(GeoJsonSource("ends")); s.addSource(GeoJsonSource("dest-building")); markedFor = null
                 s.addSource(GeoJsonSource("car", org.maplibre.android.style.sources.GeoJsonOptions().withSynchronousUpdate(true)))   // 지도와 같은 장면에 그려지게
                 val w = org.maplibre.android.style.expressions.Expression.interpolate(
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
@@ -126,6 +129,10 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 add(LineLayer("route-traffic", "traffic").withProperties(lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
                     lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
                         org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
+                // 0.2.46 목적지 건물 색칠, 목적지·들를 곳 핀
+                if (s.getLayer("building-3d") != null) s.addLayerAbove(org.maplibre.android.style.layers.FillExtrusionLayer("dest-building", "dest-building").withProperties(
+                    fillExtrusionColor("#FF8A65"), fillExtrusionHeight(get("h")), fillExtrusionBase(get("b")), fillExtrusionOpacity(0.95f)), "building-3d")
+                s.addLayer(SymbolLayer("ends", "ends").withProperties(iconImage(get("i")), iconAnchor(Property.ICON_ANCHOR_BOTTOM), iconAllowOverlap(true), iconIgnorePlacement(true)))
                 runCatching { s.addImage("loc-dot", locDot()); s.addImage("loc-dot-nav", locDot(nav = true)); s.addImage("loc-arrow", locArrow()) }   // 코드로 그린 현위치 표시
                 s.addLayer(SymbolLayer("car", "car").withProperties(iconImage(carIcon), iconSize(carSize), iconAllowOverlap(true), iconIgnorePlacement(true),
                     iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconRotate(get("b"))))
@@ -147,6 +154,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var farOf: List<LatLon>? = null; private var farAt = -1
     fun progress(all: List<LatLon>, i: Int, at: LatLon) {
         if (style == null || all.size < 2) return
+        if (busy) { later = { progress(all, i, at) }; return }   // 손으로 지도를 옮기는 동안에는 미룸
         val c = i / CHUNK; val a = c * CHUNK; val b = minOf(all.size - 1, a + 2 * CHUNK)
         if (farOf !== all || farAt != c) { put("route-done-far", all.subList(0, a + 1)); put("route-far", all.subList(b, all.size)); farOf = all; farAt = c }
         put("route-done", all.subList(a, i + 1) + at); put("route", listOf(at) + all.subList(i + 1, maxOf(b, i + 1) + 1))
@@ -155,13 +163,38 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         style?.getSourceAs<GeoJsonSource>(id)?.let { if (p.size >= 2) it.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(p.map { q -> Point.fromLngLat(q.lon, q.lat) }))) else it.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList())) }
     }
 
+    /** 경로 끝 점을 받아 (들를 곳, 목적지) 를 돌려줌 */
+    var ends: (LatLon) -> Pair<LatLon?, LatLon?> = { null to it }
+    private var markedFor: LatLon? = null
+    /** 목적지 가까이 왔을 때 그 건물만 색칠. 화면 안에 들어와 그려진 뒤에만 찾을 수 있어, 찾을 때까지 몇 초마다 다시 부른다 */
+    private fun low(h: Double) = if (h <= 25) h else 15 + 0.4 * h   // 지도 그림(build_style.py LOW)과 같은 식
+    fun markBuilding(p: LatLon) {
+        val m = map ?: return; val s = style ?: return; if (markedFor == p || busy || !buildings) return
+        runCatching {
+            val at = m.projection.toScreenLocation(LatLng(p.lat, p.lon)); if (at.x < 0 || at.y < 0 || at.x > view.width || at.y > view.height) return
+            val d = 14 * ctx.resources.displayMetrics.density
+            val polys = m.queryRenderedFeatures(android.graphics.RectF(at.x - d, at.y - d, at.x + d, at.y + d), "building-3d").flatMap { f ->
+                val h = runCatching { f.getNumberProperty("render_height").toDouble() }.getOrDefault(6.0); val b = runCatching { f.getNumberProperty("render_min_height").toDouble() }.getOrDefault(0.0)
+                when (val g = f.geometry()) { is org.maplibre.geojson.Polygon -> listOf(g.coordinates()); is org.maplibre.geojson.MultiPolygon -> g.coordinates(); else -> emptyList() }.map { Triple(it, h, b) } }
+            val i = elvia.navi.guidance.Footprint.pick(polys.map { q -> q.first[0].map { LatLon(it.latitude(), it.longitude()) } }, p); if (i < 0) return
+            val (g, h, b) = polys[i]
+            s.getSourceAs<GeoJsonSource>("dest-building")?.setGeoJson(Feature.fromGeometry(org.maplibre.geojson.Polygon.fromLngLats(g)).apply { addNumberProperty("h", low(h) + 0.3); addNumberProperty("b", low(b)) })
+            markedFor = p
+        }.onFailure { Log.w("ELVIA", "dest building: $it") }
+    }
+
     fun setRoute(done: List<LatLon>, todo: List<LatLon>) {
         val s = style ?: return
+        later = null
         farOf = null; put("route-done-far", emptyList()); put("route-far", emptyList())
         fun ls(p: List<LatLon>) = Feature.fromGeometry(LineString.fromLngLats(p.map { Point.fromLngLat(it.lon, it.lat) }))
         val empty = org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList())
         s.getSourceAs<GeoJsonSource>("route-done")?.let { if (done.size >= 2) it.setGeoJson(ls(done)) else it.setGeoJson(empty) }
         s.getSourceAs<GeoJsonSource>("route")?.let { if (todo.size >= 2) it.setGeoJson(ls(todo)) else it.setGeoJson(empty) }
+        val (via, dest) = if (todo.size >= 2) ends(todo.last()) else (null to null)
+        s.getSourceAs<GeoJsonSource>("ends")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(listOfNotNull(via?.let { it to "pin-via" }, dest?.let { it to "pin-dest" }).map { (p, i) ->
+            Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply { addStringProperty("i", i) } }))
+        if (markedFor != dest) { markedFor = null; s.getSourceAs<GeoJsonSource>("dest-building")?.setGeoJson(empty) }
     }
 
     fun setTraffic(r: elvia.navi.guidance.Route, segs: List<kr.elvia.navi.data.Traffic>) {
@@ -251,7 +284,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 둘러보는 중에도 +/- 버튼이 바로 먹게 */
     /** +/− 버튼: 누르는 즉시 반영. (전에는 따라가는 중이면 다음 GPS 위치가 올 때까지 미뤄져, GPS가 약하면 수십 초 걸렸음) */
     /** 지금 화면 배율(손가락으로 바꾼 것 포함) */
-    fun currentZoom(): Double = map?.cameraPosition?.zoom?.let { if (following) it - zoomNow else it } ?: zoom
+    fun currentZoom(): Double = map?.cameraPosition?.zoom?.let { if (glide != null || android.os.SystemClock.uptimeMillis() < easeUntil) zoom else if (following) it - zoomNow else it } ?: zoom   // 확대 중에 또 누르면 목표값에서 이어서
     /** 손으로 지도를 마지막으로 움직인 시각 (uptime) */
     var lastGestureAt = 0L
     /** 0.2.16 속도에 따른 배율 보정: 목표값(zoomAim)까지 서서히 바뀜. 사용자가 고른 배율(zoom)은 그대로 두고 더하기만 함 */
@@ -259,19 +292,20 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private var zoomNow = 0.0; private var zoomAt = 0L
     fun applyZoom() {
         val p = lastPos
-        if (following && p != null) follow(p, lastRawBearing, 250) else map?.easeCamera(CameraUpdateFactory.zoomTo(zoom), 250)
+        if (following && p != null) follow(p, lastRawBearing, 250) else { fling = null; easeUntil = android.os.SystemClock.uptimeMillis() + 250; map?.easeCamera(CameraUpdateFactory.zoomTo(zoom), 250) }
     }
     /** 3D/2D 등 배율·기울기를 바꾼 뒤 즉시 화면에 반영(GPS 위치를 기다리지 않음) */
     fun applyView() {
         val m = map ?: return; val p = lastPos
         if (following && p != null) { follow(p, lastRawBearing, 400); return }
+        fling = null; easeUntil = android.os.SystemClock.uptimeMillis() + 400
         m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(m.cameraPosition).zoom(zoom).tilt(tilt).build()), 400)
     }
 
     /** 0.2.17 출발 전 경로 보기: 경로 전체가 [l],[t],[r],[b] 픽셀 여백 안에 들어오게(북쪽 위, 평면) */
     fun fit(pts: List<LatLon>, l: Double, t: Double, r: Double, b: Double) {
         val m = map ?: return; if (pts.isEmpty()) return
-        stopMotion(); following = false
+        stopMotion(); following = false; m.prefetchZoomDelta = BROWSE_PREFETCH
         fun y(lat: Double) = 0.5 - Math.log(Math.tan(Math.PI / 4 + Math.toRadians(lat) / 2)) / (2 * Math.PI)
         val x0 = pts.minOf { it.lon } / 360; val x1 = pts.maxOf { it.lon } / 360; val y0 = y(pts.maxOf { it.lat }); val y1 = y(pts.minOf { it.lat })
         val tile = 512.0 * ctx.resources.displayMetrics.density
@@ -282,7 +316,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         lastBearing = 0.0
     }
     /** 현위치 버튼: 다시 내 차를 따라간다 */
-    fun recenter() { following = true; lastPos?.let { follow(it, lastRawBearing, 450) } }
+    fun recenter() { following = true; fling = null; map?.prefetchZoomDelta = 0; lastPos?.let { follow(it, lastRawBearing, 450) } }
 
     /** 안내 전: 내 위치를 가운데쯤, 북쪽 위로 */
     fun showIdle(pos: LatLon, heading: Double = 0.0) { stopMotion(); follow(pos, if (heading.isNaN()) 0.0 else heading) }
@@ -290,47 +324,88 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 내 차 위치·방향으로 지도를 따라가게 (디자인처럼 차는 화면 아래쪽 약간 오른쪽) */
     private val motion = elvia.navi.guidance.CarMotion()
     private val pace = elvia.navi.guidance.FramePace(); private var lodSet = false; private var carAt = 0L
-    private var moving = false; private var holdUntil = 0L
+    /** 화면 신호를 받는 중 */
+    private var ticking = false; private var easeUntil = 0L
+    private fun wake() { if (!ticking) { ticking = true; pace.reset(); android.view.Choreographer.getInstance().postFrameCallback(frame) } }
+
+    // ── 0.2.46 손으로 옮기기 ──
+    /** 시점을 옮기는 중 / 손을 뗀 뒤 미끄러지는 중 / 손이 닿아 있음 */
+    private var glide: elvia.navi.guidance.Glide? = null; private var fling: elvia.navi.guidance.Fling? = null; private var touching = false
+    private val busy get() = touching || fling != null
+    private var later: (() -> Unit)? = null
+    private fun calm() { lastGestureAt = android.os.SystemClock.uptimeMillis(); later?.let { later = null; it() } }
+    /** 지도 엔진의 관성은 짧고 거리도 짧아 뚝 서는 느낌 → 손 속도를 그대로 이어받는 우리 것으로 바꿈. 두 손가락 확대·회전은 엔진 것 그대로 */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun hands(m: MapLibreMap) {
+        m.uiSettings.isFlingVelocityAnimationEnabled = false
+        var track: android.view.VelocityTracker? = null; var moved = false; var many = false
+        m.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+            override fun onMoveBegin(d: org.maplibre.android.gestures.MoveGestureDetector) { moved = true }
+            override fun onMove(d: org.maplibre.android.gestures.MoveGestureDetector) {}
+            override fun onMoveEnd(d: org.maplibre.android.gestures.MoveGestureDetector) {}
+        })
+        view.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { touching = true; moved = false; many = false; fling = null; track?.recycle(); track = android.view.VelocityTracker.obtain() }
+                android.view.MotionEvent.ACTION_POINTER_DOWN -> many = true
+            }
+            track?.addMovement(e)
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+                touching = false
+                val t = track; track = null
+                if (e.actionMasked == android.view.MotionEvent.ACTION_UP && moved && !many && !following && t != null) {
+                    t.computeCurrentVelocity(1000)
+                    fling = elvia.navi.guidance.Fling.of(t.xVelocity.toDouble(), t.yVelocity.toDouble(), ctx.resources.displayMetrics.density.toDouble(), e.eventTime)
+                }
+                t?.recycle(); if (fling != null) wake() else calm()
+            }
+            false   // 지도 엔진도 그대로 받음
+        }
+    }
     /** 0.2.25 [line] 도로 선, [along] 그 선에서 지금 GPS 자리(m), [speed] m/s. 다음 GPS 까지도 그 선을 따라 계속 움직인다 */
     fun drive(line: List<LatLon>, along: Double, speed: Double) {
         motion.fix(line, along, speed, android.os.SystemClock.uptimeMillis())
         if (map == null || style == null) { motion.pose?.let { lastPos = it.at; lastRawBearing = it.bearing }; return }
-        if (!moving) { moving = true; pace.reset(); android.view.Choreographer.getInstance().postFrameCallback(frame) }
+        wake()
     }
-    private fun stopMotion() { motion.reset(); moving = false; android.view.Choreographer.getInstance().removeFrameCallback(frame) }
+    private fun stopMotion() { motion.reset(); glide = null; fling = null; ticking = false; android.view.Choreographer.getInstance().removeFrameCallback(frame) }
     /** 화면 신호에 맞춰 고르게(기기가 되면 초당 60장, 벅차면 30장): 차 표시와 지도를 같은 장면에서 함께 옮긴다 (따로 옮기면 차가 떨려 보임) */
     private val frame: android.view.Choreographer.FrameCallback = object : android.view.Choreographer.FrameCallback {
         override fun doFrame(ns: Long) {
-            if (!moving) return
-            if (view.windowVisibility != android.view.View.VISIBLE) { moving = false; return }   // 화면이 안 보이면 쉼 (다음 GPS 때 다시 시작)
-            if (pace.due(ns)) { val now = ns / 1_000_000   // uptimeMillis 와 같은 시계
+            if (!ticking) return
+            if (view.windowVisibility != android.view.View.VISIBLE) { ticking = false; glide = null; fling = null; return }   // 화면이 안 보이면 쉼 (다음 GPS 때 다시 시작)
+            val now = ns / 1_000_000   // uptimeMillis 와 같은 시계
+            fling?.let { f -> val (x, y) = f.step(now); map?.scrollBy(x.toFloat(), y.toFloat()); if (f.done) { fling = null; calm() } }
+            var idle = false
+            if (pace.due(ns)) {
                 val p = motion.step(now)
-                if (p == null) { moving = false; return }
-                follow(p.at, p.bearing, frame = true, at = now)
-                var turn = 0.0; if (following) turn = Math.abs((((if (northUp) 0.0 else p.bearing) - lastBearing + 540) % 360) - 180)
-                if (p.settled && turn < 0.3 && now >= holdUntil && Math.abs(zoomAim - zoomNow) < 0.001) { moving = false; return }
+                if (p != null) follow(p.at, p.bearing, frame = true, at = now) else lastPos?.let { if (glide != null) follow(it, lastRawBearing, frame = true, at = now) }
+                var turn = 0.0; if (following && p != null) turn = Math.abs((((if (northUp) 0.0 else p.bearing) - lastBearing + 540) % 360) - 180)
+                idle = p == null || (p.settled && turn < 0.3 && Math.abs(zoomAim - zoomNow) < 0.001)
             }
+            if (idle && glide == null && fling == null) { ticking = false; return }
             android.view.Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
     /** animMs>0: 버튼으로 시점을 바꿀 때 부드럽게 이동(주행 중 GPS 갱신은 0 = 즉시) */
+    private val BROWSE_PREFETCH = 4   // 둘러볼 때는 성긴 지도를 먼저 깔아, 옮긴 쪽이 비어 보이지 않게
     private val CHUNK = 200
     /** 아래로 비운 높이(px). 차가 아래 막대에 가리지 않게 */
     var bottomGap: () -> Int = { 0 }
     private var carPos: LatLon? = null; private var carB = 0.0; private var turnAt = 0L
-    /** frame: 주행 중 매 장면. 버튼으로 시점을 옮기는 동안([holdUntil])에는 카메라를 건드리지 않아 전환이 끊기지 않음 */
+    /** frame: 주행 중 매 장면. 버튼으로 시점을 옮기는 중이면 그 움직임([glide])에 달리는 차의 자리를 섞음 */
     fun follow(pos: LatLon, bearing: Double, animMs: Int = 0, frame: Boolean = false, at: Long = android.os.SystemClock.uptimeMillis()) {
         val m = map ?: return; val s = style ?: return
         val now = at
         val same = carPos?.let { it.lat == pos.lat && it.lon == pos.lon } == true && Math.abs(((bearing - carB + 540) % 360) - 180) < 0.1
         // 0.2.42 손으로 지도를 옮기는 동안에는 차 표시를 초당 10번만 고침(매 장면 고치면 손을 따라오는 움직임이 끊김)
-        if (!same && (following || !frame || now - carAt >= 100)) { carAt = now
+        if (!same && (following || !frame || now - carAt >= (if (busy) 200 else 100))) { carAt = now
             val f = Feature.fromGeometry(Point.fromLngLat(pos.lon, pos.lat)); f.addNumberProperty("b", bearing)
             s.getSourceAs<GeoJsonSource>("car")?.setGeoJson(f); carPos = pos; carB = bearing
         }
         lastPos = pos; lastRawBearing = bearing
-        if (!following || (frame && now < holdUntil)) return          // 사용자가 지도를 둘러보는 중: 차 표시만 옮긴다
+        if (!following) return          // 사용자가 지도를 둘러보는 중: 차 표시만 옮긴다
         val bearing = if (northUp) 0.0 else bearing
         val zdt = (now - zoomAt).coerceIn(0L, 200L); zoomAt = now   // 1초에 최대 0.35단계
         zoomNow += (zoomAim - zoomNow).coerceIn(-0.00035 * zdt, 0.00035 * zdt)
@@ -344,9 +419,12 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         // 0.2.12 세로 화면: 가로 가운데, 세로 0.72 (아래 막대·빠른 메뉴가 두 줄로 쌓여 더 높음)
         val port = h > w * 1.1
         val left = (2 * (if (port) 0.5 else 0.5625) * w - w).coerceAtLeast(0.0); val top = (2 * (if (port) 0.72 else 0.76) * (h - bottomGap()) - h).coerceAtLeast(0.0)
-        val cam = CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(pos.lat, pos.lon))
-            .zoom(zoom + zoomNow).tilt(tilt).bearing(lastBearing).padding(left, top, 0.0, 0.0).build())
-        if (animMs > 0) { holdUntil = now + animMs; m.easeCamera(cam, animMs) } else m.moveCamera(cam)
+        var c = elvia.navi.guidance.Cam(pos.lat, pos.lon, zoom + zoomNow, tilt, lastBearing, left, top)
+        if (animMs > 0) { val b = m.cameraPosition; val t = b.target; val pad = b.padding
+            glide = if (t == null) null else elvia.navi.guidance.Glide(elvia.navi.guidance.Cam(t.latitude, t.longitude, b.zoom, b.tilt, b.bearing, pad?.getOrNull(0) ?: 0.0, pad?.getOrNull(1) ?: 0.0), c, now, animMs, w, h, dens.toDouble())
+            if (glide != null) { wake(); return } }
+        glide?.let { g -> c = g.at(c, now); if (g.done(now)) glide = null }
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(c.lat, c.lon)).zoom(c.zoom).tilt(c.tilt).bearing(c.bearing).padding(c.pl, c.pt, 0.0, 0.0).build()))
         lastTarget = LatLng(pos.lat, pos.lon)
         if (dens <= 0) Log.w("ELVIA", "density?")
     }

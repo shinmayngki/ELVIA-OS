@@ -40,4 +40,9 @@ class StudioVoiceTest {
         for (m in listOf(0) + (50..1950 step 50) + 2000) { val head = when { m == 0 -> "잠시 후 "; m >= 1000 -> if (m % 1000 == 0) "${m / 1000}킬로미터 앞에서 " else "${m / 1000}.${m % 1000 / 100}킬로미터 앞에서 "; else -> "${m}미터 앞에서 " }
             for ((a, id) in acts) eq("$head${a}입니다.", "h${if (m >= 1000) m / 100 * 100 else m} a_$id") }
     }
+
+    @Test fun levels() {   // 0.2.46 지하차도·고가도로
+        assertEquals(listOf("h300", "u_in"), StudioVoice.plan("300미터 앞에서 지하차도로 진입입니다.")?.clips); assertEquals(listOf("h0", "o_side"), StudioVoice.plan("잠시 후 고가도로 옆길입니다.")?.clips)
+        assertEquals(listOf("h1000", "u_side"), StudioVoice.plan("1킬로미터 앞에서 지하차도 옆길입니다.")?.clips); assertEquals(listOf("h0", "o_in", "t_left"), StudioVoice.plan("잠시 후 고가도로로 진입입니다. 이어서 좌회전입니다.")?.clips)
+    }
 }

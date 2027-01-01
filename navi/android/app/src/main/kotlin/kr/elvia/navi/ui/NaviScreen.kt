@@ -837,10 +837,13 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
             }
-            @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>, wrap: Boolean = false) {   // wrap: 옆으로 밀지 않고 여러 줄로 모두 보임
                 val cur = a.settingValue(key)
                 Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @Composable fun Line(c: @Composable () -> Unit) = if (wrap) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { c() }
+                    else Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { c() }
+                Line {
                     opts.forEach { (v, name) -> val on = v == cur
                         Text(name, color = if (on) t.p else t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.45f), RoundedCornerShape(50)).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -1000,7 +1003,12 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("갈림길과 요금소") {
                     Toggle("복잡한 갈림길 큰 그림", "junctionView", "나란히 갈라지는 길이나 회전교차로 앞에서 실제 도로 모양을 크게 보여 줘요")
                     Toggle("요금소 안내", "tollGuide")
+                }
+                Group("하이패스와 내 차 통행료") {
                     Seg("하이패스 단말기", "hipass", listOf("any" to "정하지 않음", "yes" to "있음", "no" to "없음"), "있음: 하이패스 차로로 안내. 없음: 일반 차로로 안내하고 하이패스 전용 요금소를 피해요")
+                    Choice("내 차 종류 (통행료 차종)", "carType", elvia.navi.guidance.TollCar.kinds, wrap = true)
+                    Text(if (!st.hasKeys) "경로마다 차종에 맞는 통행료를 보려면 네이버 지도 키가 필요해요. 지금은 키가 없어요" else "고른 차종에 맞는 통행료를 경로 카드에 보여 줘요. 등록하지 않으면 1종 요금이에요", color = t.sb, fontSize = 15.sp)
+                    Toggle("전기차·수소차", "carEco", "하이패스 단말기가 ‘있음’이면 전기·수소차 할인을 어림해 보여 줘요. 실제 할인은 단말기에 할인 코드를 등록해야 받아요")
                 }
                 Group("이전에 간 길") {
                     Toggle("지나간 길 기억", "keepTrips", "도착할 때까지 달린 길을 이 기기에만 저장해, 같은 곳에 갈 때 ‘이전에 간 길’을 고를 수 있어요. 최근 40번까지")

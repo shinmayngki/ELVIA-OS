@@ -162,6 +162,21 @@ def car_svg(kind, size=96):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 56 56">{glow}{body}</svg>'
 
 
+def oneway_svg(theme):
+    """일방통행 화살표: 길 방향(오른쪽)으로 눕혀 씀"""
+    c = "#7C8BA3" if theme == "day" else "#8E9DBD"
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10" viewBox="0 0 20 10">'
+            f'<path d="M2 5h13M11.5 1.8L15.4 5l-3.9 3.2" fill="none" stroke="{c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def pin_svg(kind):
+    """목적지(깃발)·들를 곳(점) 핀. 뾰족한 아래 끝이 그 자리"""
+    body, glyph = (("#E5484D", '<path d="M14.2 11v15M14.2 11.6h10l-2.6 3.6 2.6 3.6h-10z" fill="#fff" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>') if kind == "dest"
+                   else ("#6D5BD0", '<circle cx="18.5" cy="18" r="6" fill="#fff"/>'))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="37" height="48" viewBox="0 0 37 48"><ellipse cx="18.5" cy="45" rx="6.5" ry="2.4" fill="#000" opacity=".22"/>'
+            f'<path d="M18.5 45C13.5 37 3.5 29.5 3.5 18a15 15 0 0 1 30 0c0 11.500-10 19-15 27z" fill="{body}" stroke="#fff" stroke-width="2.4"/>{glyph}</svg>')
+
+
 def all_icons(theme):
     """스프라이트에 들어갈 (이름, svg) 목록"""
     out = [(f"poi-{n}", poi_svg(n, theme)) for n in POI]
@@ -172,5 +187,6 @@ def all_icons(theme):
             ("cam-other", cam_badge_svg("camera", theme))]
     out += [("shield-mw-2", shield_mw_svg(2, theme)), ("shield-mw-3", shield_mw_svg(3, theme)),
             ("shield-nr-2", shield_nr_svg(2, theme)), ("shield-nr-3", shield_nr_svg(3, theme))]
+    out += [("oneway", oneway_svg(theme)), ("pin-dest", pin_svg("dest")), ("pin-via", pin_svg("via"))]
     # 내 차 아이콘은 raster/ 폴더의 PNG를 build_sprite.py가 따로 넣는다 (GPT 참고 디자인 원본)
     return out

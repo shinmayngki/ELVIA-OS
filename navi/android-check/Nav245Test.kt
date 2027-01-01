@@ -88,4 +88,23 @@ class Nav245Test {
     @Test fun forkBusy() = screen("fork_busy", fork(9).apply { rerouting = true })
     @Config(qualifiers = "w720dp-h2400dp-port-mdpi") @Test fun setGuideTall() { values["tripCount"] = "3"; values["hipass"] = "no"; screen("set_guide_tall", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 3 }) }
     @Test fun previewNote() = screen("preview_note", NaviState().apply { gpsFix = true; bootDone = 31; preview = "대전역"; previewEta = "오후 3:20"; previewOptions = listOf(RouteChoice("실시간 추천", "38.8km · 통행료 3,400원", "36분", "", true, "어린이 보호구역 5곳"), RouteChoice("어린이 보호구역 회피", "42.7km", "37분", "", false, "어린이 보호구역 2곳"), RouteChoice("이전에 간 길", "39.9km", "38분", "", false, "어린이 보호구역 5곳 · 간 적 있는 길")) })
+    /** 0.2.46 지도 파일 서버: 내용이 정확하고, 조각마다 기다리지 않음 */
+    @Test fun tileServer() {
+        val d = File(app.cacheDir, "tiles").apply { mkdirs() }; val data = ByteArray(700_000).also { java.util.Random(1).nextBytes(it) }; val f = File(d, "a.pmtiles"); f.writeBytes(data)
+        val sv = kr.elvia.navi.data.LocalTileServer(d).start(); val c = java.net.Socket("127.0.0.1", sv.port); val inp = java.io.DataInputStream(c.getInputStream().buffered()); val o = c.getOutputStream()
+        fun get(name: String, a: Int, b: Int): Pair<String, ByteArray> { o.write("GET /$name HTTP/1.1\r\nRange: bytes=$a-$b\r\n\r\n".toByteArray()); var head = ""; var n = 0
+            while (true) { @Suppress("DEPRECATION") val l = inp.readLine(); if (l.isNullOrEmpty()) break; head += l + "\n"; if (l.startsWith("Content-Length:")) n = l.substringAfter(':').trim().toInt() }
+            return head to ByteArray(n).also { inp.readFully(it) } }
+        for ((a, b) in listOf(0 to 0, 0 to 126, 100 to 14_100, 5 to 262_500, 0 to 699_999, 699_990 to 800_000)) { val (h, x) = get("a.pmtiles", a, b); val e = minOf(b, 699_999); assertTrue(h, "206" in h && "bytes $a-$e/700000" in h); assertArrayEquals("$a-$b", data.copyOfRange(a, e + 1), x) }
+        assertTrue("404" in get("none.pmtiles", 0, 1).first); assertTrue("404" in get("../a.pmtiles", 0, 1).first)
+        val t = LongArray(200) { val q = System.nanoTime(); get("a.pmtiles", it * 1000, it * 1000 + 14_000); (System.nanoTime() - q) / 1000 }.sorted(); println("TILE 중간 ${t[100]}us 95% ${t[190]}us"); assertTrue("조각 하나에 ${t[100]}us", t[100] < 15_000)
+        f.writeBytes(ByteArray(1000) { 7 }); f.setLastModified(5_000_000); assertArrayEquals("새로 받은 파일", ByteArray(11) { 7 }, get("a.pmtiles", 0, 10).second); c.close(); sv.stop()
+    }
+    /** 네이버 안내의 지하차도·고가도로 */
+    @Test fun naverLevels() { val n = kr.elvia.navi.data.NaverDirections
+        assertEquals("u_in", n.levelOf(56, "지하차도 진입")); assertEquals("u_side", n.levelOf(65, "왼쪽 지하차도 옆길")); assertEquals("o_side", n.levelOf(0, "고가도로 옆길로 진입")); assertEquals("o_in", n.levelOf(71, "오른쪽 진입"))
+        assertNull(n.levelOf(2, "'지하철역앞'에서 좌회전")); assertNull(n.levelOf(3, "우회전")); assertEquals("u_in", n.levelOf(0, "지하차도 진입 후 직진")) }
+    @Config(qualifiers = "w720dp-h2800dp-port-mdpi") @Test fun setToll() { values["hipass"] = "yes"; values["carType"] = "1"; values["carEco"] = "true"; screen("set_toll", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 3; hasKeys = true }) }
+    @Test fun previewToll() = screen("preview_toll", NaviState().apply { gpsFix = true; bootDone = 31; preview = "부산역"; previewEta = "오후 7:20"; previewOptions = listOf(
+        RouteChoice("실시간 추천", "283.4km · " + elvia.navi.guidance.TollCar.text(13900, 1, true, "yes", 2027), "3시간 20분", "가장 먼저 추천", true, elvia.navi.guidance.TollCar.note(13900, 1, true, "yes", 2027) + " · 어린이 보호구역 2곳"), RouteChoice("무료도로", "301.0km · " + elvia.navi.guidance.TollCar.text(0, 1, true, "yes", 2027), "5시간 2분", "+102분 · +17.6km", true, "")) })
 }
