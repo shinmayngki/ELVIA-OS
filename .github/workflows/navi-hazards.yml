@@ -3,6 +3,9 @@ name: ELVIA Navi hazard source files
 # 손으로 시작할 때만 돈다.
 on:
   workflow_dispatch:
+    inputs:
+      ids: { description: 공공데이터포털 파일데이터 번호, default: '15177780 15176848 15161424 15110485' }
+      accident: { description: 사고 다발 자료도, default: 'false' }
 
 permissions:
   contents: write
@@ -22,13 +25,14 @@ jobs:
       - name: Download from data.go.kr
         run: |
           mkdir -p raw
-          timeout 700 python navi/safety/fetch_standard.py "전국교통사고다발지역표준데이터" raw/15029185__accident.csv > raw/log_acc.txt 2>&1 &
-          for i in 15170620 15100138 15161784 15162108; do timeout 700 python navi/safety/fetch_file.py $i raw > raw/log_$i.txt 2>&1 & done
+          timeout 600 python navi/safety/fetch_its.py raw > raw/log_its.txt 2>&1 &
+          for i in ${{ inputs.ids }}; do timeout 600 python navi/safety/fetch_file.py $i raw > raw/log_$i.txt 2>&1 & done
+          if [ "${{ inputs.accident }}" = "true" ]; then timeout 600 python navi/safety/fetch_standard.py "전국교통사고다발지역표준데이터" raw/15029185__accident.csv > raw/log_acc.txt 2>&1 & fi
           wait; tail -n 5 raw/log_*.txt; ls -la raw
-          ls raw/*__* >/dev/null
+          ls raw/*__* >/dev/null || true
       - name: Keep as draft release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd raw && zip -q ../hazards-raw.zip * && cd ..
           gh release create "navi-hazards-raw-$GITHUB_RUN_ID" --draft -R "$GITHUB_REPOSITORY" --title "주의 구간 공공자료 원본" \
-            --notes "공공데이터포털: 전국교통사고다발지역표준데이터, 행정안전부 결빙취약구간·적설취약구간, 국토교통부 취약구간정보" hazards-raw.zip
+            --notes "공공데이터포털: 전국교통사고다발지역표준데이터, 행정안전부 결빙취약구간·적설취약구간, 행정안전부 침수지역, 국토교통부 취약구간정보" hazards-raw.zip
