@@ -3,8 +3,9 @@ import score,json,os
 from sv import sv
 from phrases import P
 D={p[0]:p for p in P}
-m=load(torch.bfloat16); pr={v:prompt(m,v) for v in 'wm'}
-J=W+'full/log.json'; L=json.load(open(J)) if os.path.exists(J) else {}
+VS=os.environ.get('VS','wm'); J0=os.environ.get('LOG','full/log.json')
+m=load(torch.bfloat16); pr={v:prompt(m,v) for v in VS}
+J=W+J0; L=json.load(open(J)) if os.path.exists(J) else {}
 import re
 def dd(h,p):
     """쓸 부분만 비교: 쉼 앞만 쓰는 조각은 앞부분만"""
@@ -20,7 +21,7 @@ json.dump(L,open(J,'w'),ensure_ascii=False); print('다시 채점',len(L),sum(an
 def ok(v,i): return any(t['d']==0 and t['cut'] for t in L.get(v+i,[]))
 t0=time.time()
 for turn in range(1,5):
-    for v in 'wm':
+    for v in VS:
         todo=sorted([p for p in P if len(L.get(v+p[0],[]))<turn and not ok(v,p[0])],key=lambda p:len(p[1])); print('차례',turn,v,len(todo),flush=True)
         for k in range(0,len(todo),12):
             b=todo[k:k+12]; w,sr=make(m,pr[v],[p[1] for p in b],turn*1000+k,.7 if turn<4 else .85)

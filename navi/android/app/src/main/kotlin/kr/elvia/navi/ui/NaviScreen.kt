@@ -246,6 +246,9 @@ interface NaviActions {
     fun askEnd()
 }
 
+/** 안내 목소리 폴더 → 이름 (앱에 들어 있는 것만 보임) */
+private val STUDIO_NAMES = mapOf("w" to "여자 1 · 차분", "x" to "여자 2 · 맑음", "y" to "여자 3 · 단정", "m" to "남자 1 · 정중", "n" to "남자 2 · 묵직")
+
 /** 지도 위 창의 불투명도(설정 → 창 투명도). 설정·키 입력·지도 받기 같은 대화상자는 solid=true로 늘 불투명. */
 private val LocalPanelAlpha = androidx.compose.runtime.compositionLocalOf { 1f }
 
@@ -869,7 +872,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Choice("목소리 종류", "voiceKind", listOf("studio" to "내비 안내 목소리", "google" to "구글 목소리", "elvia" to "엘비아 목소리"))
                     if (kind == "studio") {
                         Text("내비에 들어 있는 목소리예요. 음성 엔진이나 인터넷이 없어도 나와요. 질문에 대한 대답처럼 미리 만들 수 없는 말은 기기 음성이 읽어요.", color = t.sb, fontSize = 15.sp)
-                        Seg("안내하는 사람", "studioWho", listOf("w" to "여자", "m" to "남자"))
+                        Choice("안내하는 사람", "studioWho", a.settingValue("studioList").split(",").mapNotNull { k -> STUDIO_NAMES[k]?.let { k to it } })
                         Toggle("도로·장소 이름도 듣기", "studioNames", "켜면 이름이 든 안내는 기기 음성이 이름까지 읽어서 중간에 목소리가 바뀌어요. 끄면 이름은 화면으로만 보여 줘요")
                     } else {
                     val own = st.elviaVoice == "ready" && a.settingValue("elviaVoice") == "true"

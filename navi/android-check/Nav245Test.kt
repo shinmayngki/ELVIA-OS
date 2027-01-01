@@ -56,7 +56,7 @@ class Nav245Test {
         s.say(StudioVoice.Plan(listOf("없는조각")), "k", false, { false }) { fail++ }; s.stop(); assertFalse(s.busy); Thread.sleep(100); shadowOf(Looper.getMainLooper()).idle(); assertEquals("멈춘 말은 다시 나오지 않음", 1, fail); s.close()
     }
 
-    private val values = mutableMapOf("voiceKind" to "studio", "studioWho" to "w", "studioNames" to "false", "floatOk" to "false")
+    private val values = mutableMapOf("voiceKind" to "studio", "studioWho" to "w", "studioList" to "w,x,y,m,n", "studioNames" to "false", "floatOk" to "false")
     private fun actions() = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(NaviActions::class.java)) { _, m, a -> if (m.name == "settingValue") values[a[0]] ?: (if (a[0] in setOf("speechRate", "guideVolume", "warnVolume", "textScale", "carIconSize", "panelAlpha")) "1.0" else "true") else null } as NaviActions
     private fun screen(name: String, st: NaviState) {
         shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app, ComponentActivity::class.java))

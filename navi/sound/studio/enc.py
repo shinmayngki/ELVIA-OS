@@ -4,7 +4,7 @@ import sys; A=sys.argv[1]
 import score,json,os,subprocess,numpy as np,soundfile as sf
 from scipy.signal import resample_poly
 from phrases import P
-OUT=A; W=os.environ.get('STUDIO_WORK','.')+'/'; L=json.load(open(W+'full/log.json')); MAXGAP=.18
+OUT=A; W=os.environ.get('STUDIO_WORK','.')+'/'; L={k:v for f in ('full/log.json','full/log5.json') if os.path.exists(W+f) for k,v in json.load(open(W+f)).items()}; MAXGAP=.18
 def squeeze(y,sr):
     for a,b in reversed(score.gaps(y,sr,MAXGAP)):
         if a<=.05*sr or b>=len(y)-.05*sr or b-a<=MAXGAP*sr: continue
@@ -14,7 +14,7 @@ def level(y,sr):
     n=int(.03*sr); e=np.array([np.sqrt((y[i:i+n]**2).mean()) for i in range(0,max(1,len(y)-n),n)]); v=np.sqrt((e[e>e.max()*.1]**2).mean()); y=y*(10**(-17/20)/v)
     t=10**(-3/20); a=np.abs(y); o=a>t; y=y.copy(); y[o]=np.sign(y[o])*(t+(.891-t)*np.tanh((a[o]-t)/(.891-t))); return y
 rep={}
-for v in 'wm':
+for v in os.environ.get('VS','wm'):
     C={}
     for i,_,part,use in P:
         for t in L.get(v+i,[]):
