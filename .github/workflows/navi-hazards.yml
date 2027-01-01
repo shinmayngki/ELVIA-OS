@@ -1,0 +1,34 @@
+name: ELVIA Navi hazard source files
+# 사고 다발·결빙·안개 구간 공공자료(공공데이터포털)를 원본 그대로 받아 초안 Release에 둔다. 앱에 넣을 표는 navi/safety/build_hazards.py 로 만든다.
+# 손으로 시작할 때만 돈다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Tools
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium >/dev/null
+      - name: Download from data.go.kr
+        run: |
+          mkdir -p raw
+          timeout 700 python navi/safety/fetch_standard.py "전국교통사고다발지역표준데이터" raw/15029185__accident.csv > raw/log_acc.txt 2>&1 &
+          for i in 15170620 15100138 15161784 15162108; do timeout 700 python navi/safety/fetch_file.py $i raw > raw/log_$i.txt 2>&1 & done
+          wait; tail -n 5 raw/log_*.txt; ls -la raw
+          ls raw/*__* >/dev/null
+      - name: Keep as draft release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd raw && zip -q ../hazards-raw.zip * && cd ..
+          gh release create "navi-hazards-raw-$GITHUB_RUN_ID" --draft -R "$GITHUB_REPOSITORY" --title "주의 구간 공공자료 원본" \
+            --notes "공공데이터포털: 전국교통사고다발지역표준데이터, 행정안전부 결빙취약구간·적설취약구간, 국토교통부 취약구간정보" hazards-raw.zip
