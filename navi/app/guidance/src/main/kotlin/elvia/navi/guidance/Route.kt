@@ -39,14 +39,17 @@ data class LatLon(val lat: Double, val lon: Double)
 data class Instruction(val sign: Int, val text: String, val street: String, val distanceM: Int, val timeS: Int,
                        val fromIdx: Int, val toIdx: Int, val exit: Int? = null,
                        /** 회전교차로에서 나가는 쪽 (12 = 똑바로, 3 = 오른쪽). 출구 번호를 모를 때 씀 */
-                       val clock: Int? = null) {
+                       val clock: Int? = null,
+                       /** 0.2.46 지하차도·고가도로: u_in 지하차도로, u_side 그 옆길, o_in 고가도로로, o_side 그 옆길 */
+                       val level: String? = null) {
+    val levelText: String? get() = when (level) { "u_in" -> "지하차도로 진입"; "u_side" -> "지하차도 옆길"; "o_in" -> "고가도로로 진입"; "o_side" -> "고가도로 옆길"; else -> null }
     /** 음성용 동작 이름 */
     val action: String get() = when (sign) {
         -98, -8, 8 -> "유턴"; -7 -> "왼쪽 길"; 7 -> "오른쪽 길"; -3 -> "급좌회전"; -2 -> "좌회전"; -1 -> "왼쪽 방향"
         0 -> "직진"; 1 -> "오른쪽 방향"; 2 -> "우회전"; 3 -> "급우회전"; 4 -> "목적지"; 5 -> "경유지"
         6 -> exit?.let { "회전교차로에서 ${ORDER.getOrNull(it) ?: "$it"}번째 출구" } ?: clock?.let { "회전교차로에서 ${it}시 방향" } ?: "회전교차로"; else -> "직진"
     }
-    val isTurn get() = sign != 0
+    val isTurn get() = sign != 0 || level != null
     private companion object { val ORDER = listOf(null, "첫 ", "두 ", "세 ", "네 ", "다섯 ", "여섯 ") }
 }
 

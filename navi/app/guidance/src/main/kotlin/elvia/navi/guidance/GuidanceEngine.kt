@@ -57,7 +57,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
     var ahead: String? = null; private set
 
     private val turnStarts: List<Pair<Instruction, Double>> =
-        route.instructions.drop(1).filter { it.sign != 0 }        // 방향이 안 바뀌는 '직진'은 안내하지 않음
+        route.instructions.drop(1).filter { it.isTurn }        // 방향이 안 바뀌는 '직진'은 안내하지 않음
             .map { it to route.cum[it.fromIdx.coerceIn(0, route.coords.size - 1)] }
 
     /** headingDeg: 실제로 달리면서 얻은 진행 방향. 모르면 NaN */
@@ -112,7 +112,7 @@ class GuidanceEngine(private val route: Route, private val leadSeconds: Double =
 
     fun sentence(ins: Instruction, stage: Int, then: Instruction?): String {
         val street = ins.street.takeIf { it.isNotBlank() && ins.sign !in listOf(4, 5) }
-        val act = when (ins.sign) {
+        val act = ins.levelText?.let { "${it}입니다" } ?: when (ins.sign) {
             4 -> "목적지입니다"; 5 -> "경유지입니다"
             -7, 7 -> (street?.let { "${it} 방향 " } ?: "") + "${ins.action}로 가세요"
             else -> (street?.let { "${it}${ro(it)} " } ?: "") + "${ins.action}입니다"

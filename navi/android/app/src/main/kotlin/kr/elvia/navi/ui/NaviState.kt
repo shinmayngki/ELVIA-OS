@@ -20,6 +20,7 @@ class NaviState {
     var limit by mutableStateOf<Int?>(null)
     var cameraChip by mutableStateOf<String?>(null)
     var warnChip by mutableStateOf<String?>(null)   // 0.2.45 앞쪽 방지턱·급커브·건널목
+    var junction by mutableStateOf<elvia.navi.routing.Junction?>(null)   // 0.2.46 복잡한 갈림길 큰 그림
     var floatAsk by mutableStateOf(false)           // 0.2.45 다른 앱 위 작은 안내창을 켤지 묻는 중
     var zoneChip by mutableStateOf<String?>(null)   // "어린이 보호구역" 등 (들어가 있는 동안)
     var cameraAlert by mutableStateOf(false)      // 안내 단계에 들어와 강조
@@ -103,4 +104,4 @@ class NaviState {
 }
 
 /** 경로 고르기 카드: 이름 · 걸리는 시간 · 거리(통행료) · 첫 경로와 비교 */
-data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false)
+data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "")

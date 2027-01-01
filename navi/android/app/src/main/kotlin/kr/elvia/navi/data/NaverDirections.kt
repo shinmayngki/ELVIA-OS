@@ -16,7 +16,7 @@ data class OnlineRoute(val route: Route, val traffic: List<Traffic>, val duratio
  * 네이버 클라우드 Maps Directions 5 (실시간 교통 길찾기, 대표 계정 월 6만 건 무료 — 콘솔에서 한도 55,000 설정됨).
  * 아껴 쓰기: 안내 시작·재탐색·다른 경로에서만 호출. 실패하면 null → 기기 안 경로 계산으로.
  */
-class NaverDirections(private val keys: ApiKeys) {
+class NaverDirections(private val keys: ApiKeys, /** 통행료 차종 1~6, 0 이면 보내지 않음(네이버 기본 = 1종) */ private val carType: () -> Int = { 0 }) {
     var lastError: String? = null; private set
     var calls = 0; private set
 
@@ -29,7 +29,8 @@ class NaverDirections(private val keys: ApiKeys) {
         if (!keys.hasNaver) { lastError = "키 없음"; return emptyList() }
         val j = runCatching {
             val w = via?.let { "&waypoints=${it.lon},${it.lat}" } ?: ""
-            val c = URL("https://maps.apigw.ntruss.com/map-direction/v1/driving?start=${from.lon},${from.lat}&goal=${to.lon},${to.lat}$w&option=${options.joinToString(":")}")
+            val car = carType().takeIf { it in 1..6 }?.let { "&cartype=$it" } ?: ""
+            val c = URL("https://maps.apigw.ntruss.com/map-direction/v1/driving?start=${from.lon},${from.lat}&goal=${to.lon},${to.lat}$w$car&option=${options.joinToString(":")}")
                 .openConnection() as HttpURLConnection
             c.connectTimeout = 4000; c.readTimeout = 6000
             c.setRequestProperty("x-ncp-apigw-api-key-id", keys.naverId); c.setRequestProperty("x-ncp-apigw-api-key", keys.naverSecret)
@@ -63,7 +64,7 @@ class NaverDirections(private val keys: ApiKeys) {
         val guides = r.optJSONArray("guide")
         val ins = ArrayList<Instruction>()
         val firstName = streets.firstOrNull { it.first == 0 }?.third ?: ""
-        var prevIdx = 0; var prevSign = 0; var prevStreet = firstName; var prevText = "출발"; var prevClock: Int? = null
+        var prevIdx = 0; var prevSign = 0; var prevStreet = firstName; var prevText = "출발"; var prevClock: Int? = null; var prevLevel: String? = null
         val gl = guides?.length() ?: 0
         for (i in 0 until gl) {
             val g = guides!!.getJSONObject(i)
@@ -71,11 +72,11 @@ class NaverDirections(private val keys: ApiKeys) {
             val text = g.optString("instructions"); val type = g.optInt("type")
             val distToHere = g.optInt("distance"); val durToHere = g.optInt("duration") / 1000
             // 앞 구간(이전 안내 지점 → 이번 지점)을 이전 안내로 닫음
-            ins += Instruction(prevSign, prevText, prevStreet, distToHere, durToHere, prevIdx, idx, clock = prevClock)
-            prevIdx = idx; prevSign = signOf(type, text); prevStreet = streetOf(text); prevText = text; prevClock = if (prevSign == 6) clockOf(type, text) else null
+            ins += Instruction(prevSign, prevText, prevStreet, distToHere, durToHere, prevIdx, idx, clock = prevClock, level = prevLevel)
+            prevIdx = idx; prevSign = signOf(type, text); prevStreet = streetOf(text); prevText = text; prevClock = if (prevSign == 6) clockOf(type, text) else null; prevLevel = levelOf(type, text)
         }
         // 마지막 구간 + 도착
-        if (prevSign != 4) ins += Instruction(prevSign, prevText, prevStreet, 0, 0, prevIdx, last, clock = prevClock)
+        if (prevSign != 4) ins += Instruction(prevSign, prevText, prevStreet, 0, 0, prevIdx, last, clock = prevClock, level = prevLevel)
         if (ins.lastOrNull()?.sign != 4) ins += Instruction(4, "도착", "", 0, 0, last, last)
         val summary = r.optJSONObject("summary")
         return OnlineRoute(Route(coords, ins, emptyList(), streets), traffic, (summary?.optLong("duration") ?: 0L).div(1000).toInt(),
@@ -96,6 +97,13 @@ class NaverDirections(private val keys: ApiKeys) {
                 "도착" in text || "목적지" in text -> 4
                 else -> 0
             }
+        }
+
+        /** 지하차도·고가도로로 들어가는지, 옆길로 가는지. 문구가 먼저, 문구에 없으면 안내 종류 번호로 */
+        fun levelOf(type: Int, text: String): String? {
+            val under = "지하차도" in text || "지하 차도" in text || "지하도로" in text; val over = "고가" in text
+            if (under != over) return (if (under) "u_" else "o_") + (if ("옆" in text) "side" else "in")
+            return when (type) { 55, 62, 71 -> "o_in"; 56, 64, 73 -> "u_in"; 63, 72 -> "o_side"; 65, 74 -> "u_side"; else -> null }
         }
 
         /**

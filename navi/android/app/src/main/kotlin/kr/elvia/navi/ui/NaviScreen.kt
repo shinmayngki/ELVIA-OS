@@ -148,6 +148,9 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
                 Text("켜기", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(t.at).clickable { actions.floatAnswer(true) }.padding(horizontal = 30.dp, vertical = 14.dp))
             }
         }
+        // 0.2.46 갈림길 큰 그림: 가로는 오른쪽 위(지도 버튼 왼쪽), 세로는 회전 카드 아래 오른쪽. 알림 줄이나 창이 떠 있으면 비켜 줌
+        val busyTop = covered || panelNow || st.routeOptions.isNotEmpty() || st.nearbyTitle.isNotBlank() || (!port && (st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk))
+        st.junction?.takeIf { st.guiding && !busyTop && (port || frame.width >= 950f) }?.let { JunctionCard(it, t, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 268.dp).size(214.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).size(236.dp)) }
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
@@ -330,6 +333,23 @@ fun TurnCard(st: NaviState, t: Palette, m: Modifier) {
 }
 
 /** 차선 안내 줄: 갈 차선은 강조색, 나머지는 흐리게 (OSM turn:lanes) */
+/** 0.2.46 갈림길 큰 그림: 실제 도로 모양 위에 갈 길을 화살표로. 들어가는 방향이 위 */
+@Composable
+fun JunctionCard(j: elvia.navi.routing.Junction, t: Palette, m: Modifier) {
+    val dark = t === Palette.Night; val road = Color(if (dark) 0xFF55677A else 0xFFB4C0CA); val casing = Color(if (dark) 0xFF2A3845 else 0xFF8896A3); val edge = Color.White; val go = Color(0xFF00A97F)   // 겹쳐도 얼룩지지 않게 불투명한 색
+    androidx.compose.foundation.Canvas(m.card(t, RoundedCornerShape(22.dp), solid = true).semantics { contentDescription = "갈림길 그림" }) {
+        val k = size.width / 2 / j.radius; val cx = size.width / 2; val cy = size.height * 0.6f
+        fun at(p: FloatArray) = androidx.compose.ui.geometry.Offset(cx + p[0] * k, cy + p[1] * k)
+        fun path(l: List<FloatArray>) = androidx.compose.ui.graphics.Path().apply { l.forEachIndexed { i, p -> val o = at(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
+        fun line(w: Float) = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        j.roads.forEach { drawPath(path(it.pts), casing, style = line((it.widthM + 2.5f) * k)) }; j.roads.forEach { drawPath(path(it.pts), road, style = line(it.widthM * k)) }
+        val (mine, dir) = j.arrow(62f); val p = path(mine); drawPath(p, edge, style = line(13f * k)); drawPath(p, go, style = line(9f * k))
+        val e = mine.last(); val (dx, dy) = dir
+        fun head(s: Float) = androidx.compose.ui.graphics.Path().apply { val a = at(floatArrayOf(e[0] + dx * s * 1.5f, e[1] + dy * s * 1.5f)); val b = at(floatArrayOf(e[0] - dy * s, e[1] + dx * s)); val c = at(floatArrayOf(e[0] + dy * s, e[1] - dx * s)); moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); close() }
+        drawPath(head(14f), edge); drawPath(head(11f), go)
+    }
+}
+
 @Composable
 fun LaneRow(lanes: List<elvia.navi.routing.Lane>, t: Palette) {
     fun glyph(d: String) = when (d) {
@@ -735,6 +755,7 @@ fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     Column(Modifier.weight(1f)) {
                         Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(c.detail, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(c.time, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -777,6 +798,7 @@ fun RouteOptionsPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier, w:
                 Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (i == 0) t.at else t.tx, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (c.time.isNotBlank()) Text(c.time, color = t.tx, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 Text(c.detail, color = t.sb, fontSize = 16.sp, maxLines = 2)
+                if (c.note.isNotBlank()) Text(c.note, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (c.compare.isNotBlank()) Text(c.compare, color = if (i == 0) t.at else t.tx, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(t.sb.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp))
             }
@@ -815,10 +837,13 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.ch).border(1.dp, t.sb.copy(alpha = 0.18f), RoundedCornerShape(18.dp)).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
             }
-            @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            @Composable fun Choice(label: String, key: String, opts: List<Pair<String, String>>, wrap: Boolean = false) {   // wrap: 옆으로 밀지 않고 여러 줄로 모두 보임
                 val cur = a.settingValue(key)
                 Text(label, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @Composable fun Line(c: @Composable () -> Unit) = if (wrap) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { c() }
+                    else Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { c() }
+                Line {
                     opts.forEach { (v, name) -> val on = v == cur
                         Text(name, color = if (on) t.p else t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) t.a else t.ch).border(1.5.dp, if (on) t.a else t.sb.copy(alpha = 0.45f), RoundedCornerShape(50)).clickable { a.setting(key, v) }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -974,6 +999,22 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
                     Toggle("교통 상황에 따른 실시간 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
                     Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
+                }
+                Group("갈림길과 요금소") {
+                    Toggle("복잡한 갈림길 큰 그림", "junctionView", "나란히 갈라지는 길이나 회전교차로 앞에서 실제 도로 모양을 크게 보여 줘요")
+                    Toggle("요금소 안내", "tollGuide")
+                }
+                Group("하이패스와 내 차 통행료") {
+                    Seg("하이패스 단말기", "hipass", listOf("any" to "정하지 않음", "yes" to "있음", "no" to "없음"), "있음: 하이패스 차로로 안내. 없음: 일반 차로로 안내하고 하이패스 전용 요금소를 피해요")
+                    Choice("내 차 종류 (통행료 차종)", "carType", elvia.navi.guidance.TollCar.kinds, wrap = true)
+                    Text(if (!st.hasKeys) "경로마다 차종에 맞는 통행료를 보려면 네이버 지도 키가 필요해요. 지금은 키가 없어요" else "고른 차종에 맞는 통행료를 경로 카드에 보여 줘요. 등록하지 않으면 1종 요금이에요", color = t.sb, fontSize = 15.sp)
+                    Toggle("전기차·수소차", "carEco", "하이패스 단말기가 ‘있음’이면 전기·수소차 할인을 어림해 보여 줘요. 실제 할인은 단말기에 할인 코드를 등록해야 받아요")
+                }
+                Group("이전에 간 길") {
+                    Toggle("지나간 길 기억", "keepTrips", "도착할 때까지 달린 길을 이 기기에만 저장해, 같은 곳에 갈 때 ‘이전에 간 길’을 고를 수 있어요. 최근 40번까지")
+                    val n = a.settingValue("tripCount").toIntOrNull() ?: 0
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("저장된 길 ${n}개", color = t.sb, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (n > 0) Text("모두 지우기", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).border(1.5.dp, t.a, RoundedCornerShape(12.dp)).clickable { a.setting("tripClear", "1") }.padding(horizontal = 18.dp, vertical = 12.dp)) }
                 }
               }
               else -> {

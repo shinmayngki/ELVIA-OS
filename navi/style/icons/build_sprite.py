@@ -18,7 +18,7 @@ LABEL = {"poi-fuel": "주유소", "poi-charging": "충전소", "poi-parking": "�
          "poi-shop": "편의점·상점", "poi-bank": "은행", "poi-lodging": "숙박", "poi-school": "학교",
          "poi-police": "경찰", "poi-toilet": "화장실", "poi-attraction": "명소", "cam-speed": "과속카메라",
          "cam-signal": "신호단속", "cam-other": "기타단속", "shield-mw-2": "고속도로", "shield-mw-3": "고속도로(3자리)",
-         "shield-nr-2": "국도", "shield-nr-3": "국도(3자리)", }
+         "shield-nr-2": "국도", "shield-nr-3": "국도(3자리)", "oneway": "일방통행", "pin-dest": "목적지", "pin-via": "들를 곳"}
 RASTER = {  # 이름: (표시 라벨, 1x 크기px) — 원본은 icons/raster/*.png
     "car-sedan": ("내 차: 세단", 72), "car-suv": ("내 차: SUV", 72), "car-mpv": ("내 차: 승합차", 76),
     "car-sports": ("내 차: 스포츠카", 72), "car-arrow-glow": ("화살표: 원형 글로우", 64),

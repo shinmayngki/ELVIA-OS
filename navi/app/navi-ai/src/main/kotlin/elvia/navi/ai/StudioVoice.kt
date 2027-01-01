@@ -29,6 +29,9 @@ object StudioVoice {
     private val WARN = mapOf("과속방지턱이 있습니다" to "w_bump", "철길 건널목이 있습니다" to "w_rail", "왼쪽 급커브에 주의하세요" to "w_curvel", "오른쪽 급커브에 주의하세요" to "w_curver", "사고 다발 구간입니다" to "w_acc",
         "결빙 주의 구간입니다" to "w_ice", "안개 주의 구간입니다" to "w_fog", "낙석 주의 구간입니다" to "w_rock", "급경사 구간입니다" to "w_steep", "야생동물 주의 구간입니다" to "w_animal")
 
+    /** 0.2.46 지하차도·고가도로 */
+    private val LEVEL = mapOf("지하차도로 진입" to "u_in", "지하차도 옆길" to "u_side", "고가도로로 진입" to "o_in", "고가도로 옆길" to "o_side")
+
     /** 있는 조각 전부 */
     val ids: Set<String> = buildSet {
         add("h0"); for (m in 50..950 step 50) add("h$m"); for (m in 1000..2000 step 100) add("h$m"); for (k in 3..10) add("h${k}000")
@@ -36,7 +39,7 @@ object StudioVoice {
         for (k in KIND.values) { add("c_$k"); add("cs_$k") }
         for (n in 10..120 step 10) add("l$n"); for (n in 1..30) add("k$n"); for (n in 30..130 step 5) add("v$n"); for (n in 3..20) add("m$n")
         addAll(ZONES.values); FIXED.values.forEach { addAll(it) }
-        addAll(listOf("slow", "sec_in", "sec_over", "sec_out", "start_live", "pre", "pre2", "faster", "via_on", "via_chg", "via_no", "route_chg", "r_rest", "r_shelter", "lnL", "lnR", "lnC")); for (n in 1..8) add("ln$n"); for (n in 1..6) add("ln$n${n + 1}"); addAll(WARN.values)
+        addAll(listOf("slow", "sec_in", "sec_over", "sec_out", "start_live", "pre", "pre2", "faster", "via_on", "via_chg", "via_no", "route_chg", "r_rest", "r_shelter", "lnL", "lnR", "lnC", "w_toll", "w_hpg", "tg_hp", "tg_no")); addAll(LEVEL.values); for (n in 1..8) add("ln$n"); for (n in 1..6) add("ln$n${n + 1}"); addAll(WARN.values)
     }
 
     private fun metres(s: String): Int? = Regex("([\\d.]+)(미터|킬로미터)").find(s)?.let { m -> m.groupValues[1].toDoubleOrNull()?.let { Math.round(if (m.groupValues[2] == "미터") it else it * 1000).toInt() } }
@@ -49,10 +52,15 @@ object StudioVoice {
             val (head, street, act, then) = m.destructured
             return Plan(listOfNotNull(if (head == "잠시 후") "h0" else "h${metres(head)}", "a_${ACT[act]}", then.takeIf { it.isNotEmpty() }?.let { "t_${ACT[it]}" }), street.isNotBlank())
         }
+        Regex("^(잠시 후|[\\d.]+(?:미터|킬로미터) 앞에서) (${LEVEL.keys.joinToString("|")})입니다\\.(?: 이어서 ($acts)입니다\\.)?$").matchEntire(s)?.let { m -> val (head, what, then) = m.destructured
+            return Plan(listOfNotNull(if (head == "잠시 후") "h0" else "h${metres(head)}", LEVEL[what], then.takeIf { it.isNotEmpty() }?.let { "t_${ACT[it]}" })) }
         // 0.2.45 차로와 주의 구간
         Regex("^(?:(\\d), )?(\\d|왼쪽 |오른쪽 |가운데 )차로로 주행하세요\\.$").matchEntire(s)?.let { m -> val (a, b) = m.destructured
             return Plan(listOf("ln" + a + when (b) { "왼쪽 " -> "L"; "오른쪽 " -> "R"; "가운데 " -> "C"; else -> b })) }
         Regex("^(\\d+)미터 앞 (.+)\\.$").matchEntire(s)?.let { m -> WARN[m.groupValues[2]]?.let { return Plan(listOf("h${m.groupValues[1]}", it)) } }
+        // 0.2.46 요금소
+        Regex("^(\\d+(?:미터|킬로미터)) 앞 (하이패스 전용 )?요금소가 있습니다\\.(?: (하이패스|일반) 차로를 이용하세요\\.)?$").matchEntire(s)?.let { m -> val (d, only, lane) = m.destructured
+            return Plan(listOfNotNull("h${metres(d)}", if (only.isEmpty()) "w_toll" else "w_hpg", when (lane) { "하이패스" -> "tg_hp"; "일반" -> "tg_no"; else -> null })) }
         CAM.matchEntire(s)?.let { m ->
             val (d, school, kind, limit, slow) = m.destructured
             return Plan(listOfNotNull("h$d", (if (school.isEmpty()) "c_" else "cs_") + (KIND[kind] ?: return null), limit.takeIf { it.isNotEmpty() }?.let { "l$it" }, "slow".takeIf { slow.isNotEmpty() }))
