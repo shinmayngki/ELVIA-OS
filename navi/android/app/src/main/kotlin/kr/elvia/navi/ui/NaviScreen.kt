@@ -62,35 +62,35 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         // 0.2.12: 세로 화면은 기준 폭 720dp 로 키우고(전에는 가로 기준 1280dp 로 줄여 글자가 아주 작았음), 아래 줄을 위아래로 쌓는다
         val port = LocalPortrait.current
         // 0.2.49 화면 구성: 단계마다 필요한 것만. 가로는 왼쪽에 긴 창(검색·경로 비교)과 왼쪽 아래 카드(장소 확인),
-        //        안내 중에는 왼쪽 위 회전 카드 · 오른쪽 위 속도 · 오른쪽 끝 정체 막대 · 왼쪽 아래 마이크와 둥근 버튼 · 맨 아래 긴 막대
+        //        안내 중에는 왼쪽 위 회전 카드와 그 아래 속도 · 오른쪽 끝 정체 막대 · 왼쪽 아래 마이크와 둥근 버튼 · 맨 아래 긴 막대
         val search = st.panelOpen || st.searching; val pv = st.preview.isNotBlank() && !st.guiding && !search && !st.mapPick; val pick = st.mapPick && !search
         val spot = st.place?.takeIf { !search && !pv && !st.guiding && !st.mapPick }; val flow = search || pv || spot != null || pick
         val list = (st.routeOptions.isNotEmpty() || st.nearbyTitle.isNotBlank()) && !flow && st.voice != 1     // 경로 선택·주변 찾기
         val was = remember { booleanArrayOf(false) }; was[0] = flow && (was[0] || st.speed >= 5); val drive = was[0]   // 고르는 동안 달리고 있으면 속도를 계속 보여 줌
         val pw = panelW(frame.width)                                            // 왼쪽(안내 중에는 오른쪽) 긴 창의 폭
         val dock = !port && (list || (search && st.guiding))                    // 오른쪽에 붙는 창: 왼쪽 회전 카드를 가리지 않게
-        val barB = if (port) 20f else 0f; val barTop = (if (port) BAR_PH else BAR_H) + barB; val rowY = -(barTop + 12f); val micY = rowY - 68f
-        val rightX = if (dock) pw + 24f else if (st.guiding) 42f else 20f       // 오른쪽 위 속도 표시의 자리 (정체 막대나 창의 왼쪽)
+        val barB = if (port) 20f else 0f; val barTop = (if (port) BAR_PH else BAR_H) + barB; val rowY = -(barTop + 12f); val flatMic = !port && frame.height < 600f; val micY = if (flatMic) rowY else rowY - 68f   // 낮은 화면: 마이크를 둥근 버튼 줄 끝에 (위의 속도 표시와 만나지 않게)
         val low = frame.height < (if (port) 1060f else 600f)                    // 낮은 화면: 속도 표시를 가로로 눕힘
-        val sideR = rightX + if (low) 212f else 112f                                               // 속도 표시까지 뺀 오른쪽 여백
+        val sideR = if (dock) pw + 24f else if (st.guiding) 42f else 20f        // 오른쪽 여백 (정체 막대나 오른쪽 창의 왼쪽)
         val sheetH = if (pv && port) ROUTE_SHEET_PH else if (spot != null || pick) CARD_SHEET_H else 0f; val headH = if (st.previewVia.isBlank()) HEAD_H else HEAD_VIA_H
         val turnMax = if (port) 352f else (frame.width - 24f - sideR - if (dock) 12f else 312f).coerceIn(300f, 560f)
         val alertNow = st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk
 
-        // 왼쪽 위: 회전 카드
-        // 그 아래에 단속카메라·보호구역 표시 (차선 줄이 생겨 카드가 길어지면 함께 내려감). 오른쪽 위 카드들과 만나지 않음
+        // 왼쪽 위: 회전 카드, 바로 아래 속도·제한속도와 그 옆 단속카메라·보호구역 (차선 줄이 생겨 카드가 길어지면 함께 내려감).
+        // 안내 전에는 속도가 맨 왼쪽 위(긴 창이 열려 있으면 그 오른쪽), 그 아래 단속카메라·보호구역. 경로가 없어도 늘 안전운전 모드
+        val showSpeed = st.guiding || (st.gpsFix || st.cameraChip != null) && (!flow || drive); val besidePanel = !port && !st.guiding && (search || pv)
         if (st.guiding) Column(Modifier.offset(12.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TurnCard(st, t, Modifier.widthIn(max = turnMax.dp))
-            if (port) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } }
-        // 오른쪽 위: 속도·제한속도 (안내 전에는 그 아래 단속카메라·보호구역). 안내 전에는 경로가 없어도 늘 안전운전 모드
-        if (if (st.guiding) !(port && pick) else (st.gpsFix || st.cameraChip != null) && (!flow || drive))
-            Column(Modifier.align(Alignment.TopEnd).offset((-rightX).dp, (if (pv && port) headH + 24f else 12f).dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpeedCard(st, t, Modifier, low); if (!st.guiding) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeedCard(st, t, Modifier, if (port) low else frame.height < 680f)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) } }
+        } else if (showSpeed) Column(Modifier.offset((if (besidePanel) pw + 24f else 12f).dp, (if (pv && port) headH + 24f else 12f).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SpeedCard(st, t, Modifier, low); CameraChip(st, t, actions, Modifier); ZoneChip(st, t, Modifier) }
         // 오른쪽 끝: 경로 정체 막대
         if (st.guiding && !st.arrived && !dock && !(port && (search || list || pick))) TrafficBar(st, t, Modifier.align(Alignment.TopEnd).offset((-12).dp, 20.dp).size(18.dp, (frame.height - barTop - 40f).dp))
 
         // 알림 줄: 가로는 회전 카드(또는 긴 창) 오른쪽, 세로는 가운데
-        val noteX = if (st.guiding) 596f else pw + 36f; val covered = (st.guiding && (search || dock)) || (port && search)
+        val noteX = if (st.guiding) 596f else if (besidePanel && showSpeed) pw + if (low) 234f else 134f else pw + 36f; val covered = (st.guiding && (search || dock)) || (port && search)
         val noteY = if (!port) 12f else if (st.guiding) 500f else if (pv) headH + 24f else 20f
         val noteAt = if (!port && (st.guiding || flow)) Modifier.offset(noteX.dp, noteY.dp) else Modifier.align(Alignment.TopCenter).offset(y = noteY.dp)
         @Composable fun Note(icon: ImageVector, tint: Color, text: String) = Row(noteAt.card(t, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -128,14 +128,14 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         cam?.let { CctvCard(it, t, actions, sideAt.width(sideW.dp)) }
         val sideFree = st.guiding && !flow && !list && !alertNow && offer == null && cam == null && (port || frame.width >= 950f)
         val junc = st.junction?.takeIf { sideFree }; val topR = Modifier.align(Alignment.TopEnd)
-        junc?.let { JunctionCard(it, t, if (port) topR.offset((-rightX).dp, 320.dp).size(214.dp) else topR.offset((-sideR).dp, 12.dp).size(236.dp)) }
-        if (junc == null && sideFree && st.stops.isNotEmpty()) RoadStopsCard(st, t, actions, if (port && st.hasIts) 3 else 4, if (port) topR.offset((-rightX).dp, 320.dp).width(270.dp) else topR.offset((-sideR).dp, 12.dp).width(290.dp))
+        junc?.let { JunctionCard(it, t, if (port) topR.offset((-sideR).dp, 364.dp).size(214.dp) else topR.offset((-sideR).dp, 12.dp).size(236.dp)) }
+        if (junc == null && sideFree && st.stops.isNotEmpty()) RoadStopsCard(st, t, actions, if (port && st.hasIts) 3 else 4, if (port) topR.offset((-sideR).dp, 364.dp).width(270.dp) else topR.offset((-sideR).dp, 12.dp).width(290.dp))
 
         // 맨 아래: 긴 막대
         if (!(port && (search || pick)) && (st.guiding || !flow)) BottomBar(st, t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, (-barB).dp).width((frame.width - 24f - if (dock) pw + 12f else 0f).dp))
         // 왼쪽 아래: 마이크와 둥근 버튼 (세로에서 경로 선택·주변 찾기 창이 뜨면 자리를 내줌)
         val tools = if (st.guiding) !(port && (search || list)) && !pick else !flow && !(port && list)
-        if (tools) { MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, micY.dp)); ToolRow(t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, rowY.dp)) }
+        if (tools) { MicButton(st, t, actions, Modifier.align(Alignment.BottomStart).offset((if (flatMic) 210f else 12f).dp, micY.dp)); ToolRow(t, actions, Modifier.align(Alignment.BottomStart).offset(12.dp, rowY.dp)) }
         // 오른쪽 아래: 지도를 손으로 움직였을 때만 확대·축소와 현위치
         if (!dock && !st.menu && !(port && (search || list)) && (if (flow) !search else !st.following)) Column(Modifier.align(Alignment.BottomEnd).offset((-(if (st.guiding) 42f else 20f)).dp, -(if (flow && !st.guiding) (if (port) sheetH + 36f else 24f) else if (pick && port) sheetH + 36f else barTop + 16f).dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { if (!pv) ZoomPill(t, actions); if (spot == null) LocateButton(st, t, actions, Modifier) }
@@ -155,7 +155,7 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         Fade(st.nearbyTitle.isNotBlank() && list, listAt) { NearbyPanel(st, t, actions, listM) }
         Fade(st.routeOptions.isNotEmpty() && list, listAt) { RouteOptionsPanel(st, t, actions, listM) }
         // 대화 창: 마이크 오른쪽. 창이 떠 있으면 그 오른쪽(세로는 위)
-        val bub = if (tools) 96f to micY else if (port) 12f to -(if (search) 16f else if (list) 560f else sheetH + 36f) else (if (st.guiding) 12f else pw + 28f) to -(if (st.guiding) barTop + sheetH + 24f else 16f)
+        val bub = if (tools) (if (flatMic) 294f else 96f) to micY else if (port) 12f to -(if (search) 16f else if (list) 560f else sheetH + 36f) else (if (st.guiding) 12f else pw + 28f) to -(if (st.guiding) barTop + sheetH + 24f else 16f)
         Fade(st.voice != 0, Modifier.align(Alignment.BottomStart).offset(bub.first.dp, bub.second.dp)) { VoiceBubble(st, t, actions, Modifier) }
         // 설정·키·지도 받기 창은 버튼·마이크보다 위에(덮개 밖에 버튼이 떠서 눌리지 않게)
         Fade(st.showSettings, Modifier.fillMaxSize()) { SettingsPanel(st, t, actions) }

@@ -117,15 +117,15 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                 s.addSource(GeoJsonSource("car", org.maplibre.android.style.sources.GeoJsonOptions().withSynchronousUpdate(true)))   // 지도와 같은 장면에 그려지게
                 val w = org.maplibre.android.style.expressions.Expression.interpolate(
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
-                    org.maplibre.android.style.expressions.Expression.stop(12, 5f), org.maplibre.android.style.expressions.Expression.stop(18, 18f))
+                    org.maplibre.android.style.expressions.Expression.stop(12, 7f), org.maplibre.android.style.expressions.Expression.stop(18, 18f))
                 val wc = org.maplibre.android.style.expressions.Expression.interpolate(
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
-                    org.maplibre.android.style.expressions.Expression.stop(12, 8f), org.maplibre.android.style.expressions.Expression.stop(18, 26f))
+                    org.maplibre.android.style.expressions.Expression.stop(12, 11f), org.maplibre.android.style.expressions.Expression.stop(18, 26f))
                 fun add(l: Layer) { val under = listOf("store-more", "road-name").firstOrNull { s.getLayer(it) != null }; if (under != null) s.addLayerBelow(l, under) else s.addLayer(l) }
                 // 0.2.49 경로 비교에서 고르지 않은 경로들
                 s.addSource(GeoJsonSource("choices"))
-                add(LineLayer("choices-case", "choices").withProperties(lineColor("#5C6B7A"), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
-                add(LineLayer("choices", "choices").withProperties(lineColor("#A9B7C6"), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                add(LineLayer("choices-case", "choices").withProperties(lineColor("#55606D"), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+                add(LineLayer("choices", "choices").withProperties(lineColor("#8793A1"), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 s.addSource(GeoJsonSource("route-alt")); add(LineLayer("route-alt", "route-alt").withProperties(lineColor("#8FA3FF"), org.maplibre.android.style.layers.PropertyFactory.lineOpacity(0.85f), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))); alt?.let { setAlt(it) }   // 0.2.48 더 빠른 길
                 add(LineLayer("route-done", "route-done").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-done-far", "route-done-far").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
@@ -139,8 +139,8 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     lineColor(org.maplibre.android.style.expressions.Expression.match(get("c"), org.maplibre.android.style.expressions.Expression.literal("#19D195"),
                         org.maplibre.android.style.expressions.Expression.stop(2, "#F59E0B"), org.maplibre.android.style.expressions.Expression.stop(3, "#E5484D")))))
                 // 0.2.49 경로 방향 표시 · 단지 안 점선 · 회전할 곳의 화살표
-                runCatching { s.addImage("chev", chev()); s.addImage("turn-tip", turnTip()) }
-                s.addSource(GeoJsonSource("dir")); s.addLayer(SymbolLayer("dir", "dir").withProperties(iconImage("chev"), symbolPlacement(Property.SYMBOL_PLACEMENT_LINE), symbolSpacing(90f), iconAllowOverlap(true), iconIgnorePlacement(true), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP)))
+                runCatching { s.addImage("chev", art.chev()); s.addImage("turn-tip", art.turnTip()); s.addImage("pin-go", art.pin("출발", 0xFF14A56F.toInt())); s.addImage("pin-end", art.pin("도착", 0xFFE5484D.toInt())) }
+                s.addSource(GeoJsonSource("dir")); s.addLayer(SymbolLayer("dir", "dir").withProperties(iconImage("chev"), symbolPlacement(Property.SYMBOL_PLACEMENT_LINE), symbolSpacing(48f), iconAllowOverlap(true), iconIgnorePlacement(true), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP)))
                 s.addSource(GeoJsonSource("link")); add(LineLayer("link", "link").withProperties(lineColor("#2F7BFF"), lineWidth(5f), lineDasharray(arrayOf(1.2f, 1.1f)), lineJoin(Property.LINE_JOIN_ROUND)))
                 fun tw(a: Float, b: Float) = org.maplibre.android.style.expressions.Expression.interpolate(org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
                     org.maplibre.android.style.expressions.Expression.stop(14, a), org.maplibre.android.style.expressions.Expression.stop(18, b))
@@ -213,7 +213,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
         s.getSourceAs<GeoJsonSource>("route-done")?.let { if (done.size >= 2) it.setGeoJson(ls(done)) else it.setGeoJson(empty) }
         s.getSourceAs<GeoJsonSource>("route")?.let { if (todo.size >= 2) it.setGeoJson(ls(todo)) else it.setGeoJson(empty) }
         val (via, dest) = if (todo.size >= 2) ends(todo.last()) else (null to null)
-        s.getSourceAs<GeoJsonSource>("ends")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(listOfNotNull(via?.let { it to "pin-via" }, dest?.let { it to "pin-dest" }).map { (p, i) ->
+        s.getSourceAs<GeoJsonSource>("ends")?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(listOfNotNull(via?.let { it to "pin-via" }, dest?.let { it to if (named) "pin-end" else "pin-dest" }).map { (p, i) ->
             Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply { addStringProperty("i", i) } }))
         if (markedFor != dest) { markedFor = null; s.getSourceAs<GeoJsonSource>("dest-building")?.setGeoJson(empty) }
     }
@@ -224,13 +224,15 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     private fun lineOf(l: List<LatLon>) = Feature.fromGeometry(LineString.fromLngLats(l.map { Point.fromLngLat(it.lon, it.lat) }))
     private fun src(id: String, f: List<Feature>) { style?.getSourceAs<GeoJsonSource>(id)?.setGeoJson(org.maplibre.geojson.FeatureCollection.fromFeatures(f)) }
     private var choiceN = 0
+    /** 경로 비교 중: 도착 핀에 '도착' 글자를 씀 ([setRoute] 전에 정함) */
+    var named = false
     /** 고를 수 있는 경로를 한꺼번에: 고른 것([sel])은 진짜 경로선(정체 색)으로 따로 그려지므로 나머지만 회색으로. 시간 말풍선은 모두 */
-    fun setChoices(routes: List<List<LatLon>>, sel: Int, labels: List<String>) {
+    fun setChoices(routes: List<List<LatLon>>, sel: Int, labels: List<Pair<String, String>>) {
         val s = style ?: return; choiceN = routes.size; if (routes.isEmpty()) src("start", emptyList())
         src("choices", routes.withIndex().filter { it.index != sel && it.value.size >= 2 }.map { (i, l) -> lineOf(l).apply { addNumberProperty("n", i) } })
         src("dir", routes.getOrNull(sel)?.takeIf { it.size >= 2 }?.let { listOf(lineOf(it)) } ?: emptyList())
-        val at = if (routes.size < 2) routes.map { null } else elvia.navi.guidance.RouteView.bubbles(routes)
-        src("bubbles", at.withIndex().mapNotNull { (i, p) -> if (p == null) null else { runCatching { s.addImage("bub-$i", bubble(labels.getOrElse(i) { "" }, i == sel)) }
+        val at = elvia.navi.guidance.RouteView.bubbles(routes, sel)
+        src("bubbles", at.withIndex().mapNotNull { (i, p) -> if (p == null) null else { runCatching { s.addImage("bub-$i", labels[i].let { art.bubble(it.first, it.second, i == sel) }) }
             Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply { addStringProperty("i", "bub-$i"); addNumberProperty("n", i); addNumberProperty("k", if (i == sel) 9 else 0) } } })
     }
     private fun choiceAt(m: MapLibreMap, p: LatLng): Int { if (choiceN < 2) return -1
@@ -244,32 +246,11 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
     /** 핀 하나만 (장소 확인). null 이면 지움 */
     fun setPin(p: LatLon?) = src("ends", if (p == null) emptyList() else listOf(Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply { addStringProperty("i", "pin-dest") }))
     /** 경로 비교: 목적지 핀은 그대로 두고 '출발' 핀을 더함 */
-    fun startPin(p: LatLon) { val s = style ?: return; runCatching { s.addImage("pin-go", goPin()) }; src("start", listOf(Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)))) }
-    private fun goPin(): android.graphics.Bitmap { val dp = ctx.resources.displayMetrics.density; val b = bmp((52 * dp).toInt(), (46 * dp).toInt()); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; textSize = 15 * dp }
-        val path = android.graphics.Path().apply { addRoundRect(3 * dp, 3 * dp, 49 * dp, 33 * dp, 15 * dp, 15 * dp, android.graphics.Path.Direction.CW); moveTo(19 * dp, 32 * dp); lineTo(26 * dp, 43 * dp); lineTo(33 * dp, 32 * dp); close() }
-        p.color = android.graphics.Color.WHITE; p.style = android.graphics.Paint.Style.FILL_AND_STROKE; p.strokeWidth = 3 * dp; p.strokeJoin = android.graphics.Paint.Join.ROUND; c.drawPath(path, p); p.style = android.graphics.Paint.Style.FILL; p.color = 0xFF14A56F.toInt(); c.drawPath(path, p)
-        p.color = android.graphics.Color.WHITE; c.drawText("출발", 26 * dp - p.measureText("출발") / 2, 18 * dp - (p.ascent() + p.descent()) / 2, p); return b }
+    fun startPin(p: LatLon) { src("start", listOf(Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)))) }
     /** 화면 한가운데(아래로 비운 곳 빼고)의 좌표 */
     fun center(): LatLon? = map?.projection?.fromScreenLocation(android.graphics.PointF(view.width / 2f, (view.height - bottomGap()) / 2f))?.let { LatLon(it.latitude, it.longitude) }
 
-    private fun bmp(w: Int, h: Int) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).apply { density = ctx.resources.displayMetrics.densityDpi }
-    private fun bubble(text: String, on: Boolean): android.graphics.Bitmap {
-        val dp = ctx.resources.displayMetrics.density; val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 18 * dp; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        val tw = p.measureText(text); val w = tw + 28 * dp; val h = 38 * dp; val b = bmp((w + 8 * dp).toInt(), (h + 14 * dp).toInt()); val c = android.graphics.Canvas(b); val x = 4 * dp; val y = 2 * dp
-        val path = android.graphics.Path().apply { addRoundRect(x, y, x + w, y + h, h / 2, h / 2, android.graphics.Path.Direction.CW); val m = x + w / 2; moveTo(m - 7 * dp, y + h - dp); lineTo(m, y + h + 9 * dp); lineTo(m + 7 * dp, y + h - dp); close() }
-        p.color = 0x38000000; c.save(); c.translate(0f, 1.5f * dp); c.drawPath(path, p); c.restore()
-        p.color = if (on) 0xFF077250.toInt() else android.graphics.Color.WHITE; c.drawPath(path, p)
-        p.color = if (on) android.graphics.Color.WHITE else 0xFF14202B.toInt(); c.drawText(text, x + (w - tw) / 2, y + h / 2 - (p.ascent() + p.descent()) / 2, p)
-        return b
-    }
-    /** 경로 위 진행 방향 표시. 선을 따라 놓이는 그림은 오른쪽이 앞 */
-    private fun chev(): android.graphics.Bitmap { val dp = ctx.resources.displayMetrics.density; val b = bmp((12 * dp).toInt(), (12 * dp).toInt()); val c = android.graphics.Canvas(b)
-        c.drawPath(android.graphics.Path().apply { moveTo(4 * dp, 2.5f * dp); lineTo(8 * dp, 6 * dp); lineTo(4 * dp, 9.5f * dp) }, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2 * dp; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND; color = android.graphics.Color.WHITE }); return b }
-    /** 회전 화살촉 (위쪽이 진행 방향) */
-    private fun turnTip(): android.graphics.Bitmap { val dp = ctx.resources.displayMetrics.density; val n = 44 * dp; val b = bmp(n.toInt(), n.toInt()); val c = android.graphics.Canvas(b)
-        val path = android.graphics.Path().apply { moveTo(n / 2, 5 * dp); lineTo(n / 2 + 15 * dp, 25 * dp); lineTo(n / 2 - 15 * dp, 25 * dp); close() }
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = android.graphics.Paint.Join.ROUND; style = android.graphics.Paint.Style.FILL_AND_STROKE; strokeWidth = 5 * dp; color = 0xFF1B2733.toInt() }
-        c.drawPath(path, p); p.strokeWidth = 1.5f * dp; p.color = android.graphics.Color.WHITE; c.drawPath(path, p); return b }
+    private val art get() = MapArt(ctx.resources.displayMetrics.density, ctx.resources.displayMetrics.densityDpi)
 
     private var alt: List<LatLon>? = null
     /** 0.2.48 물어보는 중인 더 빠른 길 (빈 목록이면 지움) */

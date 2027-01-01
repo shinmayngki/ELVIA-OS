@@ -53,4 +53,10 @@ class RouteViewTest {
     @Test fun barParts() {
         val b = RouteView.bar(1000.0, listOf(Jam(0.0, 200.0, 1), Jam(200.0, 201.0, 3), Jam(900.0, 1200.0, 2))); assertEquals(2, b.size); assertTrue(b[0].to - b[0].from > 0.01f); assertEquals(1f, b[1].to); assertTrue(RouteView.bar(0.0, emptyList()).isEmpty())
     }
+    /** 대부분 겹치는 두 길: 회색 경로의 시간은 그 경로만 지나는 곳에 놓여야 어느 길인지 알 수 있음 */
+    @Test fun bubbleOnOwnPart() {
+        val a = (0..40).map { LatLon(37.50 + it * 0.002, 127.0) }; val b = a.mapIndexed { i, p -> if (i in 5..14) LatLon(p.lat, 127.0 + 0.004 * minOf(i - 4, 15 - i, 3)) else p }
+        for (sel in 0..1) { val at = RouteView.bubbles(listOf(a, b), sel); val p = at[1 - sel]!!
+            val near = (if (sel == 0) a else b).minOf { Route.dist(it, p) }; assertTrue(near > 300, "$sel $near"); assertTrue(Route.dist(at[0]!!, at[1]!!) > 1500, "${Route.dist(at[0]!!, at[1]!!)}") }
+    }
 }

@@ -39,24 +39,23 @@ object RouteView {
     }
 
     /** 경로마다 시간 말풍선을 놓을 곳: 다른 경로와 가장 많이 떨어진 지점, 말풍선끼리도 떨어지게 */
-    fun bubbles(routes: List<List<LatLon>>): List<LatLon?> {
-        val thin = routes.map { l -> if (l.size < 2) l else { val k = (l.size / 60).coerceAtLeast(1); l.filterIndexed { i, _ -> i % k == 0 } + l.last() } }
+    fun bubbles(routes: List<List<LatLon>>, sel: Int = 0): List<LatLon?> {
+        val thin = routes.map { l -> if (l.size < 2) l else { val k = (l.size / 120).coerceAtLeast(1); l.filterIndexed { i, _ -> i % k == 0 } + l.last() } }
         val all = thin.flatten(); if (all.isEmpty()) return routes.map { null }
         val lat0 = all.first().lat; val kx = 111_320.0 * cos(Math.toRadians(lat0)); val ky = 111_320.0
         val span = hypot((all.maxOf { it.lon } - all.minOf { it.lon }) * kx, (all.maxOf { it.lat } - all.minOf { it.lat }) * ky).coerceAtLeast(1.0)
         fun d(a: LatLon, b: LatLon) = hypot((a.lon - b.lon) * kx, (a.lat - b.lat) * ky)
         fun off(p: LatLon, l: List<LatLon>): Double = (1 until l.size).minOfOrNull { i -> val a = l[i - 1]; val b = l[i]; val bx = (b.lon - a.lon) * kx; val by = (b.lat - a.lat) * ky; val px = (p.lon - a.lon) * kx; val py = (p.lat - a.lat) * ky
             val q = bx * bx + by * by; val t = if (q > 0) ((px * bx + py * by) / q).coerceIn(0.0, 1.0) else 0.0; hypot(px - bx * t, py - by * t) } ?: Double.MAX_VALUE
-        val put = ArrayList<LatLon?>()
-        for ((k, l) in thin.withIndex()) {
-            if (l.size < 2) { put += null; continue }
+        val put = arrayOfNulls<LatLon>(routes.size); val taken = ArrayList<LatLon>(); thin.filter { it.size >= 2 }.forEach { taken += it.first(); taken += it.last() }   // 양 끝은 핀 자리
+        // 고르지 않은 경로 먼저: 반드시 그 경로만 지나는 곳에. 고른 경로는 색이 있으니 마지막에 남은 넓은 자리로
+        for (k in thin.indices.sortedBy { it == sel }) { val l = thin[k]; if (l.size < 2) continue
             val others = thin.filterIndexed { j, o -> j != k && o.size >= 2 }
-            val cand = (1..19).map { l[(l.size - 1) * it / 20] }   // 양 끝은 핀 자리
-            put += cand.withIndex().maxByOrNull { (i, p) ->
-                val a = (others.minOfOrNull { off(p, it) } ?: 0.0).coerceAtMost(span * 0.15) / span
-                val b = (put.filterNotNull().minOfOrNull { d(p, it) } ?: span).coerceAtMost(span * 0.25) / span
-                a * 2 + b * 1.5 - abs(i - 9) * 0.002 }?.value }
-        return put
+            val cand = (2..38).map { l[(l.size - 1) * it / 40] }; val away = cand.map { p -> others.minOfOrNull { off(p, it) } ?: 0.0 }; val most = away.max()
+            put[k] = cand.indices.filter { k == sel || away[it] >= most * 0.6 }.maxByOrNull { i ->
+                away[i].coerceAtMost(span * 0.15) / span + (taken.minOfOrNull { d(cand[i], it) } ?: span).coerceAtMost(span * 0.3) / span * 2 - abs(i - 18) * 0.001 }?.let { cand[it] }
+            put[k]?.let { taken += it } }
+        return put.toList()
     }
 
     /** 경로 카드의 꼬리표. time 초, m 미터, toll 통행료(모르면 null) */

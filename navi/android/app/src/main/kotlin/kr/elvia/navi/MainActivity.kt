@@ -1138,18 +1138,20 @@ class MainActivity : ComponentActivity(), NaviActions {
         speak("${name}까지 ${hm(first.timeS)} 걸려요. 잠시 뒤 안내를 시작할게요.")
         ui.removeCallbacks(previewTick); ui.postDelayed(previewTick, 1000)
         Thread {
-            val more = compareRoutes(from, to, via, hd)
-            ui.post {
+            // 실시간(네이버) 경로들을 먼저 보여 주고, 기기에서 계산한 경로는 끝나는 대로 더함
+            fun show(more: List<Opt>, last: Boolean) = ui.post {
                 if (gen != pvGen || st.preview.isBlank()) return@post
-                st.previewBusy = false; pvOpts = pvOpts + more.filter { !sameRoad(it, first) }; st.previewOptions = choices(pvOpts)
-                if (pvOpts.size > 1) pvOpts.getOrNull(st.previewSel)?.let { showPreviewRoute(it, !viewTouched) }   // 다른 경로도 지도에 함께
+                val n = pvOpts.size; more.forEach { m -> if (pvOpts.none { sameRoad(it, m) }) pvOpts = pvOpts + m }
+                if (last) st.previewBusy = false; if (pvOpts.size > n) st.previewOptions = choices(pvOpts)
+                if (pvOpts.size > n) pvOpts.getOrNull(st.previewSel)?.let { showPreviewRoute(it, !viewTouched) }   // 다른 경로도 지도에 함께
             }
+            show(compareRoutes(from, to, via, hd) { show(it, false) }, true)
         }.start()
     }
     private fun showPreviewRoute(o: Opt, fit: Boolean = true) {
-        navi.setRoute(emptyList(), o.route.coords); setTraffic(o.route, o.traffic); st.following = false
+        navi.named = true; navi.setRoute(emptyList(), o.route.coords); setTraffic(o.route, o.traffic); st.following = false
         st.previewEta = clockText(System.currentTimeMillis() + o.timeS * 1000L)
-        navi.setChoices(pvOpts.map { it.route.coords }, pvOpts.indexOf(o), pvOpts.map { "${it.name.substringBefore("(")} ${hm(it.timeS)}" })
+        navi.setChoices(pvOpts.map { it.route.coords }, pvOpts.indexOf(o), pvOpts.map { it.name.substringBefore("(") to hm(it.timeS) })
         navi.setLink(listOfNotNull(pvFrom?.let { link(it, o.route.coords.first()) }, pvDest?.let { link(o.route.coords.last(), LatLon(it.lat, it.lon)) }))
         navi.startPin(o.route.coords.first())
         if (fit) { val all = pvOpts.flatMap { it.route.coords }; afterSheet { fitRoutes(all) } }
@@ -1166,7 +1168,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         if (st.voice != 1 && st.voice != 2 && !st.showSettings && !st.showKeys && !st.searching && --st.previewLeft == 0) { startPreview(); return }
         ui.postDelayed(this, 1000)
     } }
-    private fun clearPreview() { pvGen++; ui.removeCallbacks(previewTick); st.preview = ""; st.previewOptions = emptyList(); st.previewLeft = 0; st.previewBusy = false; pvOpts = emptyList(); pvVia = null; pvDest = null; pvFrom = null; st.previewVia = ""; navi.setChoices(emptyList(), -1, emptyList()); navi.setLink(emptyList()) }
+    private fun clearPreview() { pvGen++; ui.removeCallbacks(previewTick); st.preview = ""; st.previewOptions = emptyList(); st.previewLeft = 0; st.previewBusy = false; pvOpts = emptyList(); pvVia = null; pvDest = null; pvFrom = null; st.previewVia = ""; navi.named = false; navi.setChoices(emptyList(), -1, emptyList()); navi.setLink(emptyList()) }
     override fun previewPick(i: Int) {
         val o = pvOpts.getOrNull(i) ?: return
         st.previewLeft = 0; st.previewSel = i; showPreviewRoute(o, false)   // 모든 경로가 이미 보이므로 지도는 그대로
@@ -2002,7 +2004,7 @@ class MainActivity : ComponentActivity(), NaviActions {
     /** 거의 같은 길(거리 1% 안, 시간 1분 안) */
     private fun sameRoad(a: Opt, b: Opt) = Math.abs(a.route.length - b.route.length) < b.route.length * 0.01 && Math.abs(a.timeS - b.timeS) < 60
     /** 네이버(키가 있을 때)와 기기 안 계산으로 여러 경로를 구해 같은 길은 하나로 합침 (뒤 스레드에서 부름) */
-    private fun compareRoutes(from: LatLon, d: LatLon, via: LatLon?, hd0: Double): List<Opt> {
+    private fun compareRoutes(from: LatLon, d: LatLon, via: LatLon?, hd0: Double, early: ((List<Opt>) -> Unit)? = null): List<Opt> {
         val rr = rerouter; val list = ArrayList<Opt>(); rr?.takeIf { it.mode != elvia.navi.routing.RouteMode.FAMILIAR }?.let { remember(it, from, d) }   // 간 길로 가는 중에는 그 기록을 그대로
         val lot = rr?.offRoad(from, lastFix?.speedKmh ?: 0.0) == true; val hd = if (lot) -1.0 else hd0   // 0.2.24 단지·주차장 안
         val known = lotStart?.takeIf { Route.dist(it.first, from) < 30 }?.second
@@ -2011,11 +2013,13 @@ class MainActivity : ComponentActivity(), NaviActions {
             directions.routes(start, d, listOf("traoptimal", "trafast", "tracomfort", "traavoidtoll", "traavoidcaronly"), via).forEach { o ->
                 list += Opt(NAVER_NAMES[o.option] ?: o.option, o.route, o.durationS, o.tollFare, o.traffic, null, o.option, fuel = o.fuel) }
         }
+        fun tidy(l: List<Opt>): List<Opt> { val uniq = ArrayList<Opt>(); val ok = gates?.let { h -> l.filter { !h.crosses(it.route) }.ifEmpty { l } } ?: l   // 하이패스가 없으면 전용 요금소를 지나는 경로는 뺌
+            for (o in ok) if (uniq.none { sameRoad(it, o) }) uniq += o
+            return uniq.map { o -> if (o.naver != null && rr != null) Opt(o.name, runCatching { rr.annotateLimits(o.route) }.getOrDefault(o.route), o.timeS, o.toll, o.traffic, null, o.naver, noteOf(o.route), o.fuel) else Opt(o.name, o.route, o.timeS, o.toll, o.traffic, o.mode, o.naver, noteOf(o.route)) } }
+        if (early != null && list.isNotEmpty() && rr != null) early(tidy(list))
         if (rr != null) for (m in elvia.navi.routing.RouteMode.values()) { val r = runCatching { localRoute(rr, from, d, via, hd, m, lot) }.getOrNull() ?: continue
             list += Opt(if (keys.hasNaver && !m.own) "${m.label}(기기)" else m.label, r, r.totalTimeS, null, emptyList(), m, null) }
-        val uniq = ArrayList<Opt>(); gates?.let { h -> if (list.any { !h.crosses(it.route) }) list.removeAll { h.crosses(it.route) } }   // 하이패스가 없으면 전용 요금소를 지나는 경로는 뺌
-        for (o in list) if (uniq.none { sameRoad(it, o) }) uniq += o
-        return uniq.map { o -> if (o.naver != null && rr != null) Opt(o.name, runCatching { rr.annotateLimits(o.route) }.getOrDefault(o.route), o.timeS, o.toll, o.traffic, null, o.naver, noteOf(o.route), o.fuel) else Opt(o.name, o.route, o.timeS, o.toll, o.traffic, o.mode, o.naver, noteOf(o.route)) }
+        return tidy(list)
     }
     /** 화면 카드: 첫 경로와 비교 */
     private fun choices(list: List<Opt>): List<kr.elvia.navi.ui.RouteChoice> { val base = list.firstOrNull() ?: return emptyList()
