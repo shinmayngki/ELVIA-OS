@@ -27,7 +27,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [35], application = Application::class, qualifiers = "w1280dp-h720dp-land-mdpi")
 class Nav245Test {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val out = File(System.getProperty("out") ?: "build/shots").apply { mkdirs() }
+    private val out = File("/tmp/claude-0/s/133659060920/scratchpad/navrob/out").apply { mkdirs() }
     private fun save(v: View, name: String) { val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     private val info = FloatInfo(2, "300", "m", "한밭대로", "오후 3:20 도착 · 25분 남음", null, false)
 
@@ -75,4 +75,17 @@ class Nav245Test {
     @Test fun setVoice() = screen("set_voice", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 0 })
     @Test fun setCam() = screen("set_cam", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 1 })
     @Test fun setGuide() = screen("set_guide", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 3 })
+
+    // ── 0.2.46 ──
+    private fun junction(k: Int): elvia.navi.routing.Junction { val l = File(System.getProperty("jdir") ?: "/tmp/claude-0/s/133659060920/scratchpad/f46", "j$k.txt").readLines().drop(1).filter { it.isNotBlank() }.map { it.split(' ') }
+        fun pts(c: List<String>) = c.drop(2).map { p -> p.split(',').let { floatArrayOf(it[0].toFloat(), it[1].toFloat()) } }
+        return elvia.navi.routing.Junction(l.filter { it[0] == "R" }.map { elvia.navi.routing.Junction.Road(pts(it), it[1].toFloat()) }, pts(l.first { it[0] == "M" }), 110f) }
+    private fun fork(k: Int) = guiding().apply { junction = junction(k); warnChip = "하이패스 전용 450m"; cameraChip = "이동식 단속 300 m"; zoneChip = "어린이 보호구역" }
+    @Test fun fork() = screen("fork", fork(9))
+    @Config(qualifiers = "w1920dp-h1200dp-land-mdpi") @Test fun forkWide() = screen("fork_wide", fork(8))
+    @Config(qualifiers = "w720dp-h1280dp-port-mdpi") @Test fun forkPort() = screen("fork_port", fork(23))
+    @Config(qualifiers = "w960dp-h600dp-land-mdpi") @Test fun forkSplit() = screen("fork_big", fork(9).apply { uiScale = 1.15f; night = true })
+    @Test fun forkBusy() = screen("fork_busy", fork(9).apply { rerouting = true })
+    @Config(qualifiers = "w720dp-h2400dp-port-mdpi") @Test fun setGuideTall() { values["tripCount"] = "3"; values["hipass"] = "no"; screen("set_guide_tall", NaviState().apply { gpsFix = true; showSettings = true; settingsTab = 3 }) }
+    @Test fun previewNote() = screen("preview_note", NaviState().apply { gpsFix = true; bootDone = 31; preview = "대전역"; previewEta = "오후 3:20"; previewOptions = listOf(RouteChoice("실시간 추천", "38.8km · 통행료 3,400원", "36분", "", true, "어린이 보호구역 5곳"), RouteChoice("어린이 보호구역 회피", "42.7km", "37분", "", false, "어린이 보호구역 2곳"), RouteChoice("이전에 간 길", "39.9km", "38분", "", false, "어린이 보호구역 5곳 · 간 적 있는 길")) })
 }

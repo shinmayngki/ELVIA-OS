@@ -566,7 +566,7 @@ class MainActivity : ComponentActivity(), NaviActions {
         val turnSoon = gs.next != null && gs.distanceToNextM < 120   // 회전 직전에는 화면으로만
         val o = hazardTalk.step(hazards, gs.progressM, f.speedKmh, mono(), turnSoon || talking() || !canTalk(), hazardOff())
         o.say?.let { speak(it) }
-        val q = if (prefs.tollGuide) tollTalk.step(tolls, gs.progressM, f.speedKmh, prefs.hipass, turnSoon || talking() || !canTalk() || prefs.guideItems == "cam") else null
+        val q = if (prefs.tollGuide) tollTalk.step(tolls, gs.progressM, f.speedKmh, prefs.hipass, o.say != null || turnSoon || talking() || !canTalk() || prefs.guideItems == "cam") else null
         st.warnChip = q?.chip ?: o.chip; q?.say?.let { speak(it) }
     }
     private fun hazardFree(f: Simulator.SimFix) {
