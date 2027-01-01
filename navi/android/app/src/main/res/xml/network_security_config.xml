@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 앱 안의 지도 타일 서버(127.0.0.1)만 평문 통신 허용 -->
+<!-- 앱 안의 지도 타일 서버(127.0.0.1)와 공개 CCTV 영상만 평문 통신 허용 -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <!-- 국가교통정보센터의 공개 도로 CCTV 영상(암호화 주소가 없을 때만) -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">cctvsec.ktict.co.kr</domain>
     </domain-config>
 </network-security-config>

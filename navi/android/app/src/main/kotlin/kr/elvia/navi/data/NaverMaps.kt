@@ -23,6 +23,9 @@ class ApiKeys(ctx: Context) {
     /** 장소 이름 검색용 — 네이버 개발자센터 검색 API 키 (선택, Maps 키와 다름) */
     var searchId: String get() = prefs.getString("search_id", "") ?: ""; set(v) { prefs.edit().putString("search_id", v.trim()).apply() }
     var searchSecret: String get() = prefs.getString("search_secret", "") ?: ""; set(v) { prefs.edit().putString("search_secret", v.trim()).apply() }
+    /** 국가교통정보센터(its.go.kr) 인증키: 사고·공사, 도로 CCTV (선택) */
+    var its: String get() = prefs.getString("its_key", "") ?: ""; set(v) { prefs.edit().putString("its_key", v.trim()).apply(); hasItsC = null }
+    private var hasItsC: Boolean? = null; val hasIts get() = hasItsC ?: its.isNotBlank().also { hasItsC = it }
     val hasSearch get() = searchId.isNotBlank() && searchSecret.isNotBlank()
 }
 

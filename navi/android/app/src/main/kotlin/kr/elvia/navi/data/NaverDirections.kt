@@ -24,8 +24,15 @@ class NaverDirections(private val keys: ApiKeys, /** 통행료 차종 1~6, 0 이
     fun route(from: LatLon, to: LatLon, option: String = "traoptimal", via: LatLon? = null): OnlineRoute? =
         routes(from, to, listOf(option), via).firstOrNull()
 
-    /** 한 번 호출로 여러 경로 (호출 1회 = 무료 사용량 1회). 같은 길은 하나만 */
+    /** 여러 경로. 네이버는 한 번에 3개까지만 받으므로 나눠서 부른다 (0.2.48: 전에는 5개를 한꺼번에 보냈음). 같은 길은 하나만 */
     fun routes(from: LatLon, to: LatLon, options: List<String>, via: LatLon? = null): List<OnlineRoute> {
+        val all = ArrayList<OnlineRoute>()
+        for (part in options.chunked(MAX_OPTIONS)) { for (p in ask(from, to, part, via)) if (all.none { same(it, p) }) all += p; if (all.isEmpty() && lastError != null) break }
+        if (all.isNotEmpty()) lastError = null
+        return all
+    }
+    private fun same(a: OnlineRoute, b: OnlineRoute) = Math.abs(a.route.length - b.route.length) < 30 && a.durationS == b.durationS
+    private fun ask(from: LatLon, to: LatLon, options: List<String>, via: LatLon?): List<OnlineRoute> {
         if (!keys.hasNaver) { lastError = "키 없음"; return emptyList() }
         val j = runCatching {
             val w = via?.let { "&waypoints=${it.lon},${it.lat}" } ?: ""
@@ -45,7 +52,7 @@ class NaverDirections(private val keys: ApiKeys, /** 통행료 차종 1~6, 0 이
         for (o in options) {
             val r = j.optJSONObject("route")?.optJSONArray(o)?.optJSONObject(0) ?: continue
             val p = runCatching { parse(r, o) }.getOrNull() ?: continue
-            if (out.none { Math.abs(it.route.length - p.route.length) < 30 && it.durationS == p.durationS }) out += p
+            if (out.none { same(it, p) }) out += p
         }
         if (out.isEmpty()) lastError = "경로 없음"
         return out
@@ -84,6 +91,7 @@ class NaverDirections(private val keys: ApiKeys, /** 통행료 차종 1~6, 0 이
     }
 
     companion object {
+        const val MAX_OPTIONS = 3
         /** 네이버 안내 종류 → 길안내 엔진 회전 부호 (+ 오른쪽 / - 왼쪽), 모르면 문구로 판단 */
         fun signOf(type: Int, text: String): Int = when (type) {
             1 -> 0; 2, 8 -> -2; 3 -> 2; 4 -> -1; 5 -> 1; 6 -> -98

@@ -21,6 +21,16 @@ class NaviState {
     var cameraChip by mutableStateOf<String?>(null)
     var warnChip by mutableStateOf<String?>(null)   // 0.2.45 앞쪽 방지턱·급커브·건널목
     var junction by mutableStateOf<elvia.navi.routing.Junction?>(null)   // 0.2.46 복잡한 갈림길 큰 그림
+    // 0.2.48
+    var jamChip by mutableStateOf<String?>(null)    // 앞쪽 정체·사고·공사
+    var faster by mutableStateOf<FasterOffer?>(null)   // 더 빠른 길 비교 카드
+    var stops by mutableStateOf<List<StopRow>>(emptyList())   // 고속도로에서 앞으로 나올 곳
+    var destSky by mutableStateOf("")               // "3° 비" (도착 무렵 목적지)
+    var previewSky by mutableStateOf("")            // 출발 전 경로 카드의 날씨 한 줄
+    var usual by mutableStateOf<kr.elvia.navi.data.SearchResult?>(null)   // 이 시간에 자주 가는 곳
+    var drives by mutableStateOf<List<DriveRow>>(emptyList()); var driveSum by mutableStateOf("")
+    var hasIts by mutableStateOf(false); var itsState by mutableStateOf("")
+    var cctv by mutableStateOf<CctvView?>(null)
     var floatAsk by mutableStateOf(false)           // 0.2.45 다른 앱 위 작은 안내창을 켤지 묻는 중
     var zoneChip by mutableStateOf<String?>(null)   // "어린이 보호구역" 등 (들어가 있는 동안)
     var cameraAlert by mutableStateOf(false)      // 안내 단계에 들어와 강조
@@ -102,6 +112,14 @@ class NaviState {
     var voices by mutableStateOf<List<Pair<String, String>>>(emptyList())   // 고를 수 있는 한국어 안내 음성 (이름, 보이는 이름)
     var settingsRev by mutableStateOf(0)                        // 설정이 바뀌면 화면 다시 그림
 }
+
+/** 0.2.48 더 빠른 길: 줄어드는 시간(분), 지금 길과 새 길의 (시간, 거리·요금), 새로 지나는 길 이름, 남은 초 */
+data class FasterOffer(val gainMin: Int, val nowTime: String, val nowDetail: String, val newTime: String, val newDetail: String, val by: String, val left: Int)
+/** 고속도로 목록 한 줄. kind: ic jc services shelter toll */
+data class StopRow(val kind: String, val name: String, val dist: String, val exit: Boolean)
+data class DriveRow(val title: String, val sub: String)
+/** 도로 CCTV: 이름, 거리, 영상 주소(비어 있으면 상태 글만) */
+data class CctvView(val name: String, val dist: String, val url: String, val msg: String = "", val count: Int = 0)
 
 /** 경로 고르기 카드: 이름 · 걸리는 시간 · 거리(통행료) · 첫 경로와 비교 */
 data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "")

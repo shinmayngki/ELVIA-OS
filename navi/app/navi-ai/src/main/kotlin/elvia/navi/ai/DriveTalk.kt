@@ -5,6 +5,10 @@ sealed class DriveAction {
     data object Stop : DriveAction()
     /** 다른 경로 비교 화면 */
     data object Options : DriveAction()
+    /** 0.2.48 앞쪽 도로 CCTV 보기·닫기 */
+    data class Cctv(val on: Boolean) : DriveAction()
+    /** 가는 길과 목적지의 날씨 */
+    data object Sky : DriveAction()
     data class Zoom(val steps: Int) : DriveAction()
     data class View(val mode: ViewMode) : DriveAction()
     /** level 0~100, change는 한 단계 위아래, on은 껐다가 다시 켜기 */
@@ -38,6 +42,9 @@ object DriveTalk {
             m("(?:다른|딴|빠른|더빠른|안막히는)(?:길|경로|도로)(?:로|으로)?$P(?:가|가자|안내|찾아|알려|보여|바꿔|탐색|없어|있어)?$END") ||
             m("(?:무료도로|무료길|통행료없는(?:길|도로)|유료도로(?:말고|피해서))(?:로|으로)?(?:가|가자|안내|바꿔|찾아)?$END")) return DriveAction.Options
 
+        if (m("(?:앞쪽|앞에|앞|도로|주변|근처)*(?:도로)?(?:cctv|씨씨티비|시시티비|씨씨티브이)$P(?:영상|화면)?$P(?:보여|켜|틀어|봐|보기|열어)?$END")) return DriveAction.Cctv(true)
+        if (m("(?:도로)?(?:cctv|씨씨티비|시시티비|씨씨티브이)$P(?:영상|화면)?$P(?:꺼|닫아|그만|치워)$END")) return DriveAction.Cctv(false)
+        if (m("(?:목적지|도착지|가는길|거기)(?:에|의)?${P}날씨${P}(?:어때|어떄|어떤가|알려|말해|어떻게돼|어떨까)?(?:요)?$END")) return DriveAction.Sky
         if (m("지도$P(?:확대|크게|키워|가까이)$END") || m("확대$END")) return DriveAction.Zoom(1)
         if (m("지도$P(?:축소|작게|줄여|멀리)$END") || m("축소$END")) return DriveAction.Zoom(-1)
         val view = "(?:지도|모드|화면)?$P(?:로|으로)?(?:바꿔|보여|변경|전환|켜|봐|보기|고정)?$END"

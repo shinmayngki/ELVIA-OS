@@ -150,7 +150,18 @@ private fun NaviContent(st: NaviState, mapView: View, actions: NaviActions) {
         }
         // 0.2.46 갈림길 큰 그림: 가로는 오른쪽 위(지도 버튼 왼쪽), 세로는 회전 카드 아래 오른쪽. 알림 줄이나 창이 떠 있으면 비켜 줌
         val busyTop = covered || panelNow || st.routeOptions.isNotEmpty() || st.nearbyTitle.isNotBlank() || (!port && (st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk))
-        st.junction?.takeIf { st.guiding && !busyTop && (port || frame.width >= 950f) }?.let { JunctionCard(it, t, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 268.dp).size(214.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).size(236.dp)) }
+        // 0.2.48 더 빠른 길·CCTV 는 알림 줄 자리(회전 카드 오른쪽, 세로는 아래 가운데)를 쓰고, 그동안 갈림길 그림과 고속도로 목록은 비켜 줌
+        val alertNow = st.rerouting || st.gpsWaiting || st.gpsLost || st.floatAsk
+        val sideAt = (if (port) Modifier.align(Alignment.TopCenter).offset(y = bannerY) else if (st.guiding) Modifier.offset(x = 596.dp, y = 20.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp))
+        val sideW = if (port) minOf(frame.width - 196f, 460f) else if (st.guiding) (frame.width - 692f).coerceIn(260f, 440f) else minOf(440f, frame.width - 700f).coerceAtLeast(300f)
+        val offer = st.faster?.takeIf { st.guiding && !covered && !panelNow && !alertNow }
+        val cam = st.cctv?.takeIf { offer == null && !panelNow && !alertNow && st.routeOptions.isEmpty() && st.nearbyTitle.isBlank() }
+        offer?.let { FasterCard(it, t, actions, sideAt.width(sideW.dp)) }
+        cam?.let { CctvCard(it, t, actions, sideAt.width(sideW.dp)) }
+        val sideFree = st.guiding && !busyTop && offer == null && cam == null && (port || frame.width >= 950f)
+        val junc = st.junction?.takeIf { sideFree }
+        junc?.let { JunctionCard(it, t, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 268.dp).size(214.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).size(236.dp)) }
+        if (junc == null && sideFree && st.stops.isNotEmpty()) RoadStopsCard(st, t, actions, if (port && st.hasIts) 3 else 4, if (port) Modifier.align(Alignment.TopEnd).offset((-20).dp, 312.dp).width(270.dp) else Modifier.align(Alignment.TopEnd).offset((-104).dp, 20.dp).width(290.dp))
         // 오른쪽 버튼 줄(N·+·−·3D·설정·현위치)은 오른쪽 아래에 한 덩어리로
         MapButtons(st, t, actions, Modifier.align(Alignment.BottomEnd).offset((-20).dp, bottomY))
         // COCO 마이크(72dp)는 왼쪽 아래. 안내 중에는 아래 빠른 메뉴 바로 위에 둔다. 대화 창은 마이크 오른쪽에 뜬다. (세로: 아래 막대 위, 안내 중엔 빠른 메뉴 위)
@@ -245,6 +256,8 @@ interface NaviActions {
     fun muteCamera()
     /** 0.2.17 출발 전 경로 보기: 다른 경로 고르기 / 안내 시작 / 취소 */
     fun previewPick(i: Int); fun startPreview(); fun cancelPreview()
+    /** 0.2.48 더 빠른 길로 갈지 · 도로 CCTV (0 닫기, 1 열기, 2 다음, 3 이전) */
+    fun fasterAnswer(yes: Boolean); fun cctv(op: Int)
     /** 안내 종료 버튼: 두 번 눌러야 끝남 */
     fun askEnd()
 }
@@ -260,7 +273,7 @@ private val LocalPanelAlpha = androidx.compose.runtime.compositionLocalOf { 1f }
 private fun bottomShape(): Shape = if (LocalPortrait.current) RoundedCornerShape(22.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
 
 @Composable
-private fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Modifier {
+internal fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Modifier {
     val k = if (solid) 1f else LocalPanelAlpha.current
     // 비치는 창에는 그림자를 줄인다(그림자가 비쳐 얼룩처 보이지 않도록)
     val sh = if (k >= 0.99f) 16.dp else (16f * (k - 0.4f) / 0.6f * 0.5f).coerceAtLeast(0f).dp
@@ -268,7 +281,7 @@ private fun Modifier.card(t: Palette, shape: Shape, solid: Boolean = false): Mod
         .background(if (solid) t.s else t.p.copy(alpha = t.p.alpha * k)).border(1.dp, t.ln, shape)   // 대화상자는 완전 불투명
 }
 
-@Composable private fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false) =
+@Composable internal fun Ico(v: ImageVector, size: Dp, tint: Color, flip: Boolean = false) =
     Icon(v, null, Modifier.size(size).graphicsLayer { if (flip) scaleX = -1f }, tint = tint)
 
 @Composable
@@ -404,11 +417,11 @@ fun CameraChip(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 /** 보호구역 안에 있는 동안: 노란 바탕 + 빨간 테두리 (표지판 느낌) */
 @Composable
 fun ZoneChip(st: NaviState, t: Palette, m: Modifier) {
-    val text = st.warnChip ?: st.zoneChip ?: return   // 0.2.45 가까운 주의 구간을 먼저 (자리는 하나)
+    val jam = st.warnChip == null && st.zoneChip == null; val text = st.warnChip ?: st.zoneChip ?: st.jamChip ?: return   // 0.2.45 가까운 주의 구간을 먼저 (자리는 하나)
     val shape = RoundedCornerShape(16.dp)
-    Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(Color(0xFFFFD84D)).border(3.dp, Color(0xFFE5484D), shape)
+    Row(m.shadow(16.dp, shape, ambientColor = t.shadow, spotColor = t.shadow).clip(shape).background(if (jam) Color(0xFFD9363E) else Color(0xFFFFD84D)).border(if (jam) 1.dp else 3.dp, Color(0xFFE5484D), shape)
         .padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = Color(0xFF1A1A1A), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text, color = if (jam) Color.White else Color(0xFF1A1A1A), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -456,10 +469,12 @@ fun TripBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         // 오른쪽: 지금 시각 (20초마다 갱신)
         var now by remember { mutableStateOf("") }
         LaunchedEffect(Unit) { while (true) { now = SimpleDateFormat("a h:mm", Locale.KOREAN).format(Date()); kotlinx.coroutines.delay(20_000) } }
-        Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("현재", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(now.substringAfter(" "), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text(now.substringBefore(" "), color = t.sb, fontSize = 15.sp)
+        Column(Modifier.width(if (st.destSky.isBlank()) 76.dp else 92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (st.destSky.isBlank()) "현재" else now, color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (st.destSky.isBlank()) {
+                Text(now.substringAfter(" "), color = t.tx, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(now.substringBefore(" "), color = t.sb, fontSize = 15.sp)
+            } else { Text("도착 무렵", color = t.sb, fontSize = 15.sp, maxLines = 1); Text(st.destSky, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
         }
     } }
 }
@@ -647,6 +662,7 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     }
                 }
                 Spacer(Modifier.height(12.dp)); Box(Modifier.fillMaxWidth().height(1.dp).background(t.ln)); Spacer(Modifier.height(8.dp))
+                st.usual?.let { u -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.a.copy(alpha = 0.12f))) { PlaceRow(u, t, Ic.star) { a.pick(u) } }; Spacer(Modifier.height(8.dp)) }
                 Text("최근 목적지", color = t.sb, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
                 if (st.recents.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(6.dp))
                 st.recents.forEach { r -> PlaceRow(r, t, Ic.then) { a.pick(r) } }
@@ -746,6 +762,7 @@ fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
         Column {
             Text(st.preview, color = t.tx, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${st.previewEta} 도착 예상", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (st.previewSky.isNotBlank()) Text(st.previewSky, color = t.sb, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             st.previewOptions.forEachIndexed { i, c -> val on = i == st.previewSel
@@ -774,13 +791,13 @@ fun PreviewPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
 
 /** 주변 주유소·주차장 (경로 앞쪽 우선) — 누르면 경유지로 들름 */
 @Composable
-fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, "경로 주변 ${st.nearbyTitle}", a, m) {
+fun NearbyPanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) = PanelBox(t, if (st.nearbyTitle.startsWith("목적지")) st.nearbyTitle else "경로 주변 ${st.nearbyTitle}", a, m) {
     if (st.nearby.isEmpty()) Text("가까운 ${elvia.navi.ai.Say.eul(st.nearbyTitle)} 찾지 못했어요.", color = t.sb, fontSize = 17.sp)
     androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(st.nearby.size) { i -> val r = st.nearby[i]
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.ch).clickable { a.pickNearby(r) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(r.name, color = t.tx, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (r.address.isNotBlank()) Text(r.address, color = t.sb, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                Text("들르기", color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(if (st.nearbyTitle.startsWith("목적지")) "여기로" else "들르기", modifier = Modifier.padding(start = 12.dp), color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -958,9 +975,11 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                     Toggle("급커브", "warnCurve", "안내 중인 길의 모양을 보고, 그 커브를 돌기에 빠를 때만 알려요")
                     Toggle("철길 건널목", "warnRail")
                     Toggle("결빙 주의 구간", "warnIce", "상습 결빙 구간이라도 그곳이 3도 이하이고 눈·비로 젖어 얼 수 있을 때만 알려요. 날씨를 모르면 화면에만 보여요")
+                    Toggle("지하차도 침수 주의", "warnFlood", "그 지역에 비가 아주 많이 올 때만 지하차도 앞에서 알려요 (한 시간 15mm 이상 등). 실제로 물이 찼는지는 알 수 없어요")
                     Toggle("사고 다발 구간", "warnAcc", "보행자·자전거 사고가 잦았던 곳이에요 (최근 3년 자료)")
                     Toggle("고속도로 휴게소 안내", "restServices", "시속 60km 넘게 달릴 때 2km 앞에서 알림")
                     Toggle("졸음쉼터 안내", "restShelter")
+                    Toggle("운전 휴식 알림", "restAlarm", "두 시간 넘게 쉬지 않고 달리면 쉬어 가라고 알려요")
                     Text("방지턱·건널목·휴게소·쉼터: OpenStreetMap, 보호구역·결빙·사고 다발: 공공데이터포털.", color = t.sb, fontSize = 15.sp)
                 }
                 Group("안내할 단속 종류") {
@@ -999,10 +1018,17 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("교통·주행") {
                     Toggle("다른 앱 위에 작은 안내창", "floatTurn", if (a.settingValue("floatOk") == "true") "안내 중에 음악 같은 다른 앱을 보면 회전 방향과 거리를 작은 창으로 보여 줘요. 끌어서 옮길 수 있어요" else "쓰려면 기기 설정에서 ‘다른 앱 위에 표시’를 허용해야 해요. 켜면 그 화면을 열어요")
                     Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
-                    Toggle("교통 상황에 따른 실시간 경로 변경", "liveReroute", "네이버 지도 키가 있으면 5분마다 확인해 3분 이상 빠른 길로 바꿔요")
+                    Toggle("도착 전에 목적지 주변 주차장 보기", "parkSuggest", "1.5km쯤 남았을 때 가까운 주차장을 보여 주고, 고르면 그리로 안내해요")
+                    Toggle("목적지와 가는 길 날씨", "routeSky", "도착할 무렵의 날씨와, 눈·많은 비·안개·강풍 구간을 알려요. 위치는 약 10km 단위로 뭉뚱그려 물어봐요")
                     Toggle("목적지 도착하면 안내 자동 종료", "autoEnd", "목적지에 도착하고 5초 뒤 안내를 끝냄")
                 }
+                Group("실시간 교통 (네이버 지도 키)") {
+                    if (!st.hasKeys) Text("네이버 지도 키를 넣으면 쓸 수 있어요. 지금은 키가 없어요", color = t.sb, fontSize = 15.sp)
+                    Toggle("앞쪽 정체 미리 안내", "jamGuide", "“3킬로미터 앞 정체 구간이 있습니다”처럼 빠른 길은 3km, 시내는 1km 앞에서 말해요")
+                    Seg("더 빠른 길이 생기면", "fasterMode", listOf("ask" to "비교해서 묻기", "auto" to "바로 바꾸기", "off" to "쓰지 않음"), "5분마다 확인해 3분 넘게 빠를 때만. 묻기: 20초 안에 고르지 않으면 지금 길 그대로 가요")
+                }
                 Group("갈림길과 요금소") {
+                    Toggle("고속도로에서 앞으로 나올 곳", "roadStops", "나들목·분기점·휴게소·요금소를 가까운 순서로 보여 줘요")
                     Toggle("복잡한 갈림길 큰 그림", "junctionView", "나란히 갈라지는 길이나 회전교차로 앞에서 실제 도로 모양을 크게 보여 줘요")
                     Toggle("요금소 안내", "tollGuide")
                 }
@@ -1032,6 +1058,26 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                         if ((st.hasKeys || st.searchKeys) && !st.keyBusy) B("작동 확인") { a.setting("keyCheck", "1") }
                     }
                 }
+                Group("도로 상황 키 (선택)") {
+                    Text("국가교통정보센터(its.go.kr)에서 무료로 받은 인증키를 넣으면 앞쪽 사고·공사를 알리고 도로 CCTV를 볼 수 있어요. 키는 이 기기에만 암호화해 저장해요.", color = t.sb, fontSize = 15.sp)
+                    var k by remember { mutableStateOf("") }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.foundation.text.BasicTextField(k, { k = it }, Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(t.s).border(1.dp, t.sb.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).padding(14.dp), singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = t.tx, fontSize = 17.sp), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            decorationBox = { inner -> Box { if (k.isEmpty()) Text(if (st.hasIts) "키 저장됨" else "인증키", color = t.sb, fontSize = 17.sp); inner() } })
+                        Text("저장", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (k.isBlank()) t.sb.copy(alpha = 0.4f) else t.at).clickable(enabled = k.isNotBlank()) { a.setting("itsKey", k.trim()); k = "" }.padding(horizontal = 22.dp, vertical = 13.dp))
+                    }
+                    if (st.itsState.isNotBlank()) Text(st.itsState, color = if (st.itsState.startsWith("!")) t.r else t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (st.hasIts) { Toggle("앞쪽 사고·공사 안내", "itsGuide", "인증키로 받은 정보를 5분마다 새로 확인해요. CCTV는 고속도로 목록의 버튼이나 “CCTV 보여 줘”로 열어요")
+                        Text("키 지우기", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("itsKey", "") }.padding(vertical = 6.dp)) }
+                }
+                Group("주행 기록") {
+                    Toggle("주행 기록 남기기", "driveLog", "달린 시각·거리·속도와 안내로 도착한 곳을 이 기기에만 저장해요. 자주 가는 곳을 검색 창에 먼저 보여 줄 때도 써요")
+                    if (st.driveSum.isNotBlank()) Text(st.driveSum, color = t.at, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    st.drives.forEach { d -> Column { Text(d.title, color = t.tx, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(d.sub, color = t.sb, fontSize = 15.sp) } }
+                    if (st.drives.isEmpty()) Text("아직 기록이 없어요. 500m 넘게 달리면 남아요", color = t.sb, fontSize = 15.sp)
+                    else Text("모두 지우기", color = t.at, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("driveClear", "1") }.padding(vertical = 6.dp))
+                }
                 Group("내 차량") {
                     Choice("내 차 아이콘", "carIcon", kr.elvia.navi.Settings.CAR_ICONS)
                     Bar("차 아이콘 크기", "carIconSize", 0.6f, 1.6f, "작게", "크게", pct)
@@ -1039,7 +1085,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("데이터 출처·오픈소스") {
                     Text("지도·도로·휴게소 데이터: © OpenStreetMap contributors (ODbL 1.0, openstreetmap.org/copyright)", color = t.sb, fontSize = 15.sp)
                     Text("실시간 경로·교통·장소 검색: NAVER Cloud Platform 지도 API (네이버 키를 넣었을 때)", color = t.sb, fontSize = 15.sp)
-                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 결빙 구간: 행정안전부 · 구간 날씨: Open-Meteo.com · 사고 다발: 한국도로교통공단(공공데이터포털) / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 15.sp)
+                    Text("단속카메라·보호구역: 경찰청 표준데이터·공공데이터포털 / 결빙 구간: 행정안전부 · 지하차도: OpenStreetMap·충청남도·대전광역시 · 날씨: Open-Meteo.com · 사고·공사·CCTV: 국가교통정보센터(키를 넣었을 때) · 사고 다발: 한국도로교통공단(공공데이터포털) / 상가 정보: 소상공인시장진흥공단", color = t.sb, fontSize = 15.sp)
                     if (st.dataInfo.isNotBlank()) Text(st.dataInfo, color = t.tx, fontSize = 15.sp)
                     Text("데이터 업데이트 확인", color = t.at, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { a.setting("dataCheck", "1") }.padding(vertical = 6.dp))
                     Text("지도 표시: MapLibre Native (BSD-2-Clause). 경로 이탈·안내 시점은 MapLibre Navigation(MIT), Organic Maps(Apache-2.0), Ferrostar(BSD-3-Clause)의 공개된 방식을 참고해 직접 구현했어요(코드 복사 없음).", color = t.sb, fontSize = 15.sp)

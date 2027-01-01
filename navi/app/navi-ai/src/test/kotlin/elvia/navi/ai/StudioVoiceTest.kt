@@ -46,3 +46,20 @@ class StudioVoiceTest {
         assertEquals(listOf("h1000", "u_side"), StudioVoice.plan("1킬로미터 앞에서 지하차도 옆길입니다.")?.clips); assertEquals(listOf("h0", "o_in", "t_left"), StudioVoice.plan("잠시 후 고가도로로 진입입니다. 이어서 좌회전입니다.")?.clips)
     }
 }
+
+/** 0.2.48 새 문장과 말 */
+class Extras48SpeechTest {
+    private fun p(s: String) = StudioVoice.plan(s)?.clips
+    @kotlin.test.Test fun clips() {
+        kotlin.test.assertEquals(listOf("h3000", "w_jam", "k2"), p("3킬로미터 앞 정체 구간이 있습니다. 약 2킬로미터 구간입니다.")); kotlin.test.assertEquals(listOf("h800", "w_slow"), p("800미터 앞 서행 구간이 있습니다."))
+        kotlin.test.assertEquals(listOf("h5000", "w_snow"), p("5킬로미터 앞 눈이 오는 구간입니다.")); kotlin.test.assertEquals(listOf("h4000", "w_fog"), p("4킬로미터 앞 안개 주의 구간입니다.")); kotlin.test.assertEquals(listOf("h200", "w_flood"), p("200미터 앞 지하차도 침수에 주의하세요."))
+        kotlin.test.assertEquals(listOf("h1000", "w_inc"), p("1킬로미터 앞 사고 처리 중인 곳이 있습니다.")); kotlin.test.assertEquals(listOf("q_fast", "q_pick"), p("더 빠른 길이 있습니다. 화면에서 골라 주세요.")); kotlin.test.assertEquals(listOf("route_chg"), p("주차장 경로로 안내합니다.")); kotlin.test.assertEquals(listOf("route_chg"), p("빠른 경로로 안내합니다."))
+        for (s in listOf("목적지에 비가 옵니다.", "목적지에 눈이 옵니다.", "목적지 주변 주차장을 화면에 표시했습니다.", "두 시간 넘게 운전하셨습니다. 잠시 쉬었다 가세요.", "잠시 쉬었다 가세요.", "2킬로미터 앞 도로 공사 구간이 있습니다.", "3킬로미터 앞 강풍 주의 구간입니다.", "1킬로미터 앞 비가 많이 오는 구간입니다.")) kotlin.test.assertNotNull(p(s), s)
+        kotlin.test.assertEquals(listOf("h250", "w_bump"), p("250미터 앞 과속방지턱이 있습니다."))
+    }
+    @kotlin.test.Test fun words() {
+        for (s in listOf("CCTV 보여 줘", "앞쪽 도로 CCTV 보여줘", "씨씨티비 틀어 줘")) kotlin.test.assertEquals(DriveAction.Cctv(true), DriveTalk.parse(s), s); kotlin.test.assertEquals(DriveAction.Cctv(false), DriveTalk.parse("CCTV 꺼 줘"))
+        for (s in listOf("목적지 날씨 어때?", "가는 길 날씨 알려 줘", "도착지 날씨")) kotlin.test.assertEquals(DriveAction.Sky, DriveTalk.parse(s), s)
+        for (s in listOf("날씨 어때", "대전역 가자", "CCTV 판매점 가자")) kotlin.test.assertNull(DriveTalk.parse(s), s)
+    }
+}

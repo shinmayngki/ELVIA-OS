@@ -118,6 +118,7 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
                     org.maplibre.android.style.expressions.Expression.exponential(1.5f), org.maplibre.android.style.expressions.Expression.zoom(),
                     org.maplibre.android.style.expressions.Expression.stop(12, 8f), org.maplibre.android.style.expressions.Expression.stop(18, 26f))
                 fun add(l: Layer) { val under = listOf("store-more", "road-name").firstOrNull { s.getLayer(it) != null }; if (under != null) s.addLayerBelow(l, under) else s.addLayer(l) }
+                s.addSource(GeoJsonSource("route-alt")); add(LineLayer("route-alt", "route-alt").withProperties(lineColor("#8FA3FF"), org.maplibre.android.style.layers.PropertyFactory.lineOpacity(0.85f), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))); alt?.let { setAlt(it) }   // 0.2.48 더 빠른 길
                 add(LineLayer("route-done", "route-done").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-done-far", "route-done-far").withProperties(lineColor(col("done", "#B9C4CE")), lineWidth(w), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
                 add(LineLayer("route-case", "route").withProperties(lineColor(col("case", "#109468")), lineWidth(wc), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
@@ -196,6 +197,11 @@ class NaviMap(private val ctx: Context, val view: MapView, private val dataDir: 
             Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply { addStringProperty("i", i) } }))
         if (markedFor != dest) { markedFor = null; s.getSourceAs<GeoJsonSource>("dest-building")?.setGeoJson(empty) }
     }
+
+    private var alt: List<LatLon>? = null
+    /** 0.2.48 물어보는 중인 더 빠른 길 (빈 목록이면 지움) */
+    fun setAlt(p: List<LatLon>) { alt = p.takeIf { it.size >= 2 }
+        style?.getSourceAs<GeoJsonSource>("route-alt")?.setGeoJson(alt?.let { l -> org.maplibre.geojson.FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(l.map { Point.fromLngLat(it.lon, it.lat) }))) } ?: org.maplibre.geojson.FeatureCollection.fromFeatures(emptyList())) }
 
     fun setTraffic(r: elvia.navi.guidance.Route, segs: List<kr.elvia.navi.data.Traffic>) {
         val s = style ?: return

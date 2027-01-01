@@ -38,7 +38,9 @@ class HazardIndex(lines: Sequence<String>) {
         }
         // 도로 선과 딱 맞으면 내 길. 조금 떨어져 있으면(네이버 경로 선은 차로 쪽으로 밀려 있음) 교차로 근처 옆길의 것일 수 있어 회전 지점에서 먼 것만
         val spots = best.filter { (sp, v) -> sp.kind !in AREA && sp.id.isEmpty() }.filter { (sp, v) -> sp.kind in TOLL || v.first <= NEAR || turns.none { abs(it - v.second) < 30 } }.map { (sp, v) -> Hazard(sp.kind, v.second) }
-        return (spots + curves(r) + areas(r, best) + sections(best)).sortedBy { it.s }
+        // 안내가 "지하차도 옆길"인 곳은 지하차도로 내려가지 않는다
+        val side = r.instructions.filter { it.level == "u_side" }.map { r.cum[it.fromIdx.coerceIn(0, r.coords.size - 1)] }
+        return (spots + curves(r) + areas(r, best) + sections(best).filter { h -> h.kind != "flood" || side.none { h.s - it in -100.0..500.0 } }).sortedBy { it.s }
     }
 
     /** 사고 다발(보행자·자전거): 시속 80km 이상인 도로는 사람이 다니지 않는 길이므로 뺀다. 300m 안에 이어지면 하나로 */
@@ -49,15 +51,18 @@ class HazardIndex(lines: Sequence<String>) {
         return out }
     /** 구간: 그 구간의 점을 둘 이상 지나야 내 길로 본다 (가로질러 가는 길은 하나만 닿는다). 600m 안에 이어지면 하나로 */
     private fun sections(best: Map<Spot, Pair<Double, Double>>): List<Hazard> { val out = ArrayList<Hazard>()
-        val l = best.entries.filter { it.key.id.isNotEmpty() }.groupBy { it.key.kind to it.key.id }.mapNotNull { (k, v) -> val a = v.minOf { it.value.second }; val b = v.maxOf { it.value.second }; if (v.size < 2 || b - a < 25) null else v.sortedBy { it.value.second }.let { o -> Hazard(k.first, a, 0.0, b, k.second, listOf(o[0].key.at, o[o.size / 2].key.at)) } }.sortedBy { it.s }
+        val l = best.entries.filter { it.key.id.isNotEmpty() }.groupBy { it.key.kind to it.key.id }.mapNotNull { (k, v) -> val a = v.minOf { it.value.second }; val b = v.maxOf { it.value.second }; if (v.size < 2 || b - a < 25) null else v.sortedBy { it.value.second }.let { o -> Hazard(k.first, a, 0.0, b, k.second, listOf(wx(o[0].key), wx(o[o.size / 2].key))) } }.sortedBy { it.s }
         for (h in l) { val p = out.lastOrNull(); if (p != null && p.kind == h.kind && h.s - p.end < 600) out[out.size - 1] = p.copy(end = maxOf(p.end, h.end), at = (p.at + h.at).take(6)) else out += h }
         return out }
     /** 목적지 없이 달릴 때 날씨를 미리 물어볼 곳: 5km 안 구간마다 점 하나 */
-    fun near(p: LatLon): List<LatLon> { val m = HashMap<String, LatLon>()
-        for (y in row(p.lat) - 5..row(p.lat) + 5) for (x in row(p.lon) - 6..row(p.lon) + 6) grid[y * 1_000_000 + x]?.forEach { if (it.id.isNotEmpty()) { val k = RoadWeather.key(it.at); m.putIfAbsent(k, it.at) } }
+    fun near(p: LatLon, off: Set<String> = emptySet()): List<LatLon> { val m = HashMap<String, LatLon>()
+        for (y in row(p.lat) - 5..row(p.lat) + 5) for (x in row(p.lon) - 6..row(p.lon) + 6) grid[y * 1_000_000 + x]?.forEach { if (it.id.isNotEmpty() && it.kind !in off) { val w = wx(it); m.putIfAbsent(RoadWeather.key(w), w) } }
         return m.values.sortedBy { Route.dist(it, p) } }
-    private fun reach(kind: String) = when { kind in TOLL -> 22.0; kind in AREA -> REACH; kind in LONG -> 14.0; else -> NEAR2 }
+    /** 날씨를 물을 자리. 비는 넓게 내리므로 지하차도는 0.1도로 묶는다 */
+    private fun wx(s: Spot) = if (s.kind == "flood") LatLon(Math.round(s.at.lat * 10) / 10.0, Math.round(s.at.lon * 10) / 10.0) else s.at
+    private fun reach(kind: String) = when { kind in TOLL -> 22.0; kind in AREA -> REACH; kind == "flood" -> 9.0; kind in LONG -> 14.0; else -> NEAR2 }
 
+    private fun near3(p: LatLon): List<Spot> { val o = ArrayList<Spot>(); for (y in row(p.lat) - 1..row(p.lat) + 1) for (x in row(p.lon) - 1..row(p.lon) + 1) grid[y * 1_000_000 + x]?.let { o += it }; return o }
     /** 목적지 없이 달릴 때: 진행 방향 바로 앞 maxM 안에서 가장 가까운 것 (굽은 길 너머는 알 수 없음) */
     fun ahead(p: LatLon, heading: Double, maxM: Double): Hazard? {
         if (heading.isNaN()) return null
@@ -66,7 +71,9 @@ class HazardIndex(lines: Sequence<String>) {
             if (sp.kind in TOLL) return@forEach
             val dx = (sp.at.lon - p.lon) * kx; val dy = (sp.at.lat - p.lat) * KY
             val fwd = dx * sin(h) + dy * cos(h); val side = abs(dx * cos(h) - dy * sin(h))
-            if (fwd in 15.0..maxM && side < (if (sp.kind in AREA) 25.0 else 9.0) && fwd < (out?.s ?: Double.MAX_VALUE)) out = Hazard(sp.kind, fwd, id = sp.id, at = listOf(sp.at))
+            // 지하차도 위를 가로지르는 길은 점 하나만 닿는다. 앞으로 이어지는 점이 더 있을 때만
+            if (sp.kind == "flood" && side < 9 && near3(p).none { o -> o.id == sp.id && o !== sp && run { val ox = (o.at.lon - p.lon) * kx; val oy = (o.at.lat - p.lat) * KY; ox * sin(h) + oy * cos(h) > fwd + 12 && abs(ox * cos(h) - oy * sin(h)) < 9 } }) return@forEach
+            if (fwd in 15.0..maxM && side < (if (sp.kind in AREA) 25.0 else 9.0) && fwd < (out?.s ?: Double.MAX_VALUE)) out = Hazard(sp.kind, fwd, id = sp.id, at = listOf(wx(sp)))
         }
         return out
     }
@@ -75,14 +82,14 @@ class HazardIndex(lines: Sequence<String>) {
         private const val CELL = 0.01; private const val KY = 111_320.0; private const val NEAR = 4.0; private const val NEAR2 = 9.0
         private const val REACH = 35.0
         /** 넓은 자리(가운데 점만 있음) · 길게 이어지는 구간(점이 여러 개) */
-        val AREA = setOf("acc"); val LONG = setOf("ice", "fog")
+        val AREA = setOf("acc"); val LONG = setOf("ice", "fog", "flood")
         /** 요금소·하이패스 전용 요금소 (kr-toll.tsv). 주의 구간이 아니라 [TollTalk] 이 안내 */
         val TOLL = setOf("toll", "hpgate")
         val LABEL = mapOf("toll" to "요금소", "hpgate" to "하이패스 전용 요금소", "bump" to "과속방지턱", "rail" to "철길 건널목", "curveL" to "왼쪽 급커브", "curveR" to "오른쪽 급커브",
-            "acc" to "사고 다발 구간", "ice" to "결빙 주의 구간", "fog" to "안개 주의 구간", "rock" to "낙석 주의 구간", "steep" to "급경사 구간", "animal" to "야생동물 주의 구간")
+            "acc" to "사고 다발 구간", "flood" to "지하차도 침수 주의", "ice" to "결빙 주의 구간", "fog" to "안개 주의 구간", "rock" to "낙석 주의 구간", "steep" to "급경사 구간", "animal" to "야생동물 주의 구간")
         /** 음성 문장 (거리는 50m 단위) */
         fun say(kind: String, m: Double): String { val d = (Math.round(m / 50) * 50).coerceIn(50, 300); val n = LABEL[kind] ?: "주의 구간"
-            return "${d}미터 앞 " + when (kind) { "bump", "rail" -> "${n}이 있습니다."; "curveL", "curveR" -> "${n}에 주의하세요."; else -> "${n}입니다." } }
+            return "${d}미터 앞 " + when (kind) { "bump", "rail" -> "${n}이 있습니다."; "curveL", "curveR" -> "${n}에 주의하세요."; "flood" -> "지하차도 침수에 주의하세요."; else -> "${n}입니다." } }
 
         /** 경로 모양에서 급커브: 50~80m 사이에 45도 넘게 꺾이는 곳. 회전 안내가 있는 교차로와 회전교차로는 뺌 */
         fun curves(r: Route): List<Hazard> {

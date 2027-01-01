@@ -24,10 +24,15 @@ object StudioVoice {
         "안내를 시작합니다." to listOf("start"), "경로를 다시 찾았습니다." to listOf("reroute"), "새 경로를 찾지 못했어요. 잠시 후 다시 찾을게요." to listOf("reroute_no", "again"),
         "경로를 찾지 못했어요." to listOf("noroute"), "경로를 계산할 수 없어요." to listOf("nocalc"), "경로를 계산할 수 없어요. 화면 안내를 봐 주세요." to listOf("nocalc", "see"),
         "내 위치를 잡은 뒤에 안내할게요." to listOf("wait_gps"), "목적지 바로 근처예요." to listOf("nearby"), "도로망을 불러오는 중이에요. 잠시 뒤 바로 안내할게요." to listOf("loading", "soon"),
+        "더 빠른 길이 있습니다. 화면에서 골라 주세요." to listOf("q_fast", "q_pick"), "목적지에 비가 옵니다." to listOf("d_rain"), "목적지에 눈이 옵니다." to listOf("d_snow"), "목적지 주변 주차장을 화면에 표시했습니다." to listOf("p_near"),
+        "두 시간 넘게 운전하셨습니다. 잠시 쉬었다 가세요." to listOf("rest2", "rest_say"), "잠시 쉬었다 가세요." to listOf("rest_say"),
         "네, 그대로 둘게요." to listOf("keep"), "안내 음량입니다." to listOf("vol"), "이 빠르기로 안내할게요." to listOf("rate"), "이 목소리로 안내할게요." to listOf("thisvoice"), "설정을 처음 상태로 되돌렸어요." to listOf("reset"))
 
     private val WARN = mapOf("과속방지턱이 있습니다" to "w_bump", "철길 건널목이 있습니다" to "w_rail", "왼쪽 급커브에 주의하세요" to "w_curvel", "오른쪽 급커브에 주의하세요" to "w_curver", "사고 다발 구간입니다" to "w_acc",
-        "결빙 주의 구간입니다" to "w_ice", "안개 주의 구간입니다" to "w_fog", "낙석 주의 구간입니다" to "w_rock", "급경사 구간입니다" to "w_steep", "야생동물 주의 구간입니다" to "w_animal")
+        "결빙 주의 구간입니다" to "w_ice", "안개 주의 구간입니다" to "w_fog", "낙석 주의 구간입니다" to "w_rock", "급경사 구간입니다" to "w_steep", "야생동물 주의 구간입니다" to "w_animal",
+        // 0.2.48
+        "정체 구간이 있습니다" to "w_jam", "서행 구간이 있습니다" to "w_slow", "사고 처리 중인 곳이 있습니다" to "w_inc", "도로 공사 구간이 있습니다" to "w_work", "지하차도 침수에 주의하세요" to "w_flood",
+        "비가 많이 오는 구간입니다" to "w_rain", "눈이 오는 구간입니다" to "w_snow", "강풍 주의 구간입니다" to "w_wind")
 
     /** 0.2.46 지하차도·고가도로 */
     private val LEVEL = mapOf("지하차도로 진입" to "u_in", "지하차도 옆길" to "u_side", "고가도로로 진입" to "o_in", "고가도로 옆길" to "o_side")
@@ -57,7 +62,7 @@ object StudioVoice {
         // 0.2.45 차로와 주의 구간
         Regex("^(?:(\\d), )?(\\d|왼쪽 |오른쪽 |가운데 )차로로 주행하세요\\.$").matchEntire(s)?.let { m -> val (a, b) = m.destructured
             return Plan(listOf("ln" + a + when (b) { "왼쪽 " -> "L"; "오른쪽 " -> "R"; "가운데 " -> "C"; else -> b })) }
-        Regex("^(\\d+)미터 앞 (.+)\\.$").matchEntire(s)?.let { m -> WARN[m.groupValues[2]]?.let { return Plan(listOf("h${m.groupValues[1]}", it)) } }
+        Regex("^(\\d+(?:미터|킬로미터)) 앞 ([^.]+)\\.(?: 약 (\\d+)킬로미터 구간입니다\\.)?$").matchEntire(s)?.let { m -> WARN[m.groupValues[2]]?.let { return Plan(listOfNotNull("h${metres(m.groupValues[1])}", it, m.groupValues[3].takeIf { k -> k.isNotEmpty() && "k$k" in ids }?.let { k -> "k$k" })) } }
         // 0.2.46 요금소
         Regex("^(\\d+(?:미터|킬로미터)) 앞 (하이패스 전용 )?요금소가 있습니다\\.(?: (하이패스|일반) 차로를 이용하세요\\.)?$").matchEntire(s)?.let { m -> val (d, only, lane) = m.destructured
             return Plan(listOfNotNull("h${metres(d)}", if (only.isEmpty()) "w_toll" else "w_hpg", when (lane) { "하이패스" -> "tg_hp"; "일반" -> "tg_no"; else -> null })) }

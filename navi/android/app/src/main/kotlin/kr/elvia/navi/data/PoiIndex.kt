@@ -25,5 +25,8 @@ class PoiIndex(f: File) {
         return cand.map { it to dist(pos, it) }.sortedBy { it.second }.take(n)
     }
 
+    /** 0.2.48 한 곳(목적지) 둘레 [m] 안, 가까운 순 */
+    fun around(kind: String, p: LatLon, m: Double, n: Int): List<Pair<Poi, Double>> = all.asSequence().filter { it.kind == kind && Math.abs(it.lat - p.lat) < m / 110_000 && Math.abs(it.lon - p.lon) < m / 85_000 }.map { it to dist(p, it) }.filter { it.second <= m }.sortedBy { it.second }.take(n).toList()
+
     private fun dist(a: LatLon, p: Poi): Double { val dy = (p.lat - a.lat) * 111_320; val dx = (p.lon - a.lon) * 111_320 * cos(Math.toRadians(a.lat)); return Math.hypot(dx, dy) }
 }
