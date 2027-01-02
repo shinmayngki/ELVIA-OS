@@ -58,6 +58,8 @@ class NaviState {
     var northUp by mutableStateOf(false)
     var showLimit by mutableStateOf(true)
     var panelAlpha by mutableStateOf(0.92f)       // 지도 위 창 불투명도(설정: 창 투명도)
+    var sortNear by mutableStateOf(false)             // 검색 결과를 가까운 순서로
+    var goal by mutableStateOf("")                    // 안내 중인 목적지 이름 (아래 막대에서 지금 위치와 번갈아)
     var menu by mutableStateOf(false)             // 0.2.49 아래 막대 오른쪽 ≡ 메뉴
     @Volatile var dockPx = 0                      // 아래로 비운 높이(px): 지도에서 차 위치도 그만큼 올림
     var dockGap by mutableStateOf("auto")         // 아래 독 여백(설정: 화면 아래 여백)
@@ -136,4 +138,4 @@ data class PlaceView(val r: kr.elvia.navi.data.SearchResult, val kind: String, v
 data class HistRow(val place: kr.elvia.navi.data.SearchResult?, val word: String, val date: String)
 
 /** 경로 고르기 카드: 이름 · 걸리는 시간 · 거리(통행료) · 첫 경로와 비교 */
-data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "", val tags: List<String> = emptyList())
+data class RouteChoice(val label: String, val detail: String, val time: String = "", val compare: String = "", val live: Boolean = false, val note: String = "", val tags: List<String> = emptyList(), val road: String = "", val eta: String = "")

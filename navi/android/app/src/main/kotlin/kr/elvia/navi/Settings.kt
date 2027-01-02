@@ -83,6 +83,7 @@ class Settings(ctx: Context) {
     var zoomLevel: String get() = p.getString("zoomLevel", "mid") ?: "mid"; set(v) = p.edit().putString("zoomLevel", v).apply()
     /** 0.2.16 속도가 빠르면 지도를 조금 넓게, 회전 앞에서는 가깝게 */
     /** 0.2.17 목적지를 고르면 바로 출발하지 않고 경로를 먼저 보여 줌 */
+    var destLine: Boolean get() = p.getBoolean("destLine", true); set(v) = p.edit().putBoolean("destLine", v).apply()   // 0.2.51 목적지 방향 점선
     var placeCheck: Boolean get() = p.getBoolean("placeCheck", true); set(v) = p.edit().putBoolean("placeCheck", v).apply()   // 0.2.49 고른 장소를 지도에서 먼저 확인
     var routePreview: Boolean get() = p.getBoolean("routePreview", true); set(v) = p.edit().putBoolean("routePreview", v).apply()
     /** 0.2.17 화면 글자·버튼 크기: 1.0 보통 / 1.15 크게(기본) / 1.25 아주 크게 */

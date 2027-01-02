@@ -229,7 +229,7 @@ val LocalFrame = androidx.compose.runtime.compositionLocalOf { androidx.compose.
 
 interface NaviActions {
     fun zoomIn(); fun zoomOut(); fun north(); fun recenter(); fun toggle3d(); fun endGuidance(); fun mic(); fun voiceCancel()
-    fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean); fun openPanel(); fun closePanel()
+    fun search(q: String); fun pick(r: kr.elvia.navi.data.SearchResult); fun openSearch(open: Boolean); fun openPanel(); fun closePanel(); fun sortResults(near: Boolean)
     fun saveKeys(id: String, secret: String, searchId: String, searchSecret: String); fun showKeys(show: Boolean); fun downloadData()
     /** 빠른 메뉴: fuel / parking / route / via */
     fun quick(kind: String); fun closePanels(); fun pickNearby(r: kr.elvia.navi.data.SearchResult); fun pickRouteOption(i: Int)
@@ -251,7 +251,7 @@ interface NaviActions {
     /** 안내 종료 버튼: 두 번 눌러야 끝남 */
     fun askEnd()
     /** 0.2.49 장소 확인: 열기 / 도착지로 / 닫기(목록으로) / 즐겨찾기 */
-    fun openPlace(r: kr.elvia.navi.data.SearchResult); fun placeGo(); fun placeClose(back: Boolean); fun placeStar()
+    fun openPlace(r: kr.elvia.navi.data.SearchResult); fun placeGo(); fun placeClose(back: Boolean); fun placeStar(); fun placePark()
     /** 지도에서 고르기: 1 시작, 0 취소, 2 이 위치로 */
     fun mapPick(op: Int)
     /** 직접 친 검색어로 찾기 · 최근 검색에서 지우기 · 경로 보기에서 들를 곳 넣기/빼기 */
@@ -440,8 +440,10 @@ fun BottomBar(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
     val port = LocalPortrait.current
     BoxWithConstraints(m.height(if (port) BAR_PH.dp else BAR_H.dp).card(t, bottomShape()).padding(horizontal = 10.dp)) { val w = maxWidth
         @Composable fun Here(mod: Modifier) = Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Ico(Ic.nav, 17.dp, Color(0xFF2F7BFF)); Spacer(Modifier.width(7.dp))
-            Text(st.currentAddr.ifBlank { st.road }.ifBlank { if (st.guiding) "경로를 따라 안내 중" else if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.sb, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // 안내 중에는 지금 위치와 목적지를 6초마다 번갈아
+            var goal by remember { mutableStateOf(false) }; LaunchedEffect(st.guiding) { goal = false; while (st.guiding) { kotlinx.coroutines.delay(6000); goal = !goal && st.goal.isNotBlank() } }
+            Ico(if (goal) Ic.pin else Ic.nav, 17.dp, if (goal) Color(0xFFE5484D) else Color(0xFF2F7BFF)); Spacer(Modifier.width(7.dp))
+            Text(if (goal) st.goal else st.currentAddr.ifBlank { st.road }.ifBlank { if (st.guiding) "경로를 따라 안내 중" else if (st.gpsFix) "현재 위치" else "위치를 찾는 중" }, color = t.sb, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         @Composable fun Trip(mod: Modifier) = Text(buildAnnotatedString {
             val ap = st.eta.substringBefore(" "); val hm = st.eta.substringAfter(" "); val small = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
             withStyle(small) { append("$ap ") }; append(hm); withStyle(small.copy(color = t.sb)) { append(" 도착") }
@@ -606,10 +608,16 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     color = t.at, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 if (st.searchBusy) Text("찾는 중…", color = t.sb, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 if (st.searchMsg.isNotBlank()) Text(st.searchMsg, color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                // 결과 순서: 정확도순 / 거리순
+                if (st.results.size > 1 && st.results.all { it.distanceM != null }) Row(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    for ((k, label) in listOf(false to "정확도순", true to "거리순")) Text(label, color = if (st.sortNear == k) t.at else t.sb, fontSize = 16.sp, fontWeight = if (st.sortNear == k) FontWeight.ExtraBold else FontWeight.Medium,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { a.sortResults(k) }.padding(horizontal = 12.dp, vertical = 10.dp)) }
                 st.results.take(6).forEachIndexed { i, r ->
                     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = t.at, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
                         Box(Modifier.weight(1f)) { PlaceRow(r, t, Ic.pin) { a.openPlace(r) } }
+                        // 장소 확인 없이 바로 경로로
+                        if (!st.guiding && !st.viaMode && st.savePlace.isBlank()) Box(Modifier.padding(start = 8.dp).size(54.dp, 42.dp).clip(RoundedCornerShape(21.dp)).background(if (i == 0) t.at else t.asoft).clickable { a.pick(r) }.semantics { contentDescription = "${r.name}까지 바로 길찾기" }, contentAlignment = Alignment.Center) { Ico(Ic.nav, 20.dp, if (i == 0) Color.White else t.at) }
                     }
                 }
                 if (st.results.isEmpty() && !st.searchBusy) MapRow()
@@ -622,6 +630,10 @@ fun HomePanel(st: NaviState, t: Palette, a: NaviActions, m: Modifier) {
                     Saved(Ic.home, "집", "home"); Spacer(Modifier.width(8.dp)); Saved(Ic.work, "회사", "work"); Spacer(Modifier.weight(1f)); Box(Modifier.width(1.dp).height(24.dp).background(t.sb.copy(alpha = 0.4f))); Spacer(Modifier.width(6.dp)); Saved(Ic.star, "즐겨찾기", "fav") }
                 Line(); MapRow(); Line(6)
                 st.usual?.let { u -> Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(t.a.copy(alpha = 0.12f))) { PlaceRow(u, t, Ic.star) { a.pick(u) } } }
+                // 주변 찾기: 눌러서 바로 검색
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (w in listOf("주유소", "주차장", "음식점", "카페", "편의점", "충전소", "약국", "마트")) Text(w, color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(t.ch).clickable { q = w; a.openSearch(true); a.search(w) }.padding(horizontal = 16.dp, vertical = 11.dp)) }
                 Text("최근 검색", color = t.tx, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
                 if (st.history.isEmpty()) Text("아직 없어요. 위 검색창에 주소나 장소 이름을 넣어 보세요.", color = t.sb, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
                 st.history.forEachIndexed { i, h -> if (i > 0) Box(Modifier.padding(start = 72.dp, end = 20.dp).fillMaxWidth().height(1.dp).background(t.ln)); HistoryRow(h, t, a) { w -> q = w; a.searchTyped(w) } }
@@ -926,6 +938,7 @@ fun SettingsPanel(st: NaviState, t: Palette, a: NaviActions) {
                 Group("교통·주행") {
                     Toggle("다른 앱 위에 작은 안내창", "floatTurn", if (a.settingValue("floatOk") == "true") "안내 중에 음악 같은 다른 앱을 보면 회전 방향과 거리를 작은 창으로 보여 줘요. 끌어서 옮길 수 있어요" else "쓰려면 기기 설정에서 ‘다른 앱 위에 표시’를 허용해야 해요. 켜면 그 화면을 열어요")
                     Toggle("고른 장소를 지도에서 먼저 확인", "placeCheck", "검색 결과를 누르면 위치를 보여 주고, ‘도착지로’를 눌러 경로를 찾아요")
+                    Toggle("목적지 방향 점선", "destLine", "안내 중에 내 차에서 목적지 쪽으로 점선을 그려요")
                     Toggle("출발 전에 경로 먼저 보기", "routePreview", "다른 경로와 비교하고, 10초 뒤 자동으로 출발해요")
                     Toggle("도착 전에 목적지 주변 주차장 보기", "parkSuggest", "1.5km쯤 남았을 때 가까운 주차장을 보여 주고, 고르면 그리로 안내해요")
                     Toggle("목적지와 가는 길 날씨", "routeSky", "도착할 무렵의 날씨와, 눈·많은 비·안개·강풍 구간을 알려요. 위치는 약 10km 단위로 뭉뚱그려 물어봐요")

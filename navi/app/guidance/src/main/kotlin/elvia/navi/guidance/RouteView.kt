@@ -30,6 +30,18 @@ object RouteView {
         val b = p.last(); val a = p.lastOrNull { dist(it, b) >= 4 } ?: p.first()
         return p to (Math.toDegrees(atan2((b.lon - a.lon) * cos(Math.toRadians(a.lat)), b.lat - a.lat)) + 360) % 360
     }
+    /** 처음과 끝의 방향 차이(도) */
+    private fun bend(l: List<LatLon>): Double { fun h(a: LatLon, b: LatLon) = Math.toDegrees(atan2((b.lon - a.lon) * cos(Math.toRadians(a.lat)), b.lat - a.lat))
+        return abs((h(l[l.size - 2], l.last()) - h(l[0], l[1]) + 540) % 360 - 180) }
+    /** 다음 회전과, 바로 뒤(120m 안)에 이어지는 회전까지. 두 회전이 거의 붙어 있으면 한 화살표로 이어 그림 */
+    fun turnArrows(r: Route, n: Instruction): List<Pair<List<LatLon>, Double>> {
+        val one = turnArrow(r, n) ?: return emptyList(); fun s(x: Instruction) = r.cum[x.fromIdx.coerceIn(0, r.coords.size - 1)]
+        val m = r.instructions.firstOrNull { it.fromIdx > n.fromIdx && it.isTurn }?.takeIf { it.sign != 4 && it.sign != 5 && n.sign != 6 } ?: return listOf(one)
+        val gap = s(m) - s(n); if (gap > 120) return listOf(one)
+        val b = turnArrow(r, m, before = 15.0, after = 25.0)?.first ?: return listOf(one); if (bend(b) < 25) return listOf(one)   // 거의 곧게 가는 합류·갈림은 두 번째로 그리지 않음
+        if (gap < 24) return listOfNotNull(turnArrow(r, m, before = gap + 45))
+        return listOfNotNull(turnArrow(r, n, after = minOf(45.0, gap * 0.5)), turnArrow(r, m, before = minOf(45.0, gap * 0.5 - 3)))
+    }
     /** 회전교차로 안을 도는 길이 어림: 들어간 뒤 방향이 계속 왼쪽으로 꺾이는 동안 */
     private fun ringLength(r: Route, s: Double): Double {
         var i = r.cum.indexOfFirst { it >= s }.coerceAtLeast(1); val i0 = i
@@ -56,6 +68,39 @@ object RouteView {
                 away[i].coerceAtMost(span * 0.15) / span + (taken.minOfOrNull { d(cand[i], it) } ?: span).coerceAtMost(span * 0.3) / span * 2 - abs(i - 18) * 0.001 }?.let { cand[it] }
             put[k]?.let { taken += it } }
         return put.toList()
+    }
+
+    /** 실제로 같은 길인지: 길이가 비슷하고 서로의 97% 이상이 25m 안에서 겹침 (시간은 계산 방식이 달라 보지 않음) */
+    fun same(a: Route, b: Route): Boolean = abs(a.length - b.length) < maxOf(b.length * 0.03, 60.0) && on(a, b) >= 0.97 && on(b, a) >= 0.97
+    /** [a] 위의 고른 간격 120곳 가운데 [b] 에서 25m 안인 비율 */
+    private fun on(a: Route, b: Route): Double {
+        if (a.coords.size < 2 || b.coords.size < 2) return 0.0
+        val kx = 111_320.0 * cos(Math.toRadians(a.coords[0].lat)); val ky = 111_320.0; val n = 120; var hit = 0; var j = 1
+        for (q in 0..n) { val s = a.length * q / n; while (j < a.coords.size - 1 && a.cum[j] < s) j++
+            val p = at(a.coords[j - 1], a.coords[j], ((s - a.cum[j - 1]) / (a.cum[j] - a.cum[j - 1]).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0))
+            for (i in 1 until b.coords.size) { val u = b.coords[i - 1]; val v = b.coords[i]; val bx = (v.lon - u.lon) * kx; val by = (v.lat - u.lat) * ky; val px = (p.lon - u.lon) * kx; val py = (p.lat - u.lat) * ky
+                val l = bx * bx + by * by; val t = if (l > 0) ((px * bx + py * by) / l).coerceIn(0.0, 1.0) else 0.0; val dx = px - bx * t; val dy = py - by * t; if (dx * dx + dy * dy < 625) { hit++; break } } }
+        return hit / (n + 1.0)
+    }
+
+    /** 경로를 대표하는 길 이름: 가장 길게 달리는 길. [base](추천 경로)가 있으면 그 경로에는 적게 나오는 길을 먼저 */
+    fun mainRoad(r: Route, base: Route? = null): String {
+        fun sums(x: Route) = HashMap<String, Double>().also { m -> for ((a, b, n0) in x.streets) { val n = n0.substringBefore("|").trim(); if (n.isEmpty()) continue
+            val i = a.coerceIn(0, x.coords.size - 1); val j = b.coerceIn(i, x.coords.size - 1); m[n] = (m[n] ?: 0.0) + x.cum[j] - x.cum[i] } }
+        val own = sums(r); if (own.isEmpty()) return ""; val other = base?.takeIf { it !== r }?.let { sums(it) }
+        val diff = other?.let { o -> own.maxByOrNull { (k, v) -> v - (o[k] ?: 0.0) }?.takeIf { (k, v) -> v - (o[k] ?: 0.0) > maxOf(300.0, r.length * 0.08) } }
+        return (diff ?: own.maxByOrNull { it.value })?.key ?: ""
+    }
+
+    /** 경로 위 [s] m 지점 */
+    fun pointAt(r: Route, s: Double): LatLon { val i = r.cum.indexOfFirst { it >= s }; if (i <= 0) return if (i == 0) r.coords.first() else r.coords.last()
+        return at(r.coords[i - 1], r.coords[i], ((s - r.cum[i - 1]) / (r.cum[i] - r.cum[i - 1]).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)) }
+    /** 고른 경로 위에 적을 길 이름과 자리: 길게 달리는 길부터 [max]개(전체의 12% 이상), 말풍선에 이미 적힌 [skip]은 빼고. 자리는 그 길의 가운데 */
+    fun roadTags(r: Route, skip: String, max: Int = 3): List<Pair<String, LatLon>> {
+        val runs = ArrayList<Triple<String, Double, Double>>()
+        for ((a, b, n0) in r.streets) { val n = n0.substringBefore("|").trim(); val i = a.coerceIn(0, r.coords.size - 1); val j = b.coerceIn(i, r.coords.size - 1); if (n.isEmpty()) continue
+            val l = runs.lastOrNull(); if (l != null && l.first == n && r.cum[i] - l.third < 150) runs[runs.size - 1] = Triple(n, l.second, r.cum[j]) else runs += Triple(n, r.cum[i], r.cum[j]) }
+        return runs.filter { it.first != skip && it.third - it.second >= r.length * 0.12 }.sortedByDescending { it.third - it.second }.distinctBy { it.first }.take(max).map { it.first to pointAt(r, (it.second + it.third) / 2) }
     }
 
     /** 경로 카드의 꼬리표. time 초, m 미터, toll 통행료(모르면 null) */

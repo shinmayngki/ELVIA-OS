@@ -67,7 +67,8 @@ fun PlaceCard(p: PlaceView, t: Palette, a: NaviActions, m: Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (p.back) Big("목록으로", t, false, 1f) { a.placeClose(true) }
-            Big("도착지로", t, true, 2.2f) { a.placeGo() }
+            Big("주차장", t, false, 1f) { a.placePark() }
+            Big("도착지로", t, true, if (p.back) 1.6f else 2.2f) { a.placeGo() }
         }
     }
 }
@@ -111,9 +112,13 @@ fun RouteCard(c: RouteChoice, first: Boolean, on: Boolean, t: Palette, m: Modifi
     val part = c.detail.split(" · "); val money = part.drop(1).filter { !it.startsWith("연료비") && it != "무료" }; val line = listOfNotNull(part.firstOrNull(), part.firstOrNull { it.startsWith("연료비") }).joinToString(" · ")
     Column(m.height(CARD_H.dp).clip(RoundedCornerShape(14.dp)).background(t.s).background(if (on) t.a.copy(alpha = 0.10f) else Color.Transparent)
         .border(if (on) 2.5.dp else 1.dp, if (on) t.a else t.sb.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(c.label + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (c.time.isNotBlank()) Text(androidx.compose.ui.text.buildAnnotatedString { for (ch in c.time) { if (ch.isDigit()) append(ch) else { pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)); append(ch); pop() } } },
-            color = if (on) t.tx else t.sb, fontSize = 31.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {   // 이름과 지나는 길
+            Text(c.label.removeSuffix("(기기)") + if (c.live && "실시간" !in c.label) " · 실시간" else "", color = if (on) t.at else t.tx, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (c.road.isNotBlank()) Text(c.road, color = t.sb, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp)) }
+        if (c.time.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(androidx.compose.ui.text.buildAnnotatedString { for (ch in c.time) { if (ch.isDigit()) append(ch) else { pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold)); append(ch); pop() } } },
+                color = if (on) t.tx else t.sb, fontSize = 31.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (c.eta.isNotBlank()) Text(c.eta, color = t.sb, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f).padding(start = 6.dp)) }
         Text(line, color = if (on) t.tx else t.sb, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             @Composable fun Chip(w: String, good: Boolean) = Text(w, color = if (good) t.at else t.sb, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (good) t.a.copy(alpha = 0.16f) else t.ch).padding(horizontal = 7.dp, vertical = 3.dp))
